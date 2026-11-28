@@ -1,5 +1,6 @@
 <script lang="ts">
   import { confirmAction } from '../stores/confirmation.svelte'
+  import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
   import { graphStackState } from '../stores/graphStack.svelte'
   import { getNodesSnapshot } from '../stores/nodes.svelte'
@@ -28,7 +29,7 @@
   export async function open(draft?: SettingsDraft) {
     if (busy) return
     getModal(modalId)?.open()
-    await loadConfiguration()
+    await canvasActivityState.track('Loading settings', loadConfiguration)
     if (draft && parameters) applyDraft(draft)
   }
 
@@ -87,16 +88,26 @@
           )
             return
         }
-        await frontendSettingsState.save(draft)
-      } else if (published) {
-        await workflowService.configure(draft, backendRevision, importedTarget)
-      } else {
-        const registry = await window.electron.workflow.saveConfiguration(
-          draft,
-          backendRevision,
-          importedTarget
+        await canvasActivityState.track('Saving frontend settings', () =>
+          frontendSettingsState.save(draft)
         )
-        workflowService.adoptBackend(registry, false)
+      } else {
+        await canvasActivityState.track('Saving backend settings', async () => {
+          if (published) {
+            await workflowService.configure(
+              draft,
+              backendRevision,
+              importedTarget
+            )
+          } else {
+            const registry = await window.electron.workflow.saveConfiguration(
+              draft,
+              backendRevision,
+              importedTarget
+            )
+            workflowService.adoptBackend(registry, false)
+          }
+        })
       }
       getModal(modalId)?.close()
       toastState.add({
@@ -123,14 +134,16 @@
     error = ''
     busy = true
     try {
-      if (scope === 'backend') {
-        const draft = await window.electron.workflow.importConfiguration()
-        if (draft) applyDraft(draft)
-      } else {
-        const configuration =
-          await window.electron.frontendSettings.importConfiguration()
-        if (configuration) applyDraft({ parameters: configuration })
-      }
+      await canvasActivityState.track('Importing settings', async () => {
+        if (scope === 'backend') {
+          const draft = await window.electron.workflow.importConfiguration()
+          if (draft) applyDraft(draft)
+        } else {
+          const configuration =
+            await window.electron.frontendSettings.importConfiguration()
+          if (configuration) applyDraft({ parameters: configuration })
+        }
+      })
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
     } finally {

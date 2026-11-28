@@ -41,8 +41,9 @@ contextBridge.exposeInMainWorld('electron', {
       return () =>
         ipcRenderer.removeListener('workflow:registry-progress', handler)
     },
-    subscribe: (listener: (response: unknown) => void) => {
-      const handler = (_event: unknown, response: unknown) => listener(response)
+    subscribe: (listener: (response: unknown, runId: string) => void) => {
+      const handler = (_event: unknown, response: unknown, runId: string) =>
+        listener(response, runId)
       ipcRenderer.on('workflow:status', handler)
       return () => ipcRenderer.removeListener('workflow:status', handler)
     },

@@ -2,6 +2,7 @@
   import Button from './Button.svelte'
   import Modal, { getModal } from './Modal.svelte'
   import { workflowService } from '../../stores/workflowService.svelte'
+  import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import type {
     WorkflowEntry,
     WorkflowDocument,
@@ -20,6 +21,7 @@
   let digest = ''
   let sequence = 0
   let source: WorkflowSource | undefined
+  let networkLoad: AbortController | undefined
 
   let {
     onOpen,
@@ -85,12 +87,21 @@
     error = ''
     try {
       if (mode === 'open') {
-        const result = await workflowService.readWorkflow(
-          location,
-          digest,
-          name
+        const controller = new AbortController()
+        networkLoad = controller
+        await canvasActivityState.track(
+          'Loading network',
+          async () => {
+            const result = await workflowService.readWorkflow(
+              location,
+              digest,
+              name
+            )
+            if (request === sequence)
+              await onOpen(result.network, result.source)
+          },
+          controller.signal
         )
-        if (request === sequence) await onOpen(result.network, result.source)
       } else {
         const filename = name.endsWith('.json') ? name : name + '.json'
         const expected =
@@ -111,7 +122,10 @@
       if (request === sequence)
         error = reason instanceof Error ? reason.message : String(reason)
     } finally {
-      if (request === sequence) pending = false
+      if (request === sequence) {
+        networkLoad = undefined
+        pending = false
+      }
     }
   }
 </script>
@@ -122,6 +136,8 @@
   closeOnBackdrop={false}
   onClose={() => {
     sequence++
+    networkLoad?.abort()
+    networkLoad = undefined
   }}
 >
   <form class="archive" onsubmit={submit}>

@@ -393,7 +393,7 @@ export function registerWorkflowService(
         })
         if (session !== active) return
         for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('workflow:status', response)
+          window.webContents.send('workflow:status', response, run_id)
         }
         if (
           'error' in response ||
