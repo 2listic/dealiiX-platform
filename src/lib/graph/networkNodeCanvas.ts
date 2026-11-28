@@ -109,6 +109,14 @@ const toCanvasNodeFromProtocol = (
       ...(protocolNode.parameter_bindings && {
         parameter_bindings: normalizeParameterFile(protocolNode.parameter_bindings),
       }),
+      ...(protocolNode.configuration && {
+        configuration: protocolNode.configuration,
+      }),
+      ...(protocolNode.configuration_exposures && {
+        configuration_exposures: normalizeParameterFile(
+          protocolNode.configuration_exposures
+        ),
+      }),
     },
   }
 }
