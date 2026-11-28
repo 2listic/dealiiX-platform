@@ -122,7 +122,6 @@
   import {
     openParameterFile,
     parameterFileEditorUnavailableReason,
-    parameterFileUnavailableReason,
     useAsParameterFile,
   } from '../../parameters/parameterNodeActions'
   import {
@@ -183,7 +182,6 @@
   let parameterFileEditorUnavailable = $derived(
     parameterFileEditorUnavailableReason()
   )
-  let parameterFileUnavailable = $derived(parameterFileUnavailableReason())
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -230,10 +228,6 @@
       label: labels[index],
     }))
   })
-  let isVtkFile = $derived(
-    [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isVtkFileName(valueForNode())
-  )
   type ArgumentPortRows = {
     inputs: number[]
     outputs: number[]
@@ -372,6 +366,15 @@
       ? data.configuration
       : undefined
   )
+  let vtkFile = $derived.by(() => {
+    const path = configuration?.path
+    const fileName = isParameterLeaf(path)
+      ? path.value
+      : isLiteral && [Type.STRING, Type.STR].includes(data.type as Type)
+        ? valueForNode()
+        : undefined
+    return isVtkFileName(fileName) ? fileName : undefined
+  })
 
   const configurationSelection = (argumentIndex: number) => {
     const path = data.arguments[argumentIndex]?.configuration_path
@@ -628,13 +631,12 @@
           </button>
         {/if}
       {:else}
-        {#if isVtkFile}
+        {#if vtkFile}
           <button
             class="node-button vtk-button"
-            title={parameterFileUnavailable ?? 'Open VTK file in visualizer'}
+            title="Open VTK file in visualizer"
             aria-label="Open VTK file in visualizer"
-            disabled={Boolean(parameterFileUnavailable)}
-            onclick={() => openVtkFile(valueForNode() ?? '')}
+            onclick={() => openVtkFile(vtkFile)}
           >
             <CubeIcon width="20px" height="20px" />
           </button>
@@ -798,7 +800,7 @@
         <input
           type="text"
           class:is-invalid={!isValid}
-          class:vtk-file-input={isVtkFile}
+          class:vtk-file-input={Boolean(vtkFile)}
           value={valueForNode()}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
