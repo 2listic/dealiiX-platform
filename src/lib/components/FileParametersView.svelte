@@ -8,6 +8,7 @@
   import { staleParameterEdges } from '../parameters/parameterNodeCanvas'
 
   let document = $derived(parameterNodeEditorState.document)
+  let readOnly = $derived(document?.kind === 'resource' && !document.writable)
 
   const save = async () => {
     try {
@@ -61,6 +62,7 @@
     <div class="editor-content">
       <ParametersView
         parameters={document.parameters}
+        {readOnly}
         exposures={document.exposures}
         onExposureChange={document.kind === 'configuration' &&
         document.configurationExposable === false
@@ -75,7 +77,7 @@
         <Button
           variant="action"
           size="small"
-          disabled={document.saving}
+          disabled={document.saving || readOnly}
           onclick={save}
         >
           {document.saving ? 'Saving…' : 'Save'}
@@ -87,14 +89,16 @@
           <span class="file-location" title={document.resolvedPath}>
             {document.target.location} · {document.resolvedPath}
           </span>
+        {:else if document.kind === 'resource'}
+          <span class="file-location">{document.source.resource_id}</span>
         {:else}
           <span class="file-location">{document.name} · Node configuration</span
           >
         {/if}
         <span>
-          Values are saved {document.kind === 'file'
+          {#if readOnly}Read-only parameters.{:else}Values are saved {document.kind === 'file'
             ? 'to this file'
-            : 'on this node'} with Save. Exposed inputs and outputs change the graph
+            : document.kind === 'resource' ? 'by the backend' : 'on this node'} with Save.{/if} Exposed inputs and outputs change the graph
           immediately and can be undone from the graph.
         </span>
       </div>

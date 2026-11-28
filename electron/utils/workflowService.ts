@@ -34,6 +34,7 @@ const mutations = new Set([
   'resume',
   'replay',
   'write_workflow',
+  'write_parameters',
 ])
 
 export type BackendLaunch = { command: string[]; configuration: string }

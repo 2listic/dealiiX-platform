@@ -29,6 +29,13 @@ export type RegistryDocument = Record<string, unknown> & {
   }
 }
 
+export type ParameterSource = {
+  target_type: string
+  resource_id: string
+  configuration_digest: string
+}
+export type ParameterRevision = { revision: string }
+
 export type RegistryProgress = {
   version: typeof executionVersion
   backend: BackendIdentity
@@ -73,6 +80,12 @@ export type RunStatus = {
 
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
+  | (ParameterSource & { operation: 'read_parameters' })
+  | (ParameterSource & {
+      operation: 'write_parameters'
+      parameters: ParameterTree
+      expected_revision: string
+    })
   | { operation: 'migrate'; document: Record<string, unknown> }
   | (ArchiveRequest & { operation: 'list_workflows' })
   | (ArchiveRequest & { operation: 'read_workflow'; workflow_name: string })
@@ -127,6 +140,8 @@ type ExecutionResults = {
   list_workflows: { entries: WorkflowEntry[] }
   read_workflow: WorkflowEntry & { network: WorkflowDocument }
   write_workflow: WorkflowEntry
+  read_parameters: ParameterRevision & { parameters: ParameterTree }
+  write_parameters: ParameterRevision
   artifact: {
     name: string
     media_type: string
