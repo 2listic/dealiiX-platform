@@ -65,6 +65,11 @@ export type NodeRunStatus = {
   error?: ExecutionDiagnostic
 }
 
+export type ValidationResult = {
+  valid: true
+  nodes?: Record<string, NodeRunStatus>
+}
+
 export type RunStatus = {
   run_id: string
   state: Phase
@@ -129,7 +134,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
 type ExecutionResults = {
   describe: RegistryDocument
   configure: RegistryDocument
-  validate: { valid: true }
+  validate: ValidationResult
   submit: RunStatus
   status: RunStatus
   cancel: RunStatus
