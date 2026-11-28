@@ -176,10 +176,37 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     ).toHaveCount(0)
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    const paletteToggle = page.getByTitle(
+      'Switch between fixed and collapsible menu'
+    )
+    await paletteToggle.click()
     await page.getByTitle('View logs from the current job').click()
     await expect(
       page.getByText('Backend ran the configured graph', { exact: false })
     ).toBeVisible()
+
+    const logDialog = page.locator('#out-log-modal .modal')
+    const canvas = page.getByTestId('flow-canvas')
+    const logFitsCanvas = async () => {
+      const [dialog, area] = await Promise.all([
+        logDialog.boundingBox(),
+        canvas.boundingBox(),
+      ])
+      return Boolean(
+        dialog &&
+          area &&
+          dialog.x >= area.x &&
+          dialog.y >= area.y &&
+          dialog.x + dialog.width <= area.x + area.width &&
+          dialog.y + dialog.height <= area.y + area.height &&
+          Math.abs(dialog.x + dialog.width / 2 - area.x - area.width / 2) < 2 &&
+          Math.abs(dialog.y + dialog.height / 2 - area.y - area.height / 2) < 2
+      )
+    }
+    await expect.poll(logFitsCanvas).toBe(true)
+    await paletteToggle.click()
+    await page.mouse.move(800, 400)
+    await expect.poll(logFitsCanvas).toBe(true)
   } finally {
     await app.close()
   }
