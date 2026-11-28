@@ -22,10 +22,14 @@ type RequestWithoutVersion<T> = T extends unknown ? Omit<T, 'version'> : never
 type Request = RequestWithoutVersion<ExecutionRequest>
 
 let enabled = $state(false)
+let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 
 export const workflowService = {
+  get paletteLoading() {
+    return paletteLoading
+  },
   get enabled() {
     return enabled
   },
@@ -113,16 +117,29 @@ export const workflowService = {
       if ('result' in reply && reply.operation === 'status')
         record(reply.result)
     })
-    try {
-      if (enabled) await workflowService.refreshRegistry()
-    } catch (error) {
-      showError(error)
+    if (enabled) {
+      paletteLoading = true
+      const nodes: Record<string, unknown> = {}
+      const stopProgress = bridge.subscribeRegistryProgress?.((batch) => {
+        if (!paletteLoading || registry) return
+        Object.assign(nodes, batch.nodes)
+        setServiceRegistry({ ...nodes, __backend: batch.backend })
+      })
+      try {
+        await workflowService.refreshRegistry()
+      } catch (error) {
+        showError(error)
+      } finally {
+        paletteLoading = false
+        stopProgress?.()
+      }
     }
     return unsubscribe
   },
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
     if (backendChanged) {
+      paletteLoading = false
       runs = {}
       canvasRunState.clear()
       parameterNodeEditorState.close()

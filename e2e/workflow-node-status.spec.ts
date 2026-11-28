@@ -139,7 +139,8 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
     }
     const node = (name: string) =>
       page.getByRole('group', { name, exact: true })
-    const spinner = (name: string) => node(name).locator('.run-status-spinner')
+    const spinner = (name: string) =>
+      node(name).locator('.run-status-spinner img')
 
     await importGraph()
     await runAction('Validate graph')
@@ -157,6 +158,7 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       'rgb(255, 226, 189)'
     )
     await expect(spinner('Output file')).toBeVisible()
+    await expect(spinner('Output file')).toHaveClass(/pulse/)
     await expect(spinner('Output file')).toHaveJSProperty('naturalWidth', 168)
     await expect(spinner('Output file')).toHaveCSS(
       'animation-iteration-count',

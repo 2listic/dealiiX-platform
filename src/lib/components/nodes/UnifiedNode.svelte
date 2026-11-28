@@ -56,7 +56,7 @@
 
 <script lang="ts">
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
-  import dualisticMark from '../../../assets/dualistic-mark.svg'
+  import DualisticActivity from '../layout/DualisticActivity.svelte'
   import {
     Handle,
     Position,
@@ -530,12 +530,7 @@
     </span>
   {/if}
   {#if runStatus?.state === 'running'}
-    <img
-      src={dualisticMark}
-      alt=""
-      aria-hidden="true"
-      class="run-status-spinner"
-    />
+    <span class="run-status-spinner"><DualisticActivity /></span>
   {/if}
   <!-- Headers -->
   <div class="node-header">
@@ -905,21 +900,7 @@
     padding: 0.12rem;
     border-radius: 50%;
     background: var(--node-run-bg);
-    object-fit: contain;
     pointer-events: none;
-    animation: spin 1.4s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(1turn);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .run-status-spinner {
-      animation: none;
-    }
   }
 
   .selected-node {

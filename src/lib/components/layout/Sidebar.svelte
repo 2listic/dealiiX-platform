@@ -21,6 +21,8 @@
   import { fade } from 'svelte/transition'
   import { sideBarState } from '../../stores/sidebar.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
+  import { workflowService } from '../../stores/workflowService.svelte'
+  import DualisticActivity from './DualisticActivity.svelte'
 
   let isMouseOver = $state(false)
   const showNodeNames = $derived(isMouseOver || sideBarState.isExpanded)
@@ -191,6 +193,15 @@
         {/if}
       {/each}
     {/if}
+    {#if workflowService.paletteLoading}
+      <div
+        class="palette-activity"
+        role="status"
+        aria-label="Checking backend nodes"
+      >
+        <DualisticActivity size="1.25rem" />
+      </div>
+    {/if}
   </div>
 </aside>
 
@@ -216,6 +227,13 @@
     gap: 1rem;
     padding: 3.5rem 1rem 2rem 1rem;
     scrollbar-width: thin;
+  }
+
+  .palette-activity {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    padding-block: 0.25rem;
   }
 
   .node-group {

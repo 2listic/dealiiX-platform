@@ -2,6 +2,7 @@ import type {
   ExecutionReply,
   ExecutionRequest,
   RegistryDocument,
+  RegistryProgress,
 } from './lib/types/executionService'
 import type {
   FrontendSettingsSave,
@@ -41,6 +42,9 @@ export interface ElectronAPI {
       request: ExecutionRequest,
       target?: SettingsTarget
     ): Promise<ExecutionReply>
+    subscribeRegistryProgress(
+      listener: (batch: RegistryProgress) => void
+    ): () => void
     subscribe(listener: (response: ExecutionReply) => void): () => void
   }
   send(channel: string, data?: unknown): void
