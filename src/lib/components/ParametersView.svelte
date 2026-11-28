@@ -20,6 +20,12 @@
     findParameterExposure,
     parameterPortType,
   } from '../parameters/parameterPorts'
+  import {
+    canRenameSection,
+    renameParameterSection,
+    sectionRenameRuleAt,
+    type ConfigurationSectionRename,
+  } from '../parameters/parameterSectionRename'
 
   interface Props {
     /** Tree to edit, owned by the host. */
@@ -29,6 +35,8 @@
     onChange: (_parameters: ParameterTree) => void
     /** Reports a leaf value edited in place, which `onChange` does not see. */
     onEdit: () => void
+    /** Names that can be edited in settings collections declared by the backend. */
+    sectionRenames?: ConfigurationSectionRename[]
     /** Frontend-only parameter port exposure state. */
     exposures?: ParameterExposure[]
     /** Called when a parameter input/output switch changes; false keeps the old state. */
@@ -42,6 +50,7 @@
     readOnly = false,
     onChange,
     onEdit,
+    sectionRenames = [],
     exposures = [],
     onExposureChange,
   }: Props = $props()
@@ -95,11 +104,14 @@
       box.checked = !box.checked
     }
   }
-  let duplicateModalName = $state('')
-  let duplicateModalKey = ''
-  let duplicateModalPath: string[] = []
+  let sectionAction = $state<'duplicate' | 'rename'>('duplicate')
+  let sectionName = $state('')
+  let sectionError = $state('')
+  let sectionKey = ''
+  let sectionPath: string[] = []
   const editorId = $props.id()
-  const duplicateSectionModalId = `${editorId}-duplicate-parameters-section-modal`
+  const sectionModalId = `${editorId}-parameter-section-modal`
+  const sectionErrorId = `${sectionModalId}-error`
 
   // Action: sets open once on mount, then lets the browser own the state.
   // No update() → Svelte never re-applies this on re-renders, so user-opened
@@ -108,69 +120,52 @@
     node.open = open
   }
 
-  /**
-   * Opens the duplicate modal pre-filled with a suggested name.
-   * The path/key split is intentional: mutation requires a handle to the parent
-   * (to insert a sibling), not to the node itself.
-   * @param path - Path to the parent tree, e.g. `["Geometry"]` for a section inside Geometry.
-   * @param key  - Name of the section within its parent, e.g. `"Mesh"`.
-   */
-  function duplicateSection(path: string[], key: string) {
-    if (!parameters) return
-
-    const suggestedName = `${key}_copy`
-    duplicateModalPath = path
-    duplicateModalKey = key
-    duplicateModalName = suggestedName
-    getModal(duplicateSectionModalId)?.open()
+  function editSectionName(
+    path: string[],
+    key: string,
+    action: typeof sectionAction
+  ) {
+    sectionPath = path
+    sectionKey = key
+    sectionAction = action
+    sectionName = action === 'rename' ? key : `${key}_copy`
+    sectionError = ''
+    getModal(sectionModalId)?.open()
   }
 
-  /**
-   * Commits the duplication after the user confirms the name in the modal.
-   */
-  function confirmDuplicateSection() {
-    if (!parameters || !duplicateModalKey) return
-
-    // Deep-clone so intermediate mutations don't touch the live reactive store.
+  function confirmSectionName(event: SubmitEvent) {
+    event.preventDefault()
     const nextParameters = $state.snapshot(parameters) as ParameterTree
-    // parentTree is a reference into nextParameters — mutations propagate back via JS reference semantics.
-    const parentTree = parameterTreeAtPath(nextParameters, duplicateModalPath)
-    const sourceNode = parentTree?.[duplicateModalKey]
-    if (!parentTree || !isParameterTree(sourceNode)) {
-      toastState.add({
-        message: `Section ${duplicateModalKey} could not be duplicated`,
-        type: 'error',
-      })
-      return
+    const newName = sectionName.trim()
+    try {
+      if (sectionAction === 'rename') {
+        const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
+        if (!rule) throw new Error('This section cannot be renamed.')
+        renameParameterSection(nextParameters, rule, sectionKey, newName)
+        if (newName !== sectionKey) setParameters(nextParameters)
+      } else {
+        duplicateSection(nextParameters, newName)
+      }
+      getModal(sectionModalId)?.close()
+    } catch (error) {
+      sectionError = error instanceof Error ? error.message : String(error)
     }
+  }
 
-    const newName = duplicateModalName.trim()
-    if (!newName) {
-      return
-    }
-    if (newName in parentTree) {
-      toastState.add({
-        message: `A section named ${newName} already exists`,
-        type: 'error',
-      })
-      return
-    }
-
-    // mutation here propagates back to nextParameters.
+  function duplicateSection(nextParameters: ParameterTree, newName: string) {
+    const parentTree = parameterTreeAtPath(nextParameters, sectionPath)
+    const sourceNode = parentTree?.[sectionKey]
+    if (!parentTree || !isParameterTree(sourceNode))
+      throw new Error(`Section “${sectionKey}” could not be duplicated.`)
+    if (!newName) throw new Error('Enter a section name.')
+    if (newName in parentTree)
+      throw new Error(`A section named “${newName}” already exists.`)
     parentTree[newName] = markAsExtra(sourceNode) as ParameterTree
-    // only this final assignment triggers Svelte reactivity.
     setParameters(nextParameters)
     toastState.add({
-      message: `Section ${duplicateModalKey} duplicated as ${newName}`,
+      message: `Section ${sectionKey} duplicated as ${newName}`,
       type: 'success',
     })
-    getModal(duplicateSectionModalId)?.close()
-  }
-
-  function resetDuplicateSectionModal() {
-    duplicateModalName = ''
-    duplicateModalKey = ''
-    duplicateModalPath = []
   }
 
   /**
@@ -226,6 +221,7 @@
     {/snippet}
 
     {#snippet renderTree(tree: ParameterTree, depth: number, path: string[])}
+      {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
       {@const entries = Object.entries(tree).filter(
         ([key]) => key !== '__extra'
       )}
@@ -353,9 +349,20 @@
                 title="Duplicate section"
                 onclick={(e) => {
                   e.stopPropagation()
-                  duplicateSection(path, key)
+                  editSectionName(path, key, 'duplicate')
                 }}>⧉ Copy</button
               >
+              {#if canRenameSection(renameRule, key)}
+                <button
+                  type="button"
+                  class="rename-btn" disabled={readOnly}
+                  aria-label={`Rename section ${key}`}
+                  onclick={(event) => {
+                    event.stopPropagation()
+                    editSectionName(path, key, 'rename')
+                  }}>Rename</button
+                >
+              {/if}
               {#if isExtraNode(val)}
                 <button
                   type="button"
@@ -383,35 +390,32 @@
   </div>
 </div>
 
-<Modal
-  id={duplicateSectionModalId}
-  size="sm"
-  onClose={resetDuplicateSectionModal}
->
-  <div class="duplicate-modal">
-    <h2>Duplicate Section</h2>
-    <label class="duplicate-field">
+<Modal id={sectionModalId} size="sm">
+  <form class="section-modal" onsubmit={confirmSectionName}>
+    <h2>
+      {sectionAction === 'rename' ? 'Rename Section' : 'Duplicate Section'}
+    </h2>
+    <label class="section-field">
       <span>New section name</span>
       <input
         type="text"
-        class="duplicate-input"
-        bind:value={duplicateModalName}
-        placeholder="section_copy"
+        class="section-input"
+        bind:value={sectionName}
+        oninput={() => (sectionError = '')}
+        aria-invalid={sectionError !== ''}
+        aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
-    <div class="duplicate-actions">
-      <Button onclick={() => getModal(duplicateSectionModalId)?.close()}
-        >Cancel</Button
-      >
-      <Button
-        variant="action"
-        onclick={confirmDuplicateSection}
-        disabled={!duplicateModalName.trim()}
-      >
-        Duplicate
+    {#if sectionError}<p id={sectionErrorId} role="alert">
+        {sectionError}
+      </p>{/if}
+    <div class="section-actions">
+      <Button onclick={() => getModal(sectionModalId)?.close()}>Cancel</Button>
+      <Button type="submit" variant="action">
+        {sectionAction === 'rename' ? 'Rename' : 'Duplicate'}
       </Button>
     </div>
-  </div>
+  </form>
 </Modal>
 
 <style>
@@ -471,6 +475,11 @@
   .duplicate-btn {
     margin-left: auto;
     opacity: 0;
+  }
+
+  .duplicate-btn,
+  .rename-btn,
+  .delete-btn {
     border: 1px solid transparent;
     background: transparent;
     color: inherit;
@@ -481,32 +490,21 @@
     flex: 0 0 auto;
   }
 
-  summary:hover .duplicate-btn {
+  summary:hover .duplicate-btn,
+  summary:focus-within .duplicate-btn,
+  summary:hover .delete-btn,
+  summary:focus-within .delete-btn {
     opacity: 1;
   }
 
-  summary:hover .duplicate-btn:hover {
+  .duplicate-btn:hover,
+  .rename-btn:hover,
+  .delete-btn:hover {
     border-color: var(--ternary-color);
   }
 
   .delete-btn {
     opacity: 0;
-    border: 1px solid transparent;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    font-size: 0.9rem;
-    padding: 0.3rem 0.4rem;
-    border-radius: 4px;
-    flex: 0 0 auto;
-  }
-
-  summary:hover .delete-btn {
-    opacity: 1;
-  }
-
-  summary:hover .delete-btn:hover {
-    border-color: var(--ternary-color);
   }
 
   .section-content {
@@ -637,26 +635,30 @@
     /* cursor: help; */
   }
 
-  .duplicate-modal {
+  .section-modal {
     padding: 1rem;
     display: flex;
     flex-direction: column;
     gap: 1rem;
   }
 
-  .duplicate-modal h2 {
+  .section-modal h2 {
     margin: 0;
     text-align: center;
   }
 
-  .duplicate-field {
+  .section-modal p {
+    margin: 0;
+  }
+
+  .section-field {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     font-weight: 600;
   }
 
-  .duplicate-input {
+  .section-input {
     padding: 0.6rem 0.75rem;
     border: 1px solid var(--ternary-color);
     border-radius: 8px;
@@ -664,7 +666,7 @@
     font: inherit;
   }
 
-  .duplicate-actions {
+  .section-actions {
     display: flex;
     justify-content: center;
     gap: 1rem;

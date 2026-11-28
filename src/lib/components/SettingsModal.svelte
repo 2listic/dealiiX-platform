@@ -5,6 +5,7 @@
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
+  import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
   import type { ParameterTree } from '../types/parameterTypes'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import ParametersView from './ParametersView.svelte'
@@ -17,6 +18,7 @@
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
   let parameters = $state<ParameterTree>()
+  let sectionRenames = $state<ConfigurationSectionRename[]>([])
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
   let published = false
@@ -32,6 +34,7 @@
 
   async function loadConfiguration() {
     parameters = undefined
+    sectionRenames = []
     importedTarget = undefined
     error = ''
     busy = true
@@ -41,6 +44,7 @@
       } else if (!workflowService.enabled) {
         error = 'Select a root backend in Frontend Settings.'
       } else {
+        sectionRenames = workflowService.getConfigurationSectionRenames()
         const supported = workflowService.getConfiguration()
         if (supported) {
           parameters = supported.parameters
@@ -141,6 +145,7 @@
     <fieldset disabled={busy}>
       <ParametersView
         {parameters}
+        {sectionRenames}
         onChange={(draft) => (parameters = draft)}
         onEdit={() => {}}
       />
