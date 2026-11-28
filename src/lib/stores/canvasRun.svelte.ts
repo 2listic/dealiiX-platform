@@ -8,6 +8,7 @@ import {
 
 type Activity = {
   graph: number
+  workflow: string
   runId?: string
   validated?: ValidationResult['nodes']
   diagnostic?: ExecutionDiagnostic
@@ -19,37 +20,54 @@ let lastAttempt = 0
 export const canvasRunState = {
   async track(
     graph: number,
+    workflow: string,
     operation: 'submit' | 'validate',
     request: () => Promise<RunStatus | ValidationResult>
   ): Promise<void> {
     const attempt = ++lastAttempt
-    const previousRun =
-      operation === 'validate' && activity?.graph === graph
-        ? activity.runId
+    const previous =
+      activity?.graph === graph && activity.workflow === workflow
+        ? activity
         : undefined
-    if (operation === 'submit') activity = undefined
+    const previousRun = operation === 'validate' ? previous?.runId : undefined
+    if (operation === 'submit') {
+      activity = previous?.validated
+        ? { graph, workflow, validated: previous.validated }
+        : undefined
+    }
     try {
       const result = await request()
       if (attempt !== lastAttempt) return
       const runId = 'run_id' in result ? result.run_id : previousRun
       const validated = 'valid' in result ? result.nodes : undefined
-      activity = runId || validated ? { graph, runId, validated } : undefined
+      activity =
+        runId || validated ? { graph, workflow, runId, validated } : undefined
     } catch (error) {
       if (attempt === lastAttempt) {
         const diagnostic =
           error instanceof WorkflowRequestError ? error.diagnostic : undefined
         activity =
           previousRun || diagnostic?.qualified_id
-            ? { graph, runId: previousRun, diagnostic }
+            ? { graph, workflow, runId: previousRun, diagnostic }
             : undefined
       }
       throw error
     }
   },
 
-  adoptReplay(graph: number, source: string, runId: string) {
-    if (activity?.graph === graph && activity.runId === source)
-      activity = { graph, runId }
+  adoptReplay(
+    graph: number,
+    workflow: string | undefined,
+    source: string,
+    runId: string
+  ) {
+    if (activity?.graph !== graph || activity.runId !== source) return false
+    if (activity.workflow !== workflow) {
+      if (workflow !== undefined) activity = undefined
+      return false
+    }
+    activity = { graph, workflow, runId }
+    return true
   },
 
   runId(graph: number) {

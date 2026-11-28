@@ -136,6 +136,15 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()
+    const source = page.getByRole('group', {
+      name: 'Time from orchestrator',
+      exact: true,
+    })
+    await expect(source).toHaveAttribute('data-run-state', 'succeeded')
+    await page.getByTitle('Run', { exact: true }).click()
+    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await writeFile(graph, JSON.stringify({
       version: 1,
       backend: { id: 'mock' },
