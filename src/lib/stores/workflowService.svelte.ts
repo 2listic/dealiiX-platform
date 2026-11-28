@@ -157,6 +157,11 @@ export const workflowService = {
     }
   },
 
+  getConfigurationSectionRenames() {
+    const rules = registry?.__backend.configuration_section_renames
+    return rules ? $state.snapshot(rules) : []
+  },
+
   async configure(
     configuration: ParameterTree,
     configuration_digest: string,

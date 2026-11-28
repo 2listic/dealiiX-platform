@@ -1,5 +1,6 @@
 import type { BackendIdentity, Network } from './nodeTypes'
 import type { ParameterTree } from './parameterTypes'
+import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
 export const executionVersion = 1 as const
 
@@ -20,6 +21,8 @@ type ArchiveRequest = Pick<
 export type RegistryDocument = Record<string, unknown> & {
   __backend: BackendIdentity & {
     configuration?: ParameterTree
+    features?: string[]
+    configuration_section_renames?: ConfigurationSectionRename[]
     configuration_digest?: string
     registry_digest: string
     workflow_locations?: WorkflowLocation[]

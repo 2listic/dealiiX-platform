@@ -185,23 +185,32 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
   }
 })
 
-test('Backend Settings edits the private profile in the shared modal and refreshes its registry on Save', async ({}, info) => {
+test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.config.json')
   const incompatible = info.outputPath('incompatible.json')
   const compatible = info.outputPath('compatible.json')
   await mkdir(dirname(profile), { recursive: true })
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
   const settingsFile = (value: string, plugin?: string) =>
     JSON.stringify({
       backend: { id: 'independent', ...(plugin && { plugin }) },
       configuration: {
-        Label: {
-          value,
-          default_value: 'Before',
-          documentation: '',
-          pattern: '[Anything]',
-          pattern_description: '[Anything]',
+        Label: { ...leaf(value), default_value: 'Before' },
+        Hosts: {
+          cluster: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
         },
+        Executables: {
+          solver: { target: leaf('cluster'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('cluster') } },
       },
     })
   const initial = settingsFile('Before')
@@ -224,6 +233,10 @@ test('Backend Settings edits the private profile in the shared modal and refresh
         __backend: {
           id: 'independent', version: 'test', operations: ['describe'],
           configuration_digest: 'sha256:' + '1'.repeat(64), registry_digest: 'sha256:' + '2'.repeat(64),
+          configuration_section_renames: [
+            { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
+            { path: ['Executables'] },
+          ],
         },
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function',
@@ -292,12 +305,63 @@ test('Backend Settings edits the private profile in the shared modal and refresh
     await importFile.click()
     await expect(label).toHaveValue('After')
     expect(await readFile(profile, 'utf8')).toEqual(initial)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section Hosts' })
+    ).toHaveCount(0)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section results' })
+    ).toHaveCount(0)
+    await backendSettings
+      .getByRole('button', { name: 'Rename section cluster' })
+      .click()
+    const name = backendSettings.getByRole('textbox', {
+      name: 'New section name',
+    })
+    const rename = backendSettings.getByRole('button', {
+      name: 'Rename',
+      exact: true,
+    })
+    await expect(name).toHaveValue('cluster')
+    await name.fill(' ')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Enter a section name'
+    )
+    await name.fill('local')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'already in use'
+    )
+    await name.fill('invalid host')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText('must match')
+    await name.fill('hpc')
+    await name.press('Enter')
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section hpc' })
+    ).toBeVisible()
+    await backendSettings
+      .getByRole('button', { name: 'Rename section solver' })
+      .click()
+    await name.fill('solver-v2')
+    await rename.click()
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
-    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual(
-      JSON.parse(settingsFile('After'))
-    )
+    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+      backend: { id: 'independent' },
+      configuration: {
+        Label: { ...leaf('After'), default_value: 'Before' },
+        Hosts: {
+          hpc: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
+        },
+        Executables: {
+          'solver-v2': { target: leaf('hpc'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('hpc') } },
+      },
+    })
   } finally {
     await app.close()
   }
