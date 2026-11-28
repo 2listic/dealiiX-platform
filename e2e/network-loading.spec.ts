@@ -15,7 +15,13 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     graph,
     JSON.stringify({
       backend: { id: 'loading-test' },
-      workflow: { nodes: {}, edges: {} },
+      workflow: {
+        nodes: {
+          0: { type: 'int', name: 'Verified input', value: '1' },
+          1: { type: 'fixture::Stage', name: 'Stage to run' },
+        },
+        edges: {},
+      },
     })
   )
   await writeFile(
@@ -27,11 +33,14 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     const reply = (result) => console.log(JSON.stringify({ version, operation, result }))
     const fail = (message) => console.log(JSON.stringify({ version, operation, error: { code: 'invalid_network', message } }))
     const run_id = 'run-' + 'b'.repeat(32)
+    const verified = { qualified_id: '0', state: 'succeeded' }
     if (operation === 'describe') {
       reply({ __backend: { id: 'loading-test', version: 'test', operations: ['describe', 'migrate', 'validate', 'submit', 'status'],
         registry_digest: digest, configuration_digest: digest },
         int: { type: 'int', node_type: 'elementary_constructor', class_name: 'Loading fixture',
           value: '0', arguments: [], inputs: [], outputs: [-1] },
+        'fixture::Stage': { type: 'fixture::Stage', node_type: 'void_function',
+          arguments: [], inputs: [], outputs: [] },
       })
     } else if (operation === 'validate') {
       const wait = setInterval(() => {
@@ -40,7 +49,7 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
         if (!outcome) return
         clearInterval(wait)
         if (outcome === 'valid')
-          reply({ valid: true })
+          reply({ valid: true, nodes: { 0: verified } })
         else fail('Validation failed')
       }, 25)
     } else if (operation === 'submit') {
@@ -50,7 +59,9 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
         ? fs.readFileSync(${JSON.stringify(finishRun)}, 'utf8') || 'running'
         : 'running'
       if (outcome === 'unavailable') fail('Run status unavailable')
-      else reply({ run_id, state: outcome, nodes: {} })
+      else reply({ run_id, state: outcome, nodes: {
+        0: verified, 1: { qualified_id: '1', state: outcome },
+      } })
     } else if (document.invalid) {
       fail('Invalid fixture')
     } else {
@@ -128,6 +139,11 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
       await page.getByRole('button', { name, exact: true }).click()
     }
     const validating = page.getByRole('status', { name: 'Validating workflow' })
+    const verifiedInput = page.getByRole('group', {
+      name: 'Verified input',
+      exact: true,
+    })
+    const stage = page.getByRole('group', { name: 'Stage to run', exact: true })
     await runAction('Validate graph')
     await expect(validating.locator('img')).toHaveCSS(
       'animation-name',
@@ -138,12 +154,22 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()
+    await expect(verifiedInput).toHaveCSS(
+      'background-color',
+      'rgb(216, 243, 220)'
+    )
+    await expect(stage).not.toHaveAttribute('data-run-state')
 
     await runAction('Run new job')
     const running = page.getByRole('status', { name: 'Running workflow' })
     await expect(running.locator('img')).toBeVisible()
     await writeFile(finishRun, 'succeeded')
     await expect(running).toHaveCount(0)
+    await expect(stage).toHaveAttribute('data-run-state', 'succeeded')
+
+    await runAction('Validate graph')
+    await expect(stage).not.toHaveAttribute('data-run-state')
+    await expect(verifiedInput).toHaveAttribute('data-run-state', 'succeeded')
 
     await unlink(finishRun)
     await runAction('Run new job')

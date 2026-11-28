@@ -3,11 +3,13 @@ import {
   type ExecutionDiagnostic,
   type NodeRunStatus,
   type RunStatus,
+  type ValidationResult,
 } from '../types/executionService'
 
 type Activity = {
   graph: number
   runId?: string
+  validated?: ValidationResult['nodes']
   diagnostic?: ExecutionDiagnostic
 }
 
@@ -18,7 +20,7 @@ export const canvasRunState = {
   async track(
     graph: number,
     operation: 'submit' | 'validate',
-    request: () => Promise<RunStatus | void>
+    request: () => Promise<RunStatus | ValidationResult>
   ): Promise<void> {
     const attempt = ++lastAttempt
     const previousRun =
@@ -27,10 +29,11 @@ export const canvasRunState = {
         : undefined
     if (operation === 'submit') activity = undefined
     try {
-      const run = await request()
+      const result = await request()
       if (attempt !== lastAttempt) return
-      const runId = run?.run_id ?? previousRun
-      activity = runId ? { graph, runId } : undefined
+      const runId = 'run_id' in result ? result.run_id : previousRun
+      const validated = 'valid' in result ? result.nodes : undefined
+      activity = runId || validated ? { graph, runId, validated } : undefined
     } catch (error) {
       if (attempt === lastAttempt) {
         const diagnostic =
@@ -56,15 +59,18 @@ export const canvasRunState = {
   node(
     graph: number,
     qualifiedId: string,
-    getRun: (_runId: string) => RunStatus | undefined
+    getRun: (_runId: string) => RunStatus | undefined,
+    isRunPending: (_runId: string) => boolean
   ): NodeRunStatus | undefined {
     if (activity?.graph !== graph) return
     const error = activity.diagnostic
     if (error?.qualified_id === qualifiedId)
       return { qualified_id: qualifiedId, state: 'failed', error }
-    return activity.runId
-      ? getRun(activity.runId)?.nodes[qualifiedId]
-      : undefined
+    const run = activity.runId ? getRun(activity.runId) : undefined
+    if (run && isRunPending(run.run_id)) {
+      return run.nodes[qualifiedId]
+    }
+    return (activity.validated ?? run?.nodes)?.[qualifiedId]
   },
 
   clear() {

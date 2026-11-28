@@ -344,7 +344,8 @@
     canvasRunState.node(
       graphStackState.generation,
       graphStackState.qualifiedId(id),
-      workflowService.getRun
+      workflowService.getRun,
+      workflowService.isRunPending
     )
   )
   const runStatusLabel = $derived(

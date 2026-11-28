@@ -17,6 +17,7 @@ import {
   type ExecutionRequest,
   type RegistryDocument,
   type RunStatus,
+  type ValidationResult,
   type WorkflowDocument,
   type WorkflowSource,
 } from '../types/executionService'
@@ -270,10 +271,11 @@ export const workflowService = {
     return migrateGraph(JSON.parse(text))
   },
 
-  async validate(network: WorkflowDocument): Promise<void> {
+  async validate(network: WorkflowDocument): Promise<ValidationResult> {
     const reply = await graphRequest('validate', network)
     if (reply.operation !== 'validate')
       throw new Error('Expected the validation result')
+    return reply.result
   },
 
   async submit(network: WorkflowDocument): Promise<RunStatus> {
