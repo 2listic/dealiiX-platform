@@ -10,6 +10,8 @@ import type { SettingsTarget } from '../types/settingsFile'
 import {
   executionVersion,
   WorkflowRequestError,
+  type ParameterSource,
+  type ParameterRevision,
   type ExecutionReply,
   type ExecutionRequest,
   type RegistryDocument,
@@ -106,6 +108,41 @@ export const workflowService = {
     if (reply.operation !== 'write_workflow')
       throw new Error('Expected the saved workflow reference')
     return { ...reply.result, location_id, configuration_digest }
+  },
+
+  async readParameters(target_type: string, resource_id: string) {
+    if (!registry?.__backend.configuration_digest)
+      throw new Error(
+        'Sync a backend that supports parameters before editing'
+      )
+    const source = {
+      target_type,
+      resource_id,
+      configuration_digest: registry.__backend.configuration_digest,
+    }
+    const reply = await exchange({
+      operation: 'read_parameters',
+      ...source,
+    })
+    if (reply.operation !== 'read_parameters')
+      throw new Error('Expected a parameter tree')
+    return { source, ...reply.result }
+  },
+
+  async writeParameters(
+    source: ParameterSource,
+    reference: ParameterRevision,
+    parameters: ParameterTree
+  ) {
+    const reply = await exchange({
+      operation: 'write_parameters',
+      ...source,
+      parameters,
+      expected_revision: reference.revision,
+    })
+    if (reply.operation !== 'write_parameters')
+      throw new Error('Expected the saved parameter revision')
+    return reply.result
   },
 
   async initialize(): Promise<() => void> {

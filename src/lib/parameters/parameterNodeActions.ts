@@ -8,6 +8,8 @@
 
 import type { StandardNodeDefinition } from '../types/nodeTypes'
 import { parameterNodeEditorState } from '../stores/parameterNodeEditor.svelte'
+import { workflowService } from '../stores/workflowService.svelte'
+import { graphStackState } from '../stores/graphStack.svelte'
 import { settingsState } from '../stores/settingsStore.svelte'
 import { toastState } from '../stores/toastsStore.svelte'
 import {
@@ -40,6 +42,12 @@ export const parameterFileUnavailableReason = (): string | undefined => {
     : 'Set the remote working directory in Settings first'
 }
 
+export const parameterFileEditorUnavailableReason = (): string | undefined => {
+  if (!workflowService.enabled) return parameterFileUnavailableReason()
+  if (!workflowService.operations.includes('read_parameters'))
+    return 'The active backend does not support parameter editing'
+}
+
 /**
  * Opens a node's parameter file at the active location in the editor. Does
  * not check the file exists first: a missing file is reported in a toast.
@@ -53,8 +61,15 @@ export const openParameterFile = async (
   data: StandardNodeDefinition
 ): Promise<boolean> => {
   try {
+    const targetType = data.parameter_resource ? data.type : graphStackState.getExecutionNodeType() ?? data.type
+    if (workflowService.enabled) {
+      const reason = parameterFileEditorUnavailableReason()
+      if (reason) throw new Error(reason)
+    }
     await parameterNodeEditorState.open(
-      parameterFileTarget('remote', data.value),
+      workflowService.enabled && targetType
+        ? { location: 'backend', targetType, resourceId: data.parameter_resource ?? data.value }
+        : parameterFileTarget('remote', data.value),
       { nodeId, exposures: data.parameter_bindings?.exposures }
     )
     return true
@@ -77,6 +92,10 @@ export const useAsParameterFile = async (
   nodeId: string,
   data: StandardNodeDefinition
 ): Promise<void> => {
+  if (workflowService.enabled) {
+    if (await openParameterFile(nodeId, data)) markParameterFile(nodeId)
+    return
+  }
   const target = parameterFileTarget('remote', data.value)
   try {
     // The file opened in the editor: mark the node.

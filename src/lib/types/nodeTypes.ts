@@ -279,6 +279,8 @@ export type BackendOperation =
   | 'list_workflows'
   | 'read_workflow'
   | 'write_workflow'
+  | 'read_parameters'
+  | 'write_parameters'
 
 /**
  * Backend identity from a registry's `__backend` key. A network's `backend`

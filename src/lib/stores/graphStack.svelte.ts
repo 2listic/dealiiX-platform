@@ -128,6 +128,14 @@ export const graphStackState = {
     ].join('_')
   },
 
+  // Files inside any depth of a CORAL graph belong to its root execution node.
+  getExecutionNodeType(): string | undefined {
+    const stageId = graphStack[1]?.parentNodeId
+    const type = graphStack[0]?.current.nodes.find(({ id }) => id === stageId)
+      ?.data.type
+    return typeof type === 'string' ? type : undefined
+  },
+
   // ---- Read accessors ----
 
   /** Returns the top (current) context, or undefined if the stack is empty. */

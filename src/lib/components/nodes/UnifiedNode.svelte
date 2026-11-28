@@ -118,12 +118,10 @@
     parameterSelectionOptions,
     parameterTreeAtPath,
   } from '../../parameters/parameterFileFormat'
-  import {
-    obsolete,
-    workflowService,
-  } from '../../stores/workflowService.svelte'
+  import { workflowService } from '../../stores/workflowService.svelte'
   import {
     openParameterFile,
+    parameterFileEditorUnavailableReason,
     parameterFileUnavailableReason,
     useAsParameterFile,
   } from '../../parameters/parameterNodeActions'
@@ -168,20 +166,22 @@
   let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
   // Only a literal's value names a file, so a marker elsewhere is ignored.
   let isParameterFile = $derived(
-    isLiteral &&
-      !isBooleanLiteral &&
-      Boolean((data as StandardNodeDefinition).parameter_bindings)
+    ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
+      (isLiteral && !isBooleanLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
   let suggestsParameterFile = $derived(
     isLiteral &&
       !isParameterFile &&
       [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isParameterFileName(valueForNode())
+      (workflowService.enabled ? workflowService.operations.includes('read_parameters') && Boolean(valueForNode()) : isParameterFileName(valueForNode()))
   )
   let color = $derived(
     isParameterFile
       ? PARAMETER_FILE_COLOR
       : nodeColors[type as keyof typeof nodeColors]
+  )
+  let parameterFileEditorUnavailable = $derived(
+    parameterFileEditorUnavailableReason()
   )
   let parameterFileUnavailable = $derived(parameterFileUnavailableReason())
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
@@ -540,7 +540,7 @@
         {nodeDisplayName}
       </div>
       {#if isParameterFile}
-        <div class="node-type">parameter_bindings</div>
+        <div class="node-type">Parameters</div>
       {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">
@@ -598,6 +598,18 @@
           <SettingsIcon width="20px" height="20px" />
         </button>
       {/if}
+        {#if isParameterFile}
+          <button
+            class="node-button"
+            title={parameterFileEditorUnavailable ?? 'Open parameters'}
+            aria-label="Open parameters"
+            disabled={Boolean(parameterFileEditorUnavailable)}
+            onclick={() =>
+              openParameterFile(id, data as StandardNodeDefinition)}
+          >
+            <OpenIcon width="20px" height="20px" />
+          </button>
+        {/if}
       {#if isNetworkNode}
         <button
           class="node-button"
@@ -616,25 +628,6 @@
           </button>
         {/if}
       {:else}
-        {#if isParameterFile}
-          <button
-            class="node-button"
-            title={workflowService.enabled
-              ? 'Open parameters'
-              : (parameterFileUnavailable ?? 'Open parameters')}
-            aria-label="Open parameters"
-            disabled={!workflowService.enabled &&
-              Boolean(parameterFileUnavailable)}
-            onclick={() =>
-              workflowService.enabled
-                ? obsolete(
-                    'Parameter file editing needs a backend file operation.'
-                  )
-                : openParameterFile(id, data as StandardNodeDefinition)}
-          >
-            <OpenIcon width="20px" height="20px" />
-          </button>
-        {/if}
         {#if isVtkFile}
           <button
             class="node-button vtk-button"
@@ -679,7 +672,7 @@
     </div>
   </div>
 
-  {#if isParameterFile}
+  {#if isParameterFile && isLiteral}
     <!-- Draws its own handles, each next to the row it belongs to -->
     <ParameterFilePorts {id} data={data as StandardNodeDefinition} />
   {:else if data.inputs.length > 0 || data.outputs.length > 0}
@@ -817,16 +810,10 @@
       {#if suggestsParameterFile}
         <button
           class="node-button"
-          title={parameterFileUnavailable ?? 'Use as parameter file'}
-          aria-label="Use as parameter file"
-          disabled={!workflowService.enabled &&
-            Boolean(parameterFileUnavailable)}
-          onclick={() =>
-            workflowService.enabled
-              ? obsolete(
-                  'Marking a parameter file needs backend file discovery.'
-                )
-              : useAsParameterFile(id, data as StandardNodeDefinition)}
+          title={parameterFileEditorUnavailable ?? 'Open as parameters'}
+          aria-label="Open as parameters"
+          disabled={Boolean(parameterFileEditorUnavailable)}
+          onclick={() => useAsParameterFile(id, data as StandardNodeDefinition)}
         >
           <MarkIcon width="20px" height="20px" />
         </button>
