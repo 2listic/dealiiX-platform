@@ -1,6 +1,8 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { parameterHandle } from '../src/lib/graph/handleIds'
+import { connectHandles } from './helpers'
 
 test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}, info) => {
   const profile = info.outputPath('backend.json')
@@ -45,11 +47,17 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       workflow: {
         nodes: {
           0: {
+            type: 'std::string',
+            name: 'Time from orchestrator',
+            value: '0.004',
+            position: { x: 100, y: 100 },
+          },
+          1: {
             type: 'mock::Child',
             node_type: 'network',
             name: 'ADAN56',
             value: child,
-            position: { x: 100, y: 100 },
+            position: { x: 500, y: 100 },
           },
         },
         edges: {},
@@ -82,10 +90,14 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
-    await page
-      .getByRole('group', { name: 'ADAN56', exact: true })
-      .getByTitle('Open subnetwork')
-      .click()
+    const parent = page.getByRole('group', { name: 'ADAN56', exact: true })
+    const openChild = () => parent.getByTitle('Open subnetwork').click()
+    const back = () =>
+      page.getByRole('button', { name: 'Back', exact: true }).click()
+    const forwarded = parameterHandle('input', ['$workflow', '0', 'Time step'])
+    const parentInput = parent.locator(`[data-handleid="${forwarded}"]`)
+    await expect(parentInput).toHaveCount(0)
+    await openChild()
     await page
       .getByRole('button', { name: 'Open parameters', exact: true })
       .click()
@@ -100,6 +112,44 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await page.getByRole('button', { name: 'Open parameters', exact: true }).click()
       await expect(step).toHaveValue(value)
     }
+    await page.getByTitle('Expose Time step as a graph input').click()
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await back()
+    await expect(parent.getByText('Time step', { exact: true })).toBeVisible()
+    await expect(parentInput).toBeVisible()
+    await connectHandles(
+      page,
+      page
+        .getByRole('group', { name: 'Time from orchestrator', exact: true })
+        .locator('.svelte-flow__handle-right'),
+      parentInput
+    )
+    const edges = page.locator('.svelte-flow__edge')
+    await expect(edges).toHaveCount(1)
+    await openChild()
+    await back()
+    await expect(edges).toHaveCount(1)
+    await page.getByTitle('Run', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Validate graph', exact: true })
+      .click()
+    await expect(
+      page.getByText('Workflow is valid', { exact: true })
+    ).toBeVisible()
+    await writeFile(graph, JSON.stringify({
+      version: 1,
+      backend: { id: 'mock' },
+      workflow: {
+        nodes: { 0: { type: 'mock::Controls', name: 'Root controls' } },
+        edges: {},
+      },
+    }))
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
+    const rootControls = page.getByRole('group', { name: 'Root controls', exact: true })
+    await rootControls.getByRole('button', { name: 'Open parameters' }).click()
+    await expect(page.getByRole('textbox', { name: 'Time step', exact: true })).toHaveValue('0.003')
+    await page.getByRole('button', { name: 'Back to graph' }).click()
   } finally {
     await app.close()
   }
