@@ -21,6 +21,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Open VTK datasets from File nodes and string literals in the configured CORAL Visualizer.
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Show in green the nodes that pass validation and need no execution, including reusable stages.
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Name new nodes connected to exposed CORAL inputs after the parameter, keeping the full path on the destination port.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Keep verified nodes green while submitting the same workflow. Distinguish replaying a saved workflow from running the current graph.
 
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Graphs can be selected and imported directly from JSON files in the configured remote working directory.
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Every overload of a registry function is offered in the sidebar and in the connected-node suggestions, saved under Coral's signature key; graphs saved with a free function's plain name no longer load. The bundled default registry, used when no registry has been loaded from Coral, is regenerated from Coral's deal.II plugin, with its labels and signature keys.

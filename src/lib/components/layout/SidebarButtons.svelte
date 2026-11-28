@@ -134,21 +134,16 @@
         })
         return
       }
-      const network = {
-        ...parseGraphWithQualifiedIds(
-          getNodesSnapshot(),
-          getEdgesSnapshot(),
-          getRegistryBackend()
-        ),
-        version: 1 as const,
-      }
+      const network = snapshotWorkflow()
+      const graph = graphStackState.generation
+      const workflow = workflowExecutionKey(network)
       if (operation === 'validate') {
-        await canvasRunState.track(graphStackState.generation, operation, () =>
+        await canvasRunState.track(graph, workflow, operation, () =>
           workflowService.validate(network)
         )
         toastState.add({ message: 'Workflow is valid', type: 'success' })
       } else {
-        await canvasRunState.track(graphStackState.generation, operation, () =>
+        await canvasRunState.track(graph, workflow, operation, () =>
           workflowService.submit(network)
         )
       }
@@ -211,7 +206,21 @@
       const graph = graphStackState.generation
       const source = latestRun.run_id
       const result = await workflowService.updateRun('replay', source)
-      canvasRunState.adoptReplay(graph, source, result.run_id)
+      let workflow: string | undefined
+      if (!graphStackState.canGoBack) {
+        try {
+          workflow = workflowExecutionKey(snapshotWorkflow())
+        } catch {
+          // An unresolved canvas can still replay a saved run.
+        }
+      }
+      if (!canvasRunState.adoptReplay(graph, workflow, source, result.run_id)) {
+        toastState.add({
+          message:
+            'Replaying the saved workflow. Choose Run new job to run the current graph.',
+          type: 'info',
+        })
+      }
     })
 
   /**
@@ -403,6 +412,18 @@
     ),
     version: 1 as const,
   })
+
+  const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
+    JSON.stringify(network.workflow, function (key, value: unknown) {
+      // Canvas labels, placement and serialization timestamps do not affect the run.
+      if (
+        typeof this.type === 'string' &&
+        (key === 'position' || key === 'name')
+      )
+        return undefined
+      if (this.workflow && key === 'date_time_utc') return undefined
+      return value
+    })
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
