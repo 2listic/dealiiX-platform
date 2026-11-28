@@ -13,6 +13,7 @@ import {
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import {
+  buildEdgeForNewNode,
   compatibleNodeOptionLabel,
   createCanvasNode,
   findCompatibleSourceNodesAsOptions,
@@ -416,6 +417,55 @@ describe('canvasNodeUtils', () => {
         ({ nodeDefinition }) => nodeDefinition.type
       )
     ).toEqual([Type.INT])
+  })
+
+  it('names sources for forwarded CORAL inputs after the exposed parameter', () => {
+    const path = ['MetricFlowSystem<1, 3>', 'IDA parameters', 'Initial time']
+    const forwarded = ['$workflow', '0', ...path]
+    const target = {
+      id: '1',
+      position: { x: 0, y: 0 },
+      data: {
+        type: 'mock::Child',
+        node_type: NodeType.NETWORK,
+        workflow_inputs: true,
+        value: {
+          workflow: {
+            nodes: {
+              0: {
+                type: 'std::string',
+                parameter_bindings: {
+                  exposures: [
+                    { path, type: 'string', input: true, output: false },
+                  ],
+                },
+              },
+            },
+            edges: {},
+          },
+        },
+      },
+    }
+    const handleId = parameterHandle('input', forwarded)
+    const connection = {
+      nodeId: target.id,
+      handleId,
+      handleType: 'target' as const,
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(connection, target, [
+      registry['std::string'],
+    ])
+    expect(resolved?.suggestedName).toBe('Initial time')
+    expect(resolved?.connectionName).toBe(forwarded.join(' / '))
+    const source = resolved?.compatibleOptions[0]
+    expect(source).toBeDefined()
+    expect(
+      buildEdgeForNewNode(connection, '11', source!.handleId)
+    ).toMatchObject({
+      source: '11',
+      target: '1',
+      targetHandle: handleId,
+    })
   })
 
   it('matches a source typed "any" against a concrete target input', () => {
