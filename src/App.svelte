@@ -101,9 +101,7 @@
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <div class="top-left-overlay">
-          <JobsTable />
-        </div>
+        <JobsTable />
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
         </div>
@@ -170,14 +168,6 @@
     /* position: relative - makes it the anchor for the absolutely-positioned overlays. */
     position: relative;
     overflow: hidden;
-  }
-
-  .top-left-overlay {
-    position: absolute;
-    top: 1rem;
-    left: 1rem;
-    z-index: 10;
-    pointer-events: auto;
   }
 
   .top-right-overlay {

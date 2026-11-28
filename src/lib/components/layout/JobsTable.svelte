@@ -192,6 +192,7 @@
   message={outLogText}
   title={`${currentJobId}.out file`}
   size="lg"
+  withinParent
   buttonText="Close"
   onClose={() => {
     outLogText = ''
@@ -209,6 +210,10 @@
 
 <style>
   .jobs-table-wrapper {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    z-index: 10;
     display: flex;
     gap: 0.5rem;
     background-color: var(--surface-color);
