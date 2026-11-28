@@ -49,6 +49,10 @@ export const canvasRunState = {
       activity = { graph, runId }
   },
 
+  runId(graph: number) {
+    return activity?.graph === graph ? activity.runId : undefined
+  },
+
   node(
     graph: number,
     qualifiedId: string,

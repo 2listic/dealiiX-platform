@@ -8,6 +8,7 @@
   } from '../../stores/nodes.svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
+  import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/sshMessages'
   import Modal, { getModal } from './Modal.svelte'
   import TextModal from './TextModal.svelte'
@@ -250,8 +251,10 @@
       return
     }
     try {
-      const importedGraphAsText = await readFileAsText(files[0])
-      await importGraphData(JSON.parse(importedGraphAsText))
+      await canvasActivityState.track('Loading network', async () => {
+        const importedGraphAsText = await readFileAsText(files[0])
+        await importGraphData(JSON.parse(importedGraphAsText))
+      })
     } catch (error) {
       console.error('Failed to load graph:', error)
       toastState.add({
@@ -265,9 +268,11 @@
   const openGraph = async () => {
     if (!workflowService.enabled) return importGraphInput?.click()
     try {
-      const graph = await workflowService.openGraph()
-      if (graph)
-        await importGraphData(graph as Parameters<typeof importGraphData>[0])
+      await canvasActivityState.track('Loading network', async () => {
+        const graph = await workflowService.openGraph()
+        if (graph)
+          await importGraphData(graph as Parameters<typeof importGraphData>[0])
+      })
     } catch (error) {
       toastState.add({
         message: error instanceof Error ? error.message : String(error),
@@ -286,7 +291,9 @@
 
   const importSettingsFile = async () => {
     try {
-      const draft = await window.electron.importSettingsFile()
+      const draft = await canvasActivityState.track('Importing settings', () =>
+        window.electron.importSettingsFile()
+      )
       if (draft)
         await (
           draft.scope === 'backend' ? backendSettings : frontendSettings
@@ -424,23 +431,25 @@
       return
     }
     try {
-      const name = `${currentProjectState.name || 'graph'}.json`
-      const defaultPath = await window.electron.workflow.saveDefault(name)
-      const picked = await window.electron.invoke('pick-save-path', {
-        defaultPath,
+      await canvasActivityState.track('Saving workflow', async () => {
+        const name = `${currentProjectState.name || 'graph'}.json`
+        const defaultPath = await window.electron.workflow.saveDefault(name)
+        const picked = await window.electron.invoke('pick-save-path', {
+          defaultPath,
+        })
+        if (!picked) return
+        const graphData = parseGraphWithQualifiedIds(
+          getNodesSnapshot(),
+          getEdgesSnapshot(),
+          getRegistryBackend()
+        )
+        await window.electron.invoke('write-local-parameter-file', {
+          workingDirectory: picked.directory,
+          fileName: picked.fileName,
+          content: JSON.stringify(graphData, null, 2),
+        })
+        toastState.add({ message: `Graph saved in ${picked.directory}` })
       })
-      if (!picked) return
-      const graphData = parseGraphWithQualifiedIds(
-        getNodesSnapshot(),
-        getEdgesSnapshot(),
-        getRegistryBackend()
-      )
-      await window.electron.invoke('write-local-parameter-file', {
-        workingDirectory: picked.directory,
-        fileName: picked.fileName,
-        content: JSON.stringify(graphData, null, 2),
-      })
-      toastState.add({ message: `Graph saved in ${picked.directory}` })
     } catch (error) {
       console.error('Failed to download graph:', error)
       toastState.add({

@@ -4,6 +4,7 @@ import { currentProjectState } from './currentProjectStore.svelte'
 import { graphStackState } from './graphStack.svelte'
 import { setEdges, setNodes, updateLastNodeId } from './nodes.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
+import { canvasActivityState } from './canvasActivity.svelte'
 import { canvasRunState } from './canvasRun.svelte'
 import type { ParameterTree } from '../types/parameterTypes'
 import type { SettingsTarget } from '../types/settingsFile'
@@ -23,10 +24,26 @@ import {
 type RequestWithoutVersion<T> = T extends unknown ? Omit<T, 'version'> : never
 type Request = RequestWithoutVersion<ExecutionRequest>
 
+const activityLabels: Partial<Record<Request['operation'], string>> = {
+  validate: 'Validating workflow',
+  submit: 'Submitting workflow',
+  pause: 'Pausing run',
+  resume: 'Resuming run',
+  cancel: 'Cancelling run',
+  replay: 'Replaying run',
+  logs: 'Loading run logs',
+  outputs: 'Loading run outputs',
+  list_workflows: 'Loading workflow list',
+  write_workflow: 'Saving workflow',
+  read_parameters: 'Loading parameter file',
+  write_parameters: 'Saving parameters',
+}
+
 let enabled = $state(false)
 let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
+let unavailableStatus = $state<Record<string, true>>({})
 
 export const workflowService = {
   get paletteLoading() {
@@ -40,6 +57,14 @@ export const workflowService = {
   },
   getRun(runId: string) {
     return runs[runId]
+  },
+  isRunPending(runId: string) {
+    const state = runs[runId]?.state
+    return (
+      !unavailableStatus[runId] &&
+      workflowService.operations.includes('status') &&
+      (state === 'queued' || state === 'running')
+    )
   },
   get operations() {
     return registry?.__backend.operations ?? []
@@ -150,9 +175,13 @@ export const workflowService = {
     if (!bridge) return () => {}
     enabled = await bridge.enabled()
     if (enabled) setServiceRegistry({})
-    const unsubscribe = bridge.subscribe((reply) => {
-      if ('result' in reply && reply.operation === 'status')
+    const unsubscribe = bridge.subscribe((reply, runId) => {
+      if ('error' in reply) {
+        unavailableStatus[runId] = true
+        showError(new WorkflowRequestError(reply.error))
+      } else if (reply.operation === 'status') {
         record(reply.result)
+      }
     })
     if (enabled) {
       paletteLoading = true
@@ -178,6 +207,7 @@ export const workflowService = {
     if (backendChanged) {
       paletteLoading = false
       runs = {}
+      unavailableStatus = {}
       canvasRunState.clear()
       parameterNodeEditorState.close()
       currentProjectState.clear()
@@ -273,12 +303,14 @@ export const workflowService = {
   },
 
   async refreshRuns(): Promise<void> {
-    await Promise.all(
-      Object.keys(runs).map(async (run_id) => {
-        const reply = await exchange({ operation: 'status', run_id })
-        if (reply.operation === 'status') record(reply.result)
-      })
-    )
+    await canvasActivityState.track('Refreshing runs', async () => {
+      await Promise.all(
+        Object.keys(runs).map(async (run_id) => {
+          const reply = await exchange({ operation: 'status', run_id })
+          if (reply.operation === 'status') record(reply.result)
+        })
+      )
+    })
   },
 
   async logs(run_id: string): Promise<string> {
@@ -308,6 +340,7 @@ function acceptRegistry(document: RegistryDocument) {
         document.__backend.configuration_digest)
   ) {
     runs = {}
+    unavailableStatus = {}
     canvasRunState.clear()
   }
   registry = document
@@ -343,18 +376,20 @@ async function exchange(
   request: Request,
   target?: SettingsTarget
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
-  const reply = await window.electron.workflow.exchange(
-    {
-      ...request,
-      version: executionVersion,
-    },
-    target
-  )
-  if ('error' in reply) throw new WorkflowRequestError(reply.error)
-  return reply
+  const send = async () => {
+    const reply = await window.electron.workflow.exchange(
+      { ...request, version: executionVersion },
+      target
+    )
+    if ('error' in reply) throw new WorkflowRequestError(reply.error)
+    return reply
+  }
+  const label = activityLabels[request.operation]
+  return label ? canvasActivityState.track(label, send) : send()
 }
 
 function record(run: RunStatus) {
+  delete unavailableStatus[run.run_id]
   const previous = runs[run.run_id]
   if (previous?.cancellation_requested && run.scheduling) {
     run = { ...run, scheduling: undefined, cancellation_requested: true }

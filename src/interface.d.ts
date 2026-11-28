@@ -45,7 +45,9 @@ export interface ElectronAPI {
     subscribeRegistryProgress(
       listener: (batch: RegistryProgress) => void
     ): () => void
-    subscribe(listener: (response: ExecutionReply) => void): () => void
+    subscribe(
+      listener: (response: ExecutionReply, runId: string) => void
+    ): () => void
   }
   send(channel: string, data?: unknown): void
   on(channel: string, func: (...args: any[]) => void): void
