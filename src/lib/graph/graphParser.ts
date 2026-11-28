@@ -150,6 +150,7 @@ const validationNodeData = (
     const definition = getNodeData(node.type)
     return {
       ...node,
+      workflow_inputs: definition.workflow_inputs,
       arguments: definition.arguments,
       inputs: definition.inputs,
       outputs: definition.outputs,

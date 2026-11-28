@@ -185,7 +185,7 @@ const clearConnectionCache = () => connectionCache.clear()
  * @param resolving - Outputs currently being resolved, used to stop cycles.
  * @returns Unique output types available at the handle.
  */
-const canvasOutputTypeCandidates = (
+export const canvasOutputTypeCandidates = (
   nodeId: string,
   handleId: string,
   nodes: Node<NodeDefinitions>[],

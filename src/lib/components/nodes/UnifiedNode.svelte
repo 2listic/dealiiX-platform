@@ -766,7 +766,7 @@
     </div>
   {/if}
 
-  {#if configuration}
+  {#if (isParameterFile && !isLiteral) || (!isParameterFile && (configuration || ('workflow_inputs' in data && data.workflow_inputs)))}
     <ParameterFilePorts
       {id}
       data={data as StandardNodeDefinition}
