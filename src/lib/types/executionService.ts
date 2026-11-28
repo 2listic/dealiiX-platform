@@ -29,6 +29,14 @@ export type RegistryDocument = Record<string, unknown> & {
   }
 }
 
+export type RegistryProgress = {
+  version: typeof executionVersion
+  backend: BackendIdentity
+  completed: number
+  total: number
+  nodes: Record<string, unknown>
+}
+
 export type ExecutionDiagnostic = {
   code: string
   message: string

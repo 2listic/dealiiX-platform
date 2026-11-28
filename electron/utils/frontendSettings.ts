@@ -77,6 +77,14 @@ export function registerFrontendSettings(appPath: string): void {
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the backend profile directory.'
     ),
+    'Activity animation': {
+      ...leaf(
+        'pulse',
+        'Animation for running nodes and palette discovery.',
+        '[Selection pulse|spin ]'
+      ),
+      value: 'pulse',
+    },
     Theme: {
       ...leaf(
         'auto',
