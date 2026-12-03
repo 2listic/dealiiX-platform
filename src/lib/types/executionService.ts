@@ -125,6 +125,12 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
     }
 )
 
+export type RunArtifact = {
+  name: string
+  media_type: string
+  view_path?: string
+}
+
 type ExecutionResults = {
   describe: RegistryDocument
   configure: RegistryDocument
@@ -148,7 +154,7 @@ type ExecutionResults = {
     next_offset: number | null
   }
   logs: { run_id: string; logs: Record<string, string> }
-  outputs: { run_id: string; outputs: Record<string, string[]> }
+  outputs: { run_id: string; outputs: Record<string, RunArtifact[]> }
 }
 
 export type ExecutionReply = { version: typeof executionVersion } & (

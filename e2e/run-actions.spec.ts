@@ -5,8 +5,14 @@ import { dirname } from 'node:path'
 test('the Run menu uses the root backend operations and their diagnostics', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.config.json')
+  const preset = info.outputPath('preset.json')
+  const visualizer = 'http://127.0.0.1:8008'
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(profile, '{}')
+  await writeFile(
+    preset,
+    JSON.stringify({ settings: { urlVisualizer: visualizer } })
+  )
   await writeFile(
     helper,
     `
@@ -37,7 +43,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
         break
       case 'outputs':
         if (request.run_id !== source) throw Error('Expected the latest run')
-        result = { run_id: source, outputs: { '0': ['results/flow.vtu'] } }
+        result = { run_id: source, outputs: { '0': [
+          { name: 'results/flow.vtu', media_type: 'application/vnd.vtk', view_path: 'run/dataset.vtu' },
+          { name: 'result.pvsm', media_type: 'application/vnd.paraview.state+xml', view_path: 'run/scene.pvsm' },
+        ] } }
         break
       case 'replay':
         if (request.run_id !== source) throw Error('Expected the successful source run')
@@ -75,10 +84,23 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
       DEALIIX_CONFIGURATION: profile,
+      DEALIIX_SETTINGS_PRESET: preset,
     },
   })
   try {
     const page = await app.firstWindow()
+    await app.evaluate(({ ipcMain }, origin) => {
+      const expected = ['run/dataset.vtu', 'run/scene.pvsm']
+      ipcMain.removeHandler('open-external-url')
+      ipcMain.handle('open-external-url', (_event, link: string) => {
+        const url = new URL(link)
+        const success =
+          url.origin === origin &&
+          url.pathname === '/api/open' &&
+          url.searchParams.get('file') === expected.shift()
+        return { success, error: success ? undefined : link }
+      })
+    }, visualizer)
     const run = page.getByTitle('Run', { exact: true })
     await run.click()
     const action = (name: string) =>
@@ -106,6 +128,11 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await expect(
       page.getByText('results/flow.vtu', { exact: false })
     ).toBeVisible()
+    const opened = page.getByText('New window opened', { exact: true })
+    await action('Open VTK dataset').click()
+    await expect(opened).toHaveCount(1)
+    await action('Restore ParaView scene').click()
+    await expect(opened).toHaveCount(2)
     await action('Close').click()
     await run.click()
     await action('Replay latest run').click()
