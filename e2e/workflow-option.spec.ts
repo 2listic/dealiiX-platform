@@ -47,7 +47,7 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     let result
     if (operation === 'describe') {
       result = {
-        __backend: { id: 'independent', version: 'test', operations: ['describe', 'submit'],
+        __backend: { id: 'independent', version: 'test', operations: ['describe', 'validate', 'submit', 'status'],
           configuration_digest: 'sha256:' + '1'.repeat(64),
           registry_digest: 'sha256:' + '2'.repeat(64) },
         bool: { type: 'bool', display_name: 'Option', node_type: 'elementary_constructor',
@@ -64,7 +64,7 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
       if (nodes['0'].name !== 'Enable check' || nodes['0'].value !== 'false' ||
-          Object.values(edges)[0]?.target_handle !== ${JSON.stringify(targetHandle)}) {
+          Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated option wired to the boolean input')
       }
       result = { run_id: 'run-' + '3'.repeat(32), state: 'succeeded', nodes: {} }

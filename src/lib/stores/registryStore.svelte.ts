@@ -69,6 +69,15 @@ export const setServiceRegistry = (data: Record<string, unknown>): string[] => {
 const activeRegistry = () =>
   graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
 
+/** Registry snapshot for document I/O when the execution service is offline. */
+export function editorRegistry() {
+  const { nodes, backend } = activeRegistry()
+  return {
+    ...$state.snapshot(nodes),
+    __backend: { id: backend?.id ?? 'coral' },
+  }
+}
+
 /**
  * Get the backend header of the current graph's registry.
  * @returns A plain copy of the header, or undefined when the registry has none.

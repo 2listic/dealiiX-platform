@@ -35,7 +35,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
         break
       case 'validate':
       case 'submit':
-        if (request.network.backend.id !== 'independent' || request.configuration_digest !== configuration_digest || request.registry_digest !== registry_digest)
+        if (request.network.registry !== 'independent' || request.configuration_digest !== configuration_digest || request.registry_digest !== registry_digest)
           throw Error('Expected the root workflow and both revisions')
         if (operation === 'submit') result = status(source, 'succeeded')
         else if (profile.reject) error = { code: 'invalid_network', message: 'Rejected by backend' }

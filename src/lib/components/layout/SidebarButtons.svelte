@@ -298,7 +298,11 @@
     try {
       await canvasActivityState.track('Loading network', async () => {
         const importedGraphAsText = await readFileAsText(files[0])
-        await importGraphData(JSON.parse(importedGraphAsText))
+        await importGraphData(
+          workflowService.openDocument(
+            JSON.parse(importedGraphAsText)
+          ) as Parameters<typeof importGraphData>[0]
+        )
       })
     } catch (error) {
       console.error('Failed to load graph:', error)
@@ -385,7 +389,7 @@
           getRegistryBackend()
         )
         const updatedProject = await updateProject(currentProjectState.id, {
-          graph: parsedGraph,
+          graph: workflowService.saveDocument({ ...parsedGraph, version: 1 }),
         })
         currentProjectState.set(updatedProject)
         toastState.add({
@@ -503,7 +507,11 @@
         await window.electron.invoke('write-local-parameter-file', {
           workingDirectory: picked.directory,
           fileName: picked.fileName,
-          content: JSON.stringify(graphData, null, 2),
+          content: JSON.stringify(
+            workflowService.saveDocument({ ...graphData, version: 1 }),
+            null,
+            2
+          ),
         })
         toastState.add({ message: `Graph saved in ${picked.directory}` })
       })

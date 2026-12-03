@@ -7,6 +7,14 @@ export const executionVersion = 1 as const
 export type WorkflowDocument = Pick<Network, 'backend' | 'workflow'> &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
+export type SavedWorkflow = {
+  version: 1
+  registry: string
+  registries: Record<string, unknown>
+  workflow: { nodes: Record<string, unknown>; edges: Record<string, unknown> }
+}
+export type WireWorkflow = WorkflowDocument | SavedWorkflow
+
 export type WorkflowLocation = { id: string; label: string; writable: boolean }
 export type WorkflowEntry = { name: string; revision: string }
 export type WorkflowSource = WorkflowEntry & {
@@ -47,6 +55,8 @@ export type RegistryProgress = {
 export type ExecutionDiagnostic = {
   code: string
   message: string
+  run_id?: string
+  node_path?: string[]
   qualified_id?: string
 }
 
@@ -58,6 +68,7 @@ export class WorkflowRequestError extends Error {
 
 export type Phase = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 export type NodeRunStatus = {
+  node_path?: string[]
   qualified_id: string
   state: Phase
   waiting_for?: string
@@ -98,27 +109,26 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       operation: 'write_workflow'
       workflow_name: string
       expected_revision: string | null
-      network: WorkflowDocument
+      network: WireWorkflow
     })
-  | {
-      operation: 'artifact'
-      run_id: string
-      qualified_id: string
-      name: string
-      offset: number
-    }
+  | ({ operation: 'artifact'; run_id: string; name: string; offset: number } & (
+      | { node_path: string[]; qualified_id?: never }
+      | { qualified_id: string; node_path?: never }
+    ))
   | {
       operation: 'configure'
       configuration: ParameterTree
       configuration_digest: string
     }
-  | {
-      operation: 'validate' | 'submit'
-      network: WorkflowDocument
+  | ({
+      network: WireWorkflow
       configuration_digest: string
       registry_digest: string
-    }
-  | { operation: 'status'; run_id: string; network?: WorkflowDocument }
+    } & (
+      | { operation: 'validate'; request_key?: never }
+      | { operation: 'submit'; request_key?: string }
+    ))
+  | { operation: 'status'; run_id: string; network?: WireWorkflow }
   | {
       operation: 'logs' | 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
       run_id: string
@@ -141,9 +151,9 @@ type ExecutionResults = {
   pause: RunStatus
   resume: RunStatus
   replay: RunStatus
-  migrate: { network: WorkflowDocument; changes: string[] }
+  migrate: { network: WireWorkflow; changes: string[] }
   list_workflows: { entries: WorkflowEntry[] }
-  read_workflow: WorkflowEntry & { network: WorkflowDocument }
+  read_workflow: WorkflowEntry & { network: WireWorkflow }
   write_workflow: WorkflowEntry
   read_parameters: ParameterRevision & { parameters: ParameterTree }
   write_parameters: ParameterRevision
@@ -153,8 +163,8 @@ type ExecutionResults = {
     data: string
     next_offset: number | null
   }
-  logs: { run_id: string; logs: Record<string, string> }
-  outputs: { run_id: string; outputs: Record<string, RunArtifact[]> }
+  logs: { run_id: string; logs: Record<string, string>; node_paths?: Record<string, string[]> }
+  outputs: { run_id: string; outputs: Record<string, RunArtifact[]>; node_paths?: Record<string, string[]> }
 }
 
 export type ExecutionReply = { version: typeof executionVersion } & (
