@@ -118,15 +118,9 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       configuration_digest: string
       registry_digest: string
     }
+  | { operation: 'status'; run_id: string; network?: WorkflowDocument }
   | {
-      operation:
-        | 'status'
-        | 'logs'
-        | 'outputs'
-        | 'cancel'
-        | 'pause'
-        | 'resume'
-        | 'replay'
+      operation: 'logs' | 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
       run_id: string
     }
 )

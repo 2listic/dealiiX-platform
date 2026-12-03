@@ -21,7 +21,7 @@ export const canvasRunState = {
   async track(
     graph: number,
     workflow: string,
-    operation: 'submit' | 'validate',
+    operation: 'submit' | 'validate' | 'reconnect',
     request: () => Promise<RunStatus | ValidationResult>
   ): Promise<void> {
     const attempt = ++lastAttempt
@@ -30,7 +30,7 @@ export const canvasRunState = {
         ? activity
         : undefined
     const previousRun = operation === 'validate' ? previous?.runId : undefined
-    if (operation === 'submit') {
+    if (operation !== 'validate') {
       activity = previous?.validated
         ? { graph, workflow, validated: previous.validated }
         : undefined

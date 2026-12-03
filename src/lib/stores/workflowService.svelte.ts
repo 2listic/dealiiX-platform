@@ -286,6 +286,16 @@ export const workflowService = {
     return reply.result
   },
 
+  async reconnect(
+    run_id: string,
+    network: WorkflowDocument
+  ): Promise<RunStatus> {
+    const reply = await exchange({ operation: 'status', run_id, network })
+    if (reply.operation !== 'status') throw new Error('Expected the run status')
+    record(reply.result)
+    return reply.result
+  },
+
   async updateRun(
     operation: 'cancel' | 'pause' | 'resume' | 'replay',
     run_id: string

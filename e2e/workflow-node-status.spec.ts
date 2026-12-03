@@ -206,6 +206,16 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       'data-run-state',
       /.+/
     )
+    await runAction('Reconnect to run')
+    await page.getByLabel('Run ID').fill('run-' + '3'.repeat(32))
+    await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+    await expect(node('Output file')).toHaveAttribute(
+      'data-run-state',
+      'failed'
+    )
+    await expect(node('Output file')).toHaveAccessibleDescription(
+      /Required output was not created/
+    )
   } finally {
     await app.close()
   }

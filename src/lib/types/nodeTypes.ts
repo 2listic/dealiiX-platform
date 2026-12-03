@@ -28,7 +28,7 @@ export type Argument = {
   connection_type: ConnectionType
   name: string
   type: Type
-  multiple?: boolean
+  max_connections?: number | null
   configuration_path?: string[]
 } & InheritanceMetadata
 
@@ -230,36 +230,7 @@ export type StandardNodeDefinition = {
   configuration_exposable?: boolean
   workflow_inputs?: boolean
   hidden?: boolean
-  'x-dealiix'?: NodeExtension
 } & InheritanceMetadata
-
-/** Draft execution metadata used by the prototype backend. */
-export type NodeExtension = NodeCapabilities & {
-  execution?: {
-    kind: 'in_process' | 'executable' | 'child_workflow'
-    target?: 'local' | 'remote' | 'any'
-    parallelism?: {
-      mode: 'serial' | 'mpi'
-      processes?: number
-      /** Name of the input argument holding the process count. */
-      processes_from?: string
-    }
-    run_policy?: 'always' | 'if_outputs_missing_or_inputs_changed'
-  }
-  files?: {
-    inputs?: {
-      argument: string
-      media_type: string
-      role?: string
-      required?: boolean
-    }[]
-    outputs?: ({
-      media_type: string
-      role?: string
-      must_exist_after_success?: boolean
-    } & ({ argument: string } | { path: string }))[]
-  }
-}
 
 /** Operations a backend lists in its registry header. */
 export type BackendOperation =

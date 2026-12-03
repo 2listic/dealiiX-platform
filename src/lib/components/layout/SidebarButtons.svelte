@@ -50,6 +50,8 @@
   let frontendSettings = $state<ReturnType<typeof Settings>>()
   const projectsModalId = 'projects-modal'
   const saveProjectModalId = 'save-project-modal'
+  const reconnectModalId = 'reconnect-run-modal'
+  let reconnectRunId = $state('')
   const outputsModalId = 'run-outputs-modal'
   let outputsTitle = $state('')
   let outputsText = $state('')
@@ -156,6 +158,20 @@
       return obsolete('This backend does not offer workflow submission.')
     return handleGraphAction('submit')
   }
+
+  const reconnectToRun = () =>
+    runAction(async () => {
+      const network = snapshotWorkflow()
+      const graph = graphStackState.generation
+      await canvasRunState.track(
+        graph,
+        workflowExecutionKey(network),
+        'reconnect',
+        () => workflowService.reconnect(reconnectRunId.trim(), network)
+      )
+      getModal(reconnectModalId)?.close()
+      reconnectRunId = ''
+    })
 
   const showLatestOutputs = () =>
     runAction(async () => {
@@ -562,6 +578,13 @@
             disabled={runActionPending}
           />
         {/if}
+        {#if workflowService.operations.includes('status')}
+          <SidebarGroupButtonItem
+            label="Reconnect to run"
+            onclick={() => getModal(reconnectModalId)?.open()}
+            disabled={runActionPending || graphStackState.canGoBack}
+          />
+        {/if}
         {#if workflowService.operations.includes('outputs')}
           <SidebarGroupButtonItem
             label="View latest outputs"
@@ -647,6 +670,25 @@
       {/snippet}
     </SidebarGroupButton>
   {/if}
+
+  <Modal id={reconnectModalId} size="sm">
+    <form
+      onsubmit={(event) => {
+        event.preventDefault()
+        void reconnectToRun()
+      }}
+    >
+      <h2>Reconnect to run</h2>
+      <label for="reconnect-run-id">Run ID</label>
+      <input id="reconnect-run-id" bind:value={reconnectRunId} required />
+      <button
+        type="submit"
+        disabled={runActionPending || !reconnectRunId.trim()}
+      >
+        Reconnect
+      </button>
+    </form>
+  </Modal>
 
   <WorkflowArchiveModal
     bind:this={archiveModal}
