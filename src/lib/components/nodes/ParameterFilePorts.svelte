@@ -24,12 +24,12 @@
   }: {
     /** Id of the node. */
     id: string
-    /** The node's data; it carries `parameter_file`. */
+    /** The node's data; it carries `parameter_bindings`. */
     data: StandardNodeDefinition
   } = $props()
 
   let exposures = $derived(
-    normalizeParameterExposures(data.parameter_file?.exposures)
+    normalizeParameterExposures(data.parameter_bindings?.exposures)
   )
   let sections = $derived(groupExposuresBySection(exposures))
 </script>
@@ -48,8 +48,8 @@
   />
   <button
     class="unmark"
-    title="Stop using as parameter file"
-    aria-label="Stop using as parameter file"
+    title="Remove parameter binding"
+    aria-label="Remove parameter binding"
     onclick={() => confirmUnmarkParameterFile(id)}
   >
     <UnmarkIcon width="20px" height="20px" />

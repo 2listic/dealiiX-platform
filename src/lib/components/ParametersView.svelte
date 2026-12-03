@@ -20,6 +20,7 @@
   interface Props {
     /** Tree to edit, owned by the host. */
     parameters: ParameterTree
+    readOnly?: boolean
     /** Replaces the tree after structural edits (duplicate, delete). */
     onChange: (_parameters: ParameterTree) => void
     /** Reports a leaf value edited in place, which `onChange` does not see. */
@@ -34,6 +35,7 @@
 
   let {
     parameters,
+    readOnly = false,
     onChange,
     onEdit,
     exposures = [],
@@ -276,7 +278,7 @@
                 <input
                   type="checkbox"
                   checked={val.value === 'true'}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLInputElement).checked
                       ? 'true'
@@ -287,7 +289,7 @@
               {:else if inputType === 'selection'}
                 <select
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
                     markEdited()
@@ -301,7 +303,7 @@
                 <input
                   type="number"
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   step={val.pattern_description.startsWith('[Integer')
                     ? '1'
                     : 'any'}
@@ -314,7 +316,7 @@
                 <input
                   type="text"
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLInputElement).value
                     markEdited()
@@ -349,7 +351,7 @@
               {key}
               <button
                 type="button"
-                class="duplicate-btn"
+                class="duplicate-btn" disabled={readOnly}
                 title="Duplicate section"
                 onclick={(e) => {
                   e.stopPropagation()
@@ -359,7 +361,7 @@
               {#if isExtraNode(val)}
                 <button
                   type="button"
-                  class="delete-btn"
+                  class="delete-btn" disabled={readOnly}
                   title="Delete section"
                   onclick={(e) => {
                     e.stopPropagation()

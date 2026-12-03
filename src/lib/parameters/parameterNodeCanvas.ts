@@ -68,7 +68,7 @@ export const unmarkParameterFile = (nodeId: string): void =>
 
 // ── Private helpers ──
 
-/** Writes or removes a node's `parameter_file` and drops the edges left without a handle. */
+/** Writes or removes a node's `parameter_bindings` and drops the edges left without a handle. */
 const replaceParameterFile = (
   nodeId: string,
   parameterFile: ParameterFileMetadata | undefined
@@ -78,10 +78,10 @@ const replaceParameterFile = (
   setNodes(
     getNodes().map((node) => {
       if (node.id !== nodeId) return node
-      const { parameter_file: _previous, ...data } = node.data
+      const { parameter_bindings: _previous, ...data } = node.data
       return {
         ...node,
-        data: parameterFile ? { ...data, parameter_file: parameterFile } : data,
+        data: parameterFile ? { ...data, parameter_bindings: parameterFile } : data,
       }
     })
   )

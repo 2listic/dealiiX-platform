@@ -36,10 +36,12 @@ import {
   addQualifiedIds,
   removeQualifiedIds,
   parseGraphToProtocol,
+  parseGraphWithQualifiedIds,
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
 } from './graphParser'
 import { parameterHandle } from './handleIds'
+import { protocolErrors } from '../testing/protocolSchemas'
 
 describe('validateGraphData', () => {
   let graph: Network
@@ -458,7 +460,7 @@ describe('parameter-node graph persistence', () => {
           inputs: [],
           outputs: [-1],
           value: 'poisson_2d.prm',
-          parameter_file: {
+          parameter_bindings: {
             exposures: [
               {
                 path: ['Solver', 'Tolerance'],
@@ -515,7 +517,7 @@ describe('parameter-node graph persistence', () => {
 
     const graph = parseGraphToProtocol(nodes, edges)
     const savedNode = graph.workflow.nodes['1'] as any
-    expect(savedNode.parameter_file.exposures[0]).toEqual({
+    expect(savedNode.parameter_bindings.exposures[0]).toEqual({
       path: ['Solver', 'Tolerance'],
       type: 'double',
       input: true,
@@ -545,7 +547,7 @@ describe('parameter-node graph persistence', () => {
           inputs: [],
           outputs: [-1],
           value: 'poisson_2d.prm',
-          parameter_file: { exposures: [] },
+          parameter_bindings: { exposures: [] },
         },
       },
     ] as any
@@ -555,7 +557,7 @@ describe('parameter-node graph persistence', () => {
       type: 'std::string',
       position: { x: 0, y: 0 },
       value: 'poisson_2d.prm',
-      parameter_file: { exposures: [] },
+      parameter_bindings: { exposures: [] },
     })
   })
 
@@ -581,5 +583,21 @@ describe('parameter-node graph persistence', () => {
       type: 'GridGenerator::generate<2,2>',
       position: { x: 0, y: 0 },
     })
+  })
+})
+
+describe('saved network contract', () => {
+  it('writes the identity explicitly supplied by the caller', () => {
+    const backend = { id: 'coral', plugin: 'dealii' }
+    const nodes = nodesFromProtocolToFlow({
+      '0': { type: 'std::string', value: 'mesh.msh' },
+    })
+    const graph = parseGraphWithQualifiedIds(nodes, [], backend)
+    expect(graph.backend).toEqual(backend)
+    expect(protocolErrors('network', graph)).toEqual([])
+  })
+
+  it('keeps the existing wire shape when no identity is supplied', () => {
+    expect(parseGraphWithQualifiedIds([], [])).not.toHaveProperty('backend')
   })
 })

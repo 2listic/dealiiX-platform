@@ -61,7 +61,7 @@ export const openParameterFile = async (
   try {
     await parameterNodeEditorState.open(
       parameterFileTarget(executionSelectionState.location, data.value),
-      { nodeId, exposures: data.parameter_file?.exposures }
+      { nodeId, exposures: data.parameter_bindings?.exposures }
     )
     return true
   } catch (error) {
@@ -91,7 +91,7 @@ export const useAsParameterFile = async (
     // The file opened in the editor: mark the node.
     await parameterNodeEditorState.open(target, {
       nodeId,
-      exposures: data.parameter_file?.exposures,
+      exposures: data.parameter_bindings?.exposures,
     })
     markParameterFile(nodeId)
   } catch (error) {
@@ -194,7 +194,7 @@ const uploadParameterFile = async (
     await writeParameterFile(target, content)
     await parameterNodeEditorState.open(target, {
       nodeId,
-      exposures: data.parameter_file?.exposures,
+      exposures: data.parameter_bindings?.exposures,
     })
     markParameterFile(nodeId)
   } catch (error) {

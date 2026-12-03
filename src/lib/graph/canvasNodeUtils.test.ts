@@ -361,7 +361,7 @@ describe('canvasNodeUtils', () => {
       position: { x: 0, y: 0 },
       data: {
         ...structuredClone(registry['std::string']),
-        parameter_file: {
+        parameter_bindings: {
           exposures: [
             {
               path: ['Solver', 'Tolerance'],
