@@ -59,7 +59,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       const Text = ${JSON.stringify(savedLeaf('true'))}
       result = {
         __backend: {
-          id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'submit', 'status', 'logs'],
+          id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'validate', 'submit', 'status', 'logs'],
           configuration_digest: digest(), registry_digest, configuration: { Enabled: { ...Enabled, value: enabled } },
         },
         'independent::Check': {
@@ -69,12 +69,25 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
         },
       }
     } else if (operation === 'migrate') {
-      result = { network: request.document, changes: [] }
+      const node = request.document.workflow.nodes['0']
+      result = { network: {
+        version: 1, registry: 'independent',
+        registries: { independent: { [node.type]: { inputs: {}, outputs: {} } } },
+        workflow: { nodes: { 0: { kind: 'registered', type: node.type, name: node.name,
+          configuration: { Enabled: node.configuration.Enabled.value,
+            Nested: { Mode: node.configuration.Nested.Mode.value }, Text: node.configuration.Text.value },
+        } }, edges: {} },
+      }, changes: [] }
+    } else if (operation === 'validate') {
+      result = { valid: true }
     } else if (operation === 'submit') {
+      const file = JSON.parse(fs.readFileSync(require('node:path').join(require('node:path').dirname(profile),'network.json')))
+      require('node:assert/strict').deepEqual(request.network,file)
       const node = request.network.workflow.nodes['0']
-      if (node.configuration?.Enabled?.value !== 'true' ||
-          node.configuration?.Nested?.Mode?.value !== 'alternate' ||
-          node.configuration?.Text?.value !== 'true' ||
+      if (request.network.version !== 1 || !request.network.registries.independent ||
+          !request.request_key || node.kind !== 'registered' || node.configuration?.Enabled !== 'true' ||
+          node.configuration?.Nested?.Mode !== 'alternate' ||
+          node.configuration?.Text !== 'true' ||
           node.configuration_exposures.exposures[0].type !== 'bool' ||
           !node.configuration_exposures.exposures[0].input ||
           enabled !== 'true' || request.configuration_digest !== digest() ||
@@ -101,7 +114,9 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
   try {
     const page = await app.firstWindow()
     await app.evaluate(
-      ({ dialog }, expected) => {
+      ({ dialog, ipcMain }, expected) => {
+        ipcMain.removeHandler('pick-save-path')
+        ipcMain.handle('pick-save-path', () => ({directory:expected.start,fileName:'network.json'}))
         dialog.showOpenDialog = async (parentOrOptions, options) => {
           const actual = options ?? parentOrOptions
           if (
@@ -170,10 +185,16 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(enabled).toBeDisabled()
     await expect(mode).toHaveValue('alternate')
     await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByRole('button', { name: 'Download Graph', exact: true }).click()
+    await expect.poll(async () => JSON.parse(await readFile(network,'utf8')).registry).toBe('independent')
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Configure Opened check' })).toBeVisible()
     await page.getByTitle('Run', { exact: true }).click()
-    await expect(
-      page.getByRole('button', { name: 'Validate graph', exact: true })
-    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Validate graph', exact: true }).click()
+    await expect(page.getByText('Workflow is valid',{exact:true})).toBeVisible()
+    await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
     const paletteToggle = page.getByTitle(

@@ -25,6 +25,7 @@ export type InheritanceMetadata = {
 }
 
 export type Argument = {
+  port_id?: string
   connection_type: ConnectionType
   name: string
   type: Type
@@ -194,6 +195,7 @@ export const isTypeCompatible = (
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
 export type StandardNodeDefinition = {
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -291,6 +293,7 @@ export type RegisteredNodes = {
  * serialized or executed.
  */
 export type OverloadNodeDefinition = {
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -336,6 +339,7 @@ export type NetworkEdges = {
  * For subgraph nodes in the protocol, use {@link SubGraphNodeDefinition}.
  */
 export type LeanStandardNode = {
+  stable_id?: string
   type: string
   derived?: string[]
   value?: string
@@ -353,6 +357,8 @@ export type LeanStandardNode = {
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
+  group_ports?: { inputs: string[]; outputs: string[] }
+  stable_id?: string
   type: string
   node_type: NodeType.NETWORK
   configuration?: ParameterTree
@@ -393,6 +399,8 @@ export type LeanNodes = {
  * computational graphs together with the registry JSON protocol.
  */
 export type Network = {
+  extensions?: Record<string, unknown>
+  required_features?: string[]
   author: string
   date_time_utc: string
   version: number

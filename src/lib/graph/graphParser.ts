@@ -57,6 +57,9 @@ import {
 import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
+let importedMetadata: Pick<Network, 'extensions' | 'required_features'> = {}
+let importedGeneration = -1
+
 // ==================== From Coral protocol to Svelte xyflow =========================
 /**
  * Load a graph into the flow editor. Converts protocol format to flow format
@@ -108,6 +111,13 @@ export const importGraphFromProtocol = async (
     cleanedGraph.workflow.nodes,
     validEdges
   )
+  importedMetadata = {
+    ...(graph.extensions && { extensions: graph.extensions }),
+    ...(graph.required_features && {
+      required_features: graph.required_features,
+    }),
+  }
+  importedGeneration = graphStackState.generation
   return { invalidEdges, registeredNetworkNodes }
 }
 
@@ -233,6 +243,7 @@ export const nodesFromProtocolToFlow = (
 
     // Get snapshot from store and merge with instance-specific data
     const nodeData = mergeNodeData(node, definitionOf)
+    if (node.stable_id) nodeData.stable_id = node.stable_id
 
     return {
       id: id,
@@ -528,6 +539,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         type: data.type,
         node_type: data.node_type,
         name: data.name,
+        ...(data.group_ports && { group_ports: data.group_ports }),
         arguments: data.arguments,
         inputs: data.inputs,
         outputs: data.outputs,
@@ -561,6 +573,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
       acc[obj.id] = node
     }
 
+    if (data.stable_id) acc[obj.id].stable_id = data.stable_id
     return acc
   }, {})
 
@@ -656,5 +669,7 @@ export const parseGraphWithQualifiedIds = (
       ...(registry_digest && { registry_digest }),
     }
   }
+  if (importedGeneration === graphStackState.generation)
+    Object.assign(network, importedMetadata)
   return addQualifiedIds(network)
 }
