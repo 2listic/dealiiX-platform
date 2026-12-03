@@ -21,6 +21,8 @@ export type GraphContext = {
   originalName: string | null
   /** ID of the network node on the parent canvas that was clicked to enter this level, or null for the root. */
   parentNodeId: string | null
+  /** Keep the port interface declared by a delegated stage when leaving it. */
+  usesRegistryPorts?: boolean
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
    *  Not the live canvas state — use getNodesSnapshot()/getEdgesSnapshot() for that. */

@@ -1,0 +1,58 @@
+# Workflow schemas
+
+The [v1 contract](workflow-contract-v1.md) defines the editor–service boundary. Editors save and submit the [canonical workflow](workflow-v1.schema.json). Its [example](examples/workflow-v1.json) shows named ports in two registry scopes. Execution services translate this document to their own representation.
+
+The following reference formats also cover native CORAL interchange and the reference services’ optional operations.
+
+| Schema                                                                         | Document                                                                 |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      |
+| [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` |
+| [registry.schema.json](registry.schema.json)                                   | The node definitions a backend offers                                    |
+| [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           |
+| [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      |
+| [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            |
+| [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               |
+| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |
+| [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |
+
+[examples/](examples) holds a registry of executables with file inputs and outputs, a network built against it, and a stored CORAL network node. The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) exercises the examples and every execution-service operation in CI.
+
+## Execution service
+
+The desktop starts a backend with `--configuration PROFILE exchange`. Each
+invocation reads a versioned request from stdin and writes a single JSON
+response to stdout. The response contains either a result or a structured
+diagnostic. An optional `qualified_id` ties an error to a node in a graph.
+
+`describe` advertises the supported operations and the configuration and
+registry revisions. `validate` and `submit` require both revisions.
+`configure` is optional and requires the configuration revision.
+`migrate` returns a saved workflow and a summary of changes.
+
+`submit` returns a run ID. Use that ID to read `status`, `logs`, `outputs`
+and chunks of an `artifact`, or to `cancel`, `pause` or `resume` the run.
+`status` also accepts a saved `network` when attaching a canvas. A different
+execution graph yields `run_workflow_mismatch`. Node labels and layout are
+ignored in that comparison. The editor may fill in an omitted stage option
+with the same value the run recorded.
+
+`outputs` lists each producer's artifacts with a name and a media type.
+The name selects the artifact for a read. If a viewer can access the data
+through shared storage, the backend can include `view_path`, a path relative
+to the configured viewer's data root.
+`replay` starts a new run from the recorded workflow. Pause and resume keep
+the same run ID; scheduling state and its revision are separate from stage states.
+
+## Responsibilities
+
+- **Backend:** owns its configuration, discovery, invocation, MPI, scheduling and file placement. It publishes a registry, validates a workflow against its current registry and configuration, runs it, and reports run and node states.
+- **Registry:** describes node types, ports, parameter defaults, editor capabilities, palette sections and scoped child registries.
+- **Network:** holds node instances with their values and configuration, and edges between ports.
+- **Editor:** builds a network from the registry, checks graph structure and port compatibility, and sends the saved form to the root workflow service.
+
+## Portability
+
+A [portable one-node workflow](examples/portable-workflow.json) is a complete input to both reference services. It has a stable instance ID and one named output. The [nested example](examples/workflow-v1.json) shows separate scopes for a delegated stage and its parent. Examples of native CORAL networks use the network adapter schemas.
+
+A saved scope is a logical identifier. Adapters resolve the types and connected ports in each scope against the selected installation. A refresh can add types, add optional ports or reorder a registry without invalidating those connections.

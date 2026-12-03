@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "registry": "portable",
+  "registries": {
+    "portable": {
+      "int": {
+        "inputs": {},
+        "outputs": {
+          "self": {
+            "name": "self",
+            "type": "int"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "registered",
+        "type": "int",
+        "id": "sample_value",
+        "value": 2
+      }
+    },
+    "edges": {}
+  }
+}

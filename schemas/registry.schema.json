@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/registry.schema.json",
+  "title": "registry",
+  "description": "Node definitions a backend offers, keyed by `type`; a library of stored network nodes is keyed by `name`. Keys starting with `__` carry registry metadata.",
+  "type": "object",
+  "properties": {
+    "__backend": {
+      "$ref": "common.schema.json#/$defs/registryBackend"
+    },
+    "__backend_name": {
+      "description": "Backend name CORAL writes when its registry header is switched on.",
+      "type": "string"
+    }
+  },
+  "propertyNames": {
+    "anyOf": [
+      {
+        "enum": ["__backend", "__backend_name"]
+      },
+      {
+        "not": {
+          "pattern": "^__"
+        }
+      }
+    ]
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/definition"
+  },
+  "$defs": {
+    "definition": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "node_type": {
+          "$ref": "common.schema.json#/$defs/nodeType"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/argument"
+          }
+        },
+        "inputs": {
+          "$ref": "common.schema.json#/$defs/inputs"
+        },
+        "outputs": {
+          "$ref": "common.schema.json#/$defs/outputs"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "description": "Default literal, stored workflow, or embedded registry of a backend node."
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "palette_section": {
+          "description": "Optional visual section in the node palette, independent of the node's class or overload family.",
+          "type": "string",
+          "minLength": 1
+        },
+        "palette_subsection": {
+          "description": "Optional group within the node's palette section or class, such as the name of its execution host.",
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_name": {
+          "type": "string"
+        },
+        "overload_group": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "class_name": {
+          "type": "string"
+        },
+        "method_name": {
+          "type": "string"
+        },
+        "output_type": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "base": {
+          "description": "Single base type written by older CORAL releases.",
+          "type": "string",
+          "minLength": 1
+        },
+        "bases": {
+          "$ref": "common.schema.json#/$defs/typeList"
+        },
+        "derived": {
+          "$ref": "common.schema.json#/$defs/typeList"
+        },
+        "configuration": {
+          "description": "Template of the node's parameter document. A node instance starts from it and carries its own copy.",
+          "$ref": "parameters.schema.json"
+        },
+        "parameter_resource": {
+          "description": "Opaque resource ID for editable parameters owned by this node type.",
+          "type": "string",
+          "minLength": 1
+        },
+        "configuration_exposable": {
+          "description": "Configuration fields may be exposed as ports. Defaults to false.",
+          "type": "boolean"
+        },
+        "workflow_inputs": {
+          "description": "Forwards inputs from the embedded workflow. Defaults to false.",
+          "type": "boolean"
+        },
+        "hidden": {
+          "description": "Omit the type from the palette. Existing instances remain usable.",
+          "type": "boolean"
+        }
+      },
+      "required": ["type", "node_type", "arguments", "inputs", "outputs"],
+      "allOf": [
+        {
+          "if": {
+            "required": ["configuration_exposable"],
+            "properties": { "configuration_exposable": { "const": true } }
+          },
+          "then": { "required": ["configuration"] }
+        },
+        {
+          "if": {
+            "required": ["workflow_inputs"],
+            "properties": { "workflow_inputs": { "const": true } }
+          },
+          "then": {
+            "properties": { "node_type": { "const": "network" } },
+            "required": ["value"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "network"
+              }
+            },
+            "required": ["node_type"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "maxProperties": 0
+                  },
+                  {
+                    "$ref": "network.schema.json"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "registry": {
+                        "$ref": "#"
+                      }
+                    },
+                    "required": ["registry"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

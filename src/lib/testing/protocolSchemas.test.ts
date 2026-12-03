@@ -1,0 +1,97 @@
+import { readdirSync, readFileSync } from 'fs'
+import { join } from 'path'
+import { describe, expect, it } from 'vitest'
+import { protocolErrors, type ProtocolSchema } from './protocolSchemas'
+
+const ROOT = process.cwd()
+
+const jsonFiles = (folder: string, prefix = ''): string[] =>
+  readdirSync(join(ROOT, folder))
+    .filter((name) => name.startsWith(prefix) && name.endsWith('.json'))
+    .map((name) => `${folder}/${name}`)
+
+const read = (path: string): unknown =>
+  JSON.parse(readFileSync(join(ROOT, path), 'utf8'))
+
+const checkedBy =
+  (schema: ProtocolSchema) =>
+  (path: string): [ProtocolSchema, string] => [schema, path]
+
+const documents: [ProtocolSchema, string][] = [
+  ...jsonFiles('examples/graphs').map(checkedBy('network')),
+  ...jsonFiles('examples/parameters').map(checkedBy('parameters')),
+  ...jsonFiles('src/lib/data').map(checkedBy('registry')),
+  ...jsonFiles('test_files', 'network-').map(checkedBy('network')),
+  ...jsonFiles('test_files', 'poisson-').map(checkedBy('network')),
+  ...jsonFiles('e2e/fixtures').map(checkedBy('network')),
+  ['workflow-v1', 'schemas/examples/workflow-v1.json'],
+  ['workflow-v1', 'schemas/examples/portable-workflow.json'],
+  ['registry', 'schemas/examples/registry.json'],
+  ['network-execution', 'schemas/examples/network-execution.json'],
+]
+
+describe('protocol schemas', () => {
+  it.each(documents)('%s accepts %s', (schema, path) => {
+    expect(protocolErrors(schema, read(path))).toEqual([])
+  })
+
+  it('validates requests, replies and progress through the public service schema', () => {
+    const valid = [
+      { version: 1, operation: 'describe' },
+      { version: 1, error: { code: 'invalid_request', message: 'Missing operation' } },
+      { version: 1, backend: { id: 'demo' }, completed: 0, total: 1, nodes: {} },
+    ]
+    for (const message of valid) expect(protocolErrors('execution-service', message)).toEqual([])
+    for (const message of [null, {}, { operation: 'describe' }, { ...valid[0], unexpected: true }]) {
+      expect(protocolErrors('execution-service', message).length).toBeGreaterThan(0)
+    }
+  })
+
+  it('binds a partial offer to a graph operation and artifact continuations to a revision', () => {
+    const errors = (message: object) => protocolErrors('execution-service', { version: 1, ...message })
+    const diagnostic = {
+      code: 'partial_execution_available', message: 'Remote solver is unavailable',
+      partial: { token: 'offer', unavailable: [['solver']] },
+    }
+    expect(errors({ operation: 'submit', error: diagnostic })).toEqual([])
+    expect(errors({ operation: 'validate', error: diagnostic })).toEqual([])
+    expect(errors({ operation: 'status', error: diagnostic })).not.toEqual([])
+    expect(errors({ operation: 'submit', error: { ...diagnostic, partial: { token: 'offer', unavailable: [] } } })).not.toEqual([])
+    const chunk = { operation: 'artifact', run_id: 'run-' + '0'.repeat(32), name: 'mesh', node_path: ['producer'] }
+    expect(errors({ ...chunk, offset: 0 })).toEqual([])
+    expect(errors({ ...chunk, offset: 10 })).not.toEqual([])
+    expect(errors({ ...chunk, offset: 10, artifact_revision: 'first' })).toEqual([])
+  })
+
+  it('requires a usable service header on discovery replies', () => {
+    const digest = 'sha256:' + '0'.repeat(64)
+    const header = { id: 'catalogue', operations: ['describe'], registry_digest: digest }
+    const errors = (result: unknown) =>
+      protocolErrors('execution-service', { version: 1, operation: 'describe', result })
+
+    expect(errors({ __backend: header })).toEqual([])
+    for (const result of [
+      {},
+      { __backend: { id: 'catalogue' } },
+      { __backend: { ...header, operations: ['run', 'describe'] } },
+      { __backend: { ...header, operations: ['status'] } },
+      { __backend: { ...header, operations: ['describe', 'validate'] } },
+      { __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest } },
+    ]) expect(errors(result).length).toBeGreaterThan(0)
+    expect(errors({ __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest, configuration: {} } })).toEqual([])
+    expect(protocolErrors('registry', { __backend: { id: 'child', plugin: 'demo' } })).toEqual([])
+  })
+
+  it('allows configuration ports only when the node has a configuration template', () => {
+    const node = { type: 'demo', node_type: 'function', arguments: [], inputs: [], outputs: [] }
+    expect(protocolErrors('registry', { demo: { ...node, configuration_exposable: true } }).length).toBeGreaterThan(0)
+    expect(protocolErrors('registry', { demo: { ...node, configuration: {}, configuration_exposable: true } })).toEqual([])
+  })
+
+  it('rejects a saved network in the execution form', () => {
+    const graph = read('examples/graphs/immersx-poisson-2d-parameter-file.json')
+
+    expect(protocolErrors('network', graph)).toEqual([])
+    expect(protocolErrors('network-execution', graph)).not.toEqual([])
+  })
+})
