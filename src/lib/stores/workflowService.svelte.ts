@@ -1,5 +1,5 @@
-import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
-import { editorRegistry, setServiceRegistry } from './registryStore.svelte'
+import { editorDefinitions, editorSource, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
+import { bundledEditorRegistry, editorRegistry, setServiceRegistry } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
 import { graphStackState } from './graphStack.svelte'
@@ -45,6 +45,7 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
 
 let unacknowledged: { payload: string; key: string; consent?: string } | undefined
 let enabled = $state(false)
+let openSource: Extract<WireWorkflow, { registries: unknown }> | undefined
 let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
@@ -52,11 +53,21 @@ let unavailableStatus = $state<Record<string, true>>({})
 
 export const workflowService = {
   saveDocument(network: WorkflowDocument) {
-    return saveWorkflow(network, registry ?? editorRegistry())
+    const source = network[editorSource]
+    const live = registry ?? (source ? bundledEditorRegistry() : editorRegistry())
+    return saveWorkflow(network, source ? editorDefinitions(source, live) : live)
   },
   openDocument(document: WireWorkflow) {
-    if (!('registries' in document)) return document
-    return openWorkflow(document, registry ?? editorRegistry(), true).network
+    if (!('registries' in document)) {
+      if (openSource) setServiceRegistry(registry ?? bundledEditorRegistry())
+      openSource = undefined
+      return document
+    }
+    const definitions = editorDefinitions(document, registry ?? bundledEditorRegistry())
+    const { network } = openWorkflow(document, definitions, true)
+    setServiceRegistry(definitions)
+    openSource = document
+    return { ...network, [editorSource]: document }
   },
   get paletteLoading() {
     return paletteLoading
@@ -217,6 +228,7 @@ export const workflowService = {
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
     if (backendChanged) {
+      openSource = undefined
       paletteLoading = false
       runs = {}
       unavailableStatus = {}
@@ -371,7 +383,7 @@ function acceptRegistry(document: RegistryDocument) {
     canvasRunState.clear()
   }
   registry = document
-  const skipped = setServiceRegistry(document)
+  const skipped = setServiceRegistry(openSource ? editorDefinitions(openSource, document) : document)
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,

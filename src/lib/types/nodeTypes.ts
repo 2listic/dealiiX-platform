@@ -1,3 +1,5 @@
+import type { editorSource } from '../../../protocol/workflow.mjs'
+import type { SavedWorkflow } from './executionService'
 // export enum InOutTypes {
 //   STR = 'string',
 //   BOOL = 'boolean',
@@ -399,6 +401,9 @@ export type LeanNodes = {
  * computational graphs together with the registry JSON protocol.
  */
 export type Network = {
+  [editorSource]?: SavedWorkflow
+  /** Scope used to edit a delegated workflow from its saved signatures. */
+  editor_scope?: string
   extensions?: Record<string, unknown>
   required_features?: string[]
   author: string
