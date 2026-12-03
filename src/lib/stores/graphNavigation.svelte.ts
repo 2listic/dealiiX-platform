@@ -7,6 +7,7 @@ import {
 } from './nodes.svelte'
 import {
   addNetworkNode,
+  documentScope,
   getNodeData,
   getNetworkNodeDefinition,
   isNodeInNetworkNodes,
@@ -78,7 +79,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
         : getNetworkNodeDefinition(targetNode.data.name)
     let registry = enclosingRegistry
     if (backendNode) {
-      const document = embeddedRegistry(getNodeData(targetNode.data.type))
+      const document = documentScope(targetNode.data.value?.editor_scope) ?? embeddedRegistry(getNodeData(targetNode.data.type))
       if (!document)
         throw new Error('Sync the parent registry to open the CORAL workflow')
       registry = {

@@ -1,3 +1,4 @@
+import { editorScopes } from '../../../protocol/workflow.mjs'
 import {
   type BackendIdentity,
   type RegisteredNodes,
@@ -61,15 +62,23 @@ const persistStoreValue = async (key: string, value: unknown) => {
  * @returns The registry keys that could not be read by the editor.
  */
 export const setServiceRegistry = (data: Record<string, unknown>): string[] => {
+  documentScopes = (data as { [editorScopes]?: Map<string, Record<string, unknown>> })[editorScopes]
   const [nodes, skipped] = filterValidNodes(data)
   rootRegistry = { nodes: sortRegistry(nodes), backend: registryBackend(data) }
   return skipped
 }
 
+let documentScopes: Map<string, Record<string, unknown>> | undefined
+export const documentScope = (id?: string) => id ? documentScopes?.get(id) : undefined
+
 const activeRegistry = () =>
   graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
 
 /** Registry snapshot for document I/O when the execution service is offline. */
+export function bundledEditorRegistry() {
+  return { ...bundledRegistry.nodes, __backend: { id: 'coral' } }
+}
+
 export function editorRegistry() {
   const { nodes, backend } = activeRegistry()
   return {

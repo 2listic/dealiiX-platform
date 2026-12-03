@@ -57,7 +57,9 @@ import {
 import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
-let importedMetadata: Pick<Network, 'extensions' | 'required_features'> = {}
+import { editorSource } from '../../../protocol/workflow.mjs'
+
+let importedMetadata: Pick<Network, 'extensions' | 'required_features' | typeof editorSource> = {}
 let importedGeneration = -1
 
 // ==================== From Coral protocol to Svelte xyflow =========================
@@ -112,6 +114,7 @@ export const importGraphFromProtocol = async (
     validEdges
   )
   importedMetadata = {
+    ...(graph[editorSource] && { [editorSource]: graph[editorSource] }),
     ...(graph.extensions && { extensions: graph.extensions }),
     ...(graph.required_features && {
       required_features: graph.required_features,

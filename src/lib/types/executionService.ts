@@ -1,10 +1,11 @@
+import type { editorSource } from '../../../protocol/workflow.mjs'
 import type { BackendIdentity, Network } from './nodeTypes'
 import type { ParameterTree } from './parameterTypes'
 import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
 export const executionVersion = 1 as const
 
-export type WorkflowDocument = Pick<Network, 'backend' | 'workflow'> &
+export type WorkflowDocument = Pick<Network, 'backend' | 'workflow' | typeof editorSource> &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
 export type SavedWorkflow = {
