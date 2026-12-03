@@ -178,7 +178,7 @@ describe('isValidConnection', () => {
   })
 })
 
-describe('orchestrator file ports', () => {
+describe('declared port limits', () => {
   it('accepts multiple declarations on a stage input and a single producer on a file', () => {
     const filePort = {
       type: Type.ORCHESTRATOR_FILE,
@@ -207,7 +207,18 @@ describe('orchestrator file ports', () => {
         ...definition,
         type: TypeField.ORCHESTRATOR_TRANSFER,
       }),
-      canvasNode('stage', { ...definition, type: 'orchestrator::Produce' }),
+      canvasNode('stage', {
+        ...definition,
+        type: 'example::UnfamiliarStage',
+        arguments: [
+          { ...filePort, max_connections: null },
+          {
+            ...filePort,
+            connection_type: ConnectionType.OUTPUT,
+            max_connections: 1,
+          },
+        ],
+      }),
       canvasNode('another', { ...definition, type: 'orchestrator::Consume' }),
     ]
     edges = [
@@ -238,6 +249,7 @@ describe('orchestrator file ports', () => {
     expect(connect('first', 'stage', 'input-0')).toBe(false)
     expect(connect('another', 'output', 'input-0')).toBe(false)
     expect(connect('second', 'transfer', 'input-0')).toBe(false)
+    expect(connect('stage', 'another', 'input-0')).toBe(false)
   })
 })
 

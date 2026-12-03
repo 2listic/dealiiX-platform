@@ -18,9 +18,6 @@ import {
   isOverloadNodeDefinition,
   isTypeCompatible,
   NodeType,
-  ORCHESTRATOR_FILE_NODES,
-  Type,
-  TypeField,
 } from '../types/nodeTypes'
 import type { NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle, handleIdToIndex, parameterHandlePath } from './handleIds'
@@ -57,29 +54,6 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     return false
   }
 
-  // A stage's file input accepts multiple declarations. Each file has one producer.
-  if (
-    isTargetHandleConnected(
-      edges,
-      connection.target,
-      connection.targetHandle as string
-    ) &&
-    (!acceptsMultipleFiles(targetNode, connection.targetHandle as string) ||
-      edges.some(
-        (edge) =>
-          edge.target === connection.target &&
-          edge.targetHandle === connection.targetHandle &&
-          edge.source === connection.source &&
-          edge.sourceHandle === connection.sourceHandle
-      ))
-  ) {
-    console.warn(
-      `Handle ${connection.targetHandle} on node ${connection.target} already connected`
-    )
-    connectionCache.set(cacheKey, false) // Cache the result
-    return false
-  }
-
   // Check if the source node value is valid
   const sourceNode = nodes.find((node) => node.id === connection.source)
   if (!sourceNode?.data.is_valid) {
@@ -91,6 +65,20 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   // Resolve the expected input type and the source's output type
   const targetHandle = connection.targetHandle as string
   const sourceHandle = connection.sourceHandle as string
+  if (
+    edges.some(
+      (edge) =>
+        edge.source === connection.source &&
+        edgeHandle(edge, 'source') === sourceHandle &&
+        edge.target === connection.target &&
+        edgeHandle(edge, 'target') === targetHandle
+    ) ||
+    exceedsPortLimit(edges, sourceNode, sourceHandle, 'source') ||
+    exceedsPortLimit(edges, targetNode, targetHandle, 'target')
+  ) {
+    connectionCache.set(cacheKey, false)
+    return false
+  }
   const targetParameter = parameterHandlePath(targetHandle)
   const sourceParameter = parameterHandlePath(sourceHandle)
   const outputArgument =
@@ -258,19 +246,31 @@ const isTargetHandleConnected = (
 ): boolean =>
   edges.some((e) => e.target === nodeId && e.targetHandle === handleId)
 
-/**
- * Checks whether the port accepts multiple file declarations.
- * @param node - Canvas node declaring the port.
- * @param handle - Input handle id.
- * @returns True for an orchestrator stage's file input.
- */
-export const acceptsMultipleFiles = (node: Node, handle: string): boolean =>
-  resolveInputArgument(node.data as NodeDefinitions, handleIdToIndex(handle))
-    ?.multiple === true ||
-  (typeof node.data.type === 'string' &&
-    !ORCHESTRATOR_FILE_NODES.has(node.data.type) &&
-    node.data.type !== TypeField.ORCHESTRATOR_TRANSFER &&
-    getInputTypeAndName(node, handle)?.connectionType ===
-      Type.ORCHESTRATOR_FILE)
+/** Whether adding another edge would exceed a port's declared limit. */
+const exceedsPortLimit = (
+  edges: Edge[],
+  node: Node<NodeDefinitions>,
+  handle: string,
+  direction: 'source' | 'target'
+): boolean => {
+  const index = handleIdToIndex(handle)
+  const argument =
+    direction === 'target'
+      ? resolveInputArgument(node.data, index)
+      : node.data.arguments?.[node.data.outputs?.[index] ?? -1]
+  const limit =
+    argument?.max_connections !== undefined
+      ? argument.max_connections
+      : direction === 'target'
+        ? 1
+        : null
+  return (
+    limit !== null &&
+    edges.filter(
+      (edge) =>
+        edge[direction] === node.id && edgeHandle(edge, direction) === handle
+    ).length >= limit
+  )
+}
 
 export { isValidConnection, clearConnectionCache, isTargetHandleConnected }
