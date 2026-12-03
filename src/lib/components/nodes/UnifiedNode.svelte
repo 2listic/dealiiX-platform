@@ -141,7 +141,7 @@
   )
   // Only a literal's value names a file, so a marker elsewhere is ignored.
   let isParameterFile = $derived(
-    isLiteral && Boolean((data as StandardNodeDefinition).parameter_file)
+    isLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings)
   )
   let suggestsParameterFile = $derived(
     isLiteral &&
@@ -426,7 +426,7 @@
         {nodeDisplayName}
       </div>
       {#if isParameterFile}
-        <div class="node-type">parameter_file</div>
+        <div class="node-type">parameter_bindings</div>
       {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">

@@ -84,7 +84,7 @@ const family = canvasNode('family', {
 
 const parameterFile = canvasNode('file', {
   ...literal(Type.STRING, 'solver.prm'),
-  parameter_file: {
+  parameter_bindings: {
     exposures: [
       { path: tolerance, type: 'double', input: true, output: false },
     ],

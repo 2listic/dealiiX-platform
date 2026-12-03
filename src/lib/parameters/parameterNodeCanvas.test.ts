@@ -81,7 +81,7 @@ describe('setNodeParameterExposures', () => {
     expect(clearConnectionCache).toHaveBeenCalledTimes(1)
     expect(nodes[0].data).toEqual({
       value: 'poisson.prm',
-      parameter_file: { exposures: [exposure] },
+      parameter_bindings: { exposures: [exposure] },
     })
     expect(nodes[1].data).toEqual({ value: 3 })
     expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
@@ -125,7 +125,7 @@ describe('markParameterFile / unmarkParameterFile', () => {
         position: { x: 0, y: 0 },
         data: {
           value: 'poisson.prm',
-          parameter_file: { exposures: [exposure] },
+          parameter_bindings: { exposures: [exposure] },
         },
       },
       { id: '2', position: { x: 0, y: 0 }, data: { value: 3 } },
@@ -141,7 +141,7 @@ describe('markParameterFile / unmarkParameterFile', () => {
     expect(checkpoint).toHaveBeenCalledTimes(1)
     expect(nodes[1].data).toEqual({
       value: 3,
-      parameter_file: { exposures: [] },
+      parameter_bindings: { exposures: [] },
     })
     expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
   })

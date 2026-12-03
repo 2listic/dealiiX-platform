@@ -3,7 +3,7 @@
  * values to entries of parameter files through virtual ports; Coral only reads
  * files. Each parameter-file node gets a copy of its file in the run directory,
  * with its bound inputs written in, and the graph is rewritten into what Coral
- * reads: no virtual edges, no `parameter_file`, used parameter outputs turned
+ * reads: no virtual edges, no `parameter_bindings`, used parameter outputs turned
  * into literals, and subnetwork interfaces recomputed.
  */
 
@@ -387,7 +387,7 @@ const parameterBindings = (
       for (const [nodeId, node] of Object.entries(nodes)) {
         if (isSubGraphNodeDefinition(node)) {
           if (hasParameterFile(node.value)) visit(child(current, nodeId))
-        } else if (node.parameter_file) {
+        } else if (node.parameter_bindings) {
           found.push({ level: current, nodeId, handle: '' })
         }
       }
@@ -462,8 +462,8 @@ const rewriteForCoral = (
       } else {
         nodes[nodeId] = node
       }
-    } else if (node.parameter_file) {
-      const { parameter_file: _metadata, ...rest } = node
+    } else if (node.parameter_bindings) {
+      const { parameter_bindings: _metadata, ...rest } = node
       nodes[nodeId] = {
         ...rest,
         value: context.runCopyOf({ level: current, nodeId, handle: '' }),
@@ -616,12 +616,12 @@ const standardNode = (port: { level: Level; nodeId: string }) =>
   port.level.network.workflow.nodes[port.nodeId] as LeanStandardNode &
     StandardNodeDefinition
 
-/** Whether any node, at any depth, carries `parameter_file`. */
+/** Whether any node, at any depth, carries `parameter_bindings`. */
 const hasParameterFile = (graph: object): boolean =>
   Object.values((graph as Network).workflow.nodes).some((node) =>
     isSubGraphNodeDefinition(node)
       ? hasParameterFile(node.value)
-      : Boolean(node.parameter_file)
+      : Boolean(node.parameter_bindings)
   )
 
 /**

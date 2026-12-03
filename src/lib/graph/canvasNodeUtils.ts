@@ -108,11 +108,11 @@ const cloneNodeDefinition = (
     arguments: nodeDefinition.arguments.map((argument) => ({ ...argument })),
     inputs: [...nodeDefinition.inputs],
     outputs: [...nodeDefinition.outputs],
-    ...('parameter_file' in nodeDefinition &&
-      nodeDefinition.parameter_file && {
-        parameter_file: {
-          ...nodeDefinition.parameter_file,
-          exposures: nodeDefinition.parameter_file.exposures.map(
+    ...('parameter_bindings' in nodeDefinition &&
+      nodeDefinition.parameter_bindings && {
+        parameter_bindings: {
+          ...nodeDefinition.parameter_bindings,
+          exposures: nodeDefinition.parameter_bindings.exposures.map(
             (exposure) => ({
               ...exposure,
               path: [...exposure.path],

@@ -293,7 +293,7 @@ describe('submitCoralStageRemote parameter staging', () => {
                     '13': {
                       type: 'std::string',
                       value: 'nested/poisson.prm',
-                      parameter_file: {
+                      parameter_bindings: {
                         exposures: [
                           {
                             path: [
@@ -352,7 +352,7 @@ describe('submitCoralStageRemote parameter staging', () => {
       'set Grid = /app/shared-data/grid_input.vtk'
     )
     const uploadedGraph = uploads['/app/shared-data/run-nested/graph.json']
-    expect(uploadedGraph).not.toContain('parameter_file')
+    expect(uploadedGraph).not.toContain('parameter_bindings')
     expect(uploadedGraph).not.toContain('target_handle')
     expect(uploadedGraph).toContain(
       '/app/shared-data/run-nested/nested/poisson.prm'
@@ -406,7 +406,7 @@ describe('submitCoralStageRemote parameter staging', () => {
                     '13': {
                       type: 'std::string',
                       value: 'nested/dangling.prm',
-                      parameter_file: {
+                      parameter_bindings: {
                         exposures: [
                           {
                             path: [

@@ -468,7 +468,7 @@ export const resolveOverloadGraph = (
  * Replaces every family on a canvas graph with its one remaining variant, so
  * what follows (serialization, subnetwork boundaries) sees concrete nodes
  * only. The family node keeps its id, position, `name`, `value` and
- * `parameter_file`; its ports, type and output type become the variant's.
+ * `parameter_bindings`; its ports, type and output type become the variant's.
  *
  * @param nodes - Canvas nodes (snapshots, not reactive).
  * @param edges - Canvas edges between them.
@@ -788,11 +788,11 @@ const concreteFamilyData = (
 ): StandardNodeDefinition => {
   // Literal and parameter-file fields are set on the canvas node, outside the family type.
   const own = family as OverloadNodeDefinition &
-    Pick<StandardNodeDefinition, 'value' | 'parameter_file'>
+    Pick<StandardNodeDefinition, 'value' | 'parameter_bindings'>
   return {
     ...candidate,
     ...(own.name !== undefined && { name: own.name }),
     ...(own.value !== undefined && { value: own.value }),
-    ...(own.parameter_file && { parameter_file: own.parameter_file }),
+    ...(own.parameter_bindings && { parameter_bindings: own.parameter_bindings }),
   }
 }

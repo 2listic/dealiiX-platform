@@ -141,7 +141,7 @@ export const parameterExposureArgument = (
 export const parameterInputExposures = (
   data: StandardNodeDefinition
 ): ParameterExposure[] =>
-  normalizeParameterExposures(data.parameter_file?.exposures).filter(
+  normalizeParameterExposures(data.parameter_bindings?.exposures).filter(
     (exposure) => exposure.input
   )
 
@@ -149,7 +149,7 @@ export const parameterInputExposures = (
 export const parameterOutputExposures = (
   data: StandardNodeDefinition
 ): ParameterExposure[] =>
-  normalizeParameterExposures(data.parameter_file?.exposures).filter(
+  normalizeParameterExposures(data.parameter_bindings?.exposures).filter(
     (exposure) => exposure.output
   )
 

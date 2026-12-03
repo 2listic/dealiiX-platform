@@ -1,6 +1,6 @@
 # Parameter files in runs
 
-A string node naming a `.prm` or `.json` file becomes a parameter file when you click **Use as parameter file** on it. The graph saves this as a `parameter_file` marker on the node. Only marked nodes are treated as parameter files; the file extension only offers the button.
+The workflow service exchanges JSON parameter trees. Open a node’s declared parameter resource, or choose **Open as parameters** on a string containing a resource ID. Exposing a field stores its path and port directions in `parameter_bindings`. The following file rules describe the CORAL adapter.
 
 ## Each run gets its own copy
 
