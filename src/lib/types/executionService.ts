@@ -53,6 +53,7 @@ export type RegistryProgress = {
 }
 
 export type ExecutionDiagnostic = {
+  partial?: { token: string; unavailable: string[][] }
   code: string
   message: string
   run_id?: string
@@ -111,7 +112,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       expected_revision: string | null
       network: WireWorkflow
     })
-  | ({ operation: 'artifact'; run_id: string; name: string; offset: number } & (
+  | ({ operation: 'artifact'; run_id: string; name: string; offset: number; artifact_revision?: string } & (
       | { node_path: string[]; qualified_id?: never }
       | { qualified_id: string; node_path?: never }
     ))
@@ -126,7 +127,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       registry_digest: string
     } & (
       | { operation: 'validate'; request_key?: never }
-      | { operation: 'submit'; request_key?: string }
+      | { operation: 'submit'; request_key?: string; accept_partial?: string }
     ))
   | { operation: 'status'; run_id: string; network?: WireWorkflow }
   | {
@@ -161,6 +162,7 @@ type ExecutionResults = {
     name: string
     media_type: string
     data: string
+    artifact_revision: string
     next_offset: number | null
   }
   logs: { run_id: string; logs: Record<string, string>; node_paths?: Record<string, string[]> }

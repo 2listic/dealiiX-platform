@@ -32,6 +32,7 @@
   import { currentProjectState } from '../../stores/currentProjectStore.svelte'
   import { parseGraphWithQualifiedIds } from '../../graph/graphParser'
   import { updateProject } from '../../requests/projects'
+  import { WorkflowRequestError } from '../../types/executionService'
   import { confirmAction } from '../../stores/confirmation.svelte'
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
@@ -142,15 +143,29 @@
       const network = snapshotWorkflow()
       const graph = graphStackState.generation
       const workflow = workflowExecutionKey(network)
-      if (operation === 'validate') {
-        await canvasRunState.track(graph, workflow, operation, () =>
-          workflowService.validate(network)
-        )
-        toastState.add({ message: 'Workflow is valid', type: 'success' })
-      } else {
-        await canvasRunState.track(graph, workflow, operation, () =>
-          workflowService.submit(network)
-        )
+      let action = operation
+      let consent: string | undefined
+      while (true) {
+        try {
+          if (action === 'validate') {
+            await canvasRunState.track(graph, workflow, action, () => workflowService.validate(network))
+            toastState.add({ message: 'Workflow is valid', type: 'success' })
+          } else {
+            await canvasRunState.track(graph, workflow, action, () => workflowService.submit(network, consent))
+          }
+          return
+        } catch (error) {
+          if (!(error instanceof WorkflowRequestError) || !error.diagnostic.partial) throw error
+          const { token, unavailable } = error.diagnostic.partial
+          const proceed = await confirmAction({
+            title: 'Run available nodes?',
+            message: error.diagnostic.message + '\n' + unavailable.map(path => path.join(' / ')).join('\n'),
+            confirmText: 'Proceed', cancelText: 'Abort',
+          })
+          if (!proceed || graph !== graphStackState.generation) return
+          action = 'submit'
+          consent = token
+        }
       }
     })
 

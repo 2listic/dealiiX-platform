@@ -43,7 +43,7 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
   write_parameters: 'Saving parameters',
 }
 
-let unacknowledged: { payload: string; key: string } | undefined
+let unacknowledged: { payload: string; key: string; consent?: string } | undefined
 let enabled = $state(false)
 let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
@@ -289,8 +289,8 @@ export const workflowService = {
     return reply.result
   },
 
-  async submit(network: WorkflowDocument): Promise<RunStatus> {
-    const reply = await graphRequest('submit', network)
+  async submit(network: WorkflowDocument, consent?: string): Promise<RunStatus> {
+    const reply = await graphRequest('submit', network, consent)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     record(reply.result)
@@ -390,7 +390,8 @@ async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
 
 function graphRequest(
   operation: 'validate' | 'submit',
-  network: WorkflowDocument
+  network: WorkflowDocument,
+  consent?: string
 ) {
   if (!registry?.__backend.configuration_digest)
     throw new Error('Select a backend that supports workflow validation or execution')
@@ -400,11 +401,11 @@ function graphRequest(
   if (operation === 'validate') return exchange({ operation, ...args })
   const payload = JSON.stringify(args)
   const pending =
-    unacknowledged?.payload === payload
+    unacknowledged?.payload === payload && (!consent || unacknowledged.consent === consent)
       ? unacknowledged
-      : { payload, key: crypto.randomUUID() }
+      : { payload, key: crypto.randomUUID(), consent }
   unacknowledged = pending
-  return exchange({ operation, ...args, request_key: pending.key }).then(
+  return exchange({ operation, ...args, ...(pending.consent && { accept_partial: pending.consent }), request_key: pending.key }).then(
     (reply) => {
       if (unacknowledged === pending) unacknowledged = undefined
       return reply
