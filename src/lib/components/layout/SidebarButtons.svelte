@@ -11,9 +11,12 @@
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/sshMessages'
   import Modal, { getModal } from './Modal.svelte'
-  import TextModal from './TextModal.svelte'
   import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
-  import type { WorkflowSource } from '../../types/executionService'
+  import { buildVtkVisualizerUrl } from '../../vtk/vtkVisualizerUrl'
+  import type {
+    RunArtifact,
+    WorkflowSource,
+  } from '../../types/executionService'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
@@ -54,7 +57,7 @@
   let reconnectRunId = $state('')
   const outputsModalId = 'run-outputs-modal'
   let outputsTitle = $state('')
-  let outputsText = $state('')
+  let outputsByNode = $state<[string, RunArtifact[]][]>()
   let runActionPending = $state(false)
   let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
   let archivedGraph = $state<{ source: WorkflowSource; generation: number }>()
@@ -179,12 +182,29 @@
       const { run_id } = latestRun
       const outputs = await workflowService.outputs(run_id)
       outputsTitle = `Outputs for ${run_id}`
-      outputsText =
-        Object.entries(outputs)
-          .filter(([, paths]) => paths.length > 0)
-          .map(([node, paths]) => [`Node ${node}`, ...paths].join('\n'))
-          .join('\n\n') || 'No outputs reported.'
+      outputsByNode = Object.entries(outputs).filter(
+        ([, files]) => files.length > 0
+      )
       getModal(outputsModalId)?.open()
+    })
+
+  const artifactAction = (artifact: RunArtifact) => {
+    if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
+    if (artifact.media_type === 'application/vnd.paraview.state+xml')
+      return 'Restore ParaView scene'
+    return undefined
+  }
+
+  const accessOutput = (artifact: RunArtifact, action: 'open' | 'download') =>
+    runAction(async () => {
+      if (!artifact.view_path) return
+      await openNewWindow(
+        buildVtkVisualizerUrl(
+          frontendSettingsState.visualizerUrl,
+          artifact.view_path,
+          action
+        )
+      )
     })
 
   const cancelLatestRun = () =>
@@ -774,15 +794,47 @@
   />
 </aside>
 
-<TextModal
-  modalId={outputsModalId}
-  title={outputsTitle}
-  message={outputsText}
-  size="lg"
-  buttonText="Close"
-/>
+<Modal id={outputsModalId} size="lg">
+  <h2>{outputsTitle}</h2>
+  {#each outputsByNode ?? [] as [node, files] (node)}
+    <h3>Node {node}</h3>
+    <ul class="run-outputs">
+      {#each files as artifact (artifact.name)}
+        <li>
+          <span>{artifact.name}</span>
+          {#if hasVisualizer && artifact.view_path}
+            {@const label = artifactAction(artifact)}
+            {#if label}
+              <button onclick={() => accessOutput(artifact, 'open')}
+                >{label}</button
+              >
+            {/if}
+            <button onclick={() => accessOutput(artifact, 'download')}
+              >Download</button
+            >
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p>No outputs reported.</p>
+  {/each}
+  <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
+</Modal>
 
 <style>
+  .run-outputs {
+    overflow-wrap: anywhere;
+  }
+
+  .run-outputs li {
+    margin-bottom: 0.6rem;
+  }
+
+  .run-outputs button {
+    margin-inline-start: 0.5rem;
+  }
+
   aside {
     --btn-size: clamp(36px, 5.5vh, 50px);
     height: 100vh;

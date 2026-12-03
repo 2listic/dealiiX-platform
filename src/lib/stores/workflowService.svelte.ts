@@ -17,6 +17,7 @@ import {
   type ExecutionRequest,
   type RegistryDocument,
   type RunStatus,
+  type RunArtifact,
   type ValidationResult,
   type WorkflowDocument,
   type WorkflowSource,
@@ -307,7 +308,7 @@ export const workflowService = {
     return reply.result
   },
 
-  async outputs(run_id: string): Promise<Record<string, string[]>> {
+  async outputs(run_id: string): Promise<Record<string, RunArtifact[]>> {
     const reply = await exchange({ operation: 'outputs', run_id })
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
