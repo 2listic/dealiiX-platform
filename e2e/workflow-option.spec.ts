@@ -48,7 +48,7 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     if (operation === 'describe') {
       result = {
         __backend: { id: 'independent', version: 'test', operations: ['describe', 'validate', 'submit', 'status'],
-          configuration_digest: 'sha256:' + '1'.repeat(64),
+          configuration_digest: '',
           registry_digest: 'sha256:' + '2'.repeat(64) },
         bool: { type: 'bool', display_name: 'Option', node_type: 'elementary_constructor',
           value: 'false', arguments: [], inputs: [], outputs: [-1] },
@@ -79,7 +79,7 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      DEALIIX_CONFIGURATION: '',
     },
   })
   try {

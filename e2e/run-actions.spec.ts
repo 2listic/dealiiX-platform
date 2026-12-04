@@ -19,9 +19,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     const fs = require('node:fs')
     const request = JSON.parse(fs.readFileSync(0, 'utf8'))
     const { version, operation } = request
-    const profilePath = process.argv[3]
+    if (process.argv.slice(2).join(' ') !== 'exchange') throw Error('Expected exchange without a configuration option')
+    const profilePath = process.env.TEST_RUN_STATE
     const profile = JSON.parse(fs.readFileSync(profilePath, 'utf8'))
-    const configuration_digest = 'sha256:' + '1'.repeat(64)
+    const configuration_digest = ''
     const registry_digest = 'sha256:' + '2'.repeat(64)
     const source = 'run-' + '3'.repeat(32)
     const replay = 'run-' + '4'.repeat(32)
@@ -83,12 +84,16 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      DEALIIX_CONFIGURATION: profile + ".unused",
+      TEST_RUN_STATE: profile,
       DEALIIX_SETTINGS_PRESET: preset,
     },
   })
   try {
     const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Backend Settings', exact: true })).toBeDisabled()
+    await page.getByTitle('Settings', { exact: true }).click()
     await app.evaluate(({ ipcMain }, origin) => {
       const expected = ['run/dataset.vtu', 'run/scene.pvsm']
       ipcMain.removeHandler('open-external-url')

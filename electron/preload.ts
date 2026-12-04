@@ -19,20 +19,8 @@ contextBridge.exposeInMainWorld('electron', {
     openWorkflow: () => ipcRenderer.invoke('workflow:open'),
     saveDefault: (name: string) =>
       ipcRenderer.invoke('workflow:save-default', name),
-    readConfiguration: () => ipcRenderer.invoke('workflow:read-configuration'),
     importConfiguration: () =>
       ipcRenderer.invoke('workflow:import-configuration'),
-    saveConfiguration: (
-      parameters: unknown,
-      revision: string,
-      target?: unknown
-    ) =>
-      ipcRenderer.invoke(
-        'workflow:save-configuration',
-        parameters,
-        revision,
-        target
-      ),
     exchange: (request: unknown, target?: unknown) =>
       ipcRenderer.invoke('workflow:exchange', request, target),
     subscribeRegistryProgress: (listener: (response: unknown) => void) => {

@@ -797,6 +797,7 @@
       />
       <SidebarGroupButtonItem
         label="Backend Settings"
+        disabled={!workflowService.operations.includes('configure')}
         onclick={() => backendSettings?.open()}
       />
       <SidebarGroupButtonItem
