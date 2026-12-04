@@ -67,7 +67,7 @@
           "$ref": "parameters.schema.json"
         },
         "configuration_digest": {
-          "$ref": "#/$defs/revision"
+          "$ref": "common.schema.json#/$defs/configurationDigest"
         },
         "registry_digest": {
           "$ref": "#/$defs/revision"
@@ -136,7 +136,8 @@
           "properties": {
             "operation": {
               "const": "configure"
-            }
+            },
+            "configuration_digest": { "$ref": "#/$defs/revision" }
           },
           "required": ["configuration", "configuration_digest"],
           "maxProperties": 4
@@ -507,13 +508,30 @@
             {
               "properties": {
                 "operation": {
-                  "enum": ["describe", "configure"]
+                  "const": "describe"
                 },
                 "result": {
                   "$ref": "registry.schema.json",
                   "required": ["__backend"],
                   "properties": {
                     "__backend": { "required": ["operations", "registry_digest"] }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": { "const": "configure" },
+                "result": {
+                  "$ref": "registry.schema.json",
+                  "required": ["__backend"],
+                  "properties": {
+                    "__backend": {
+                      "required": ["operations", "registry_digest"],
+                      "properties": {
+                        "operations": { "contains": { "const": "configure" } }
+                      }
+                    }
                   }
                 }
               }

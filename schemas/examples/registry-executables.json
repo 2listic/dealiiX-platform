@@ -3,6 +3,7 @@
     "id": "dealiix.orchestrator",
     "version": "0.1",
     "registry_digest": "sha256:a96ac18e843c512b43bc5ed0e23c7674f8b0dce9f085331b3645368565197cbf",
+    "configuration_digest": "",
     "operations": ["describe"]
   },
   "std::string": {

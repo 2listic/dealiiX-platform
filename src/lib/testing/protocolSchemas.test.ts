@@ -65,7 +65,7 @@ describe('protocol schemas', () => {
 
   it('requires a usable service header on discovery replies', () => {
     const digest = 'sha256:' + '0'.repeat(64)
-    const header = { id: 'catalogue', operations: ['describe'], registry_digest: digest }
+    const header = { id: 'catalogue', operations: ['describe'], registry_digest: digest, configuration_digest: '' }
     const errors = (result: unknown) =>
       protocolErrors('execution-service', { version: 1, operation: 'describe', result })
 
@@ -75,10 +75,13 @@ describe('protocol schemas', () => {
       { __backend: { id: 'catalogue' } },
       { __backend: { ...header, operations: ['run', 'describe'] } },
       { __backend: { ...header, operations: ['status'] } },
-      { __backend: { ...header, operations: ['describe', 'validate'] } },
+      { __backend: { ...header, configuration_digest: digest } },
+      { __backend: { ...header, configuration: {} } },
+      { __backend: { ...header, configuration_file: true } },
+      { __backend: { ...header, operations: ['describe', 'submit'] } },
       { __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest } },
     ]) expect(errors(result).length).toBeGreaterThan(0)
-    expect(errors({ __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest, configuration: {} } })).toEqual([])
+    expect(errors({ __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest, configuration: {}, configuration_file: true } })).toEqual([])
     expect(protocolErrors('registry', { __backend: { id: 'child', plugin: 'demo' } })).toEqual([])
   })
 

@@ -20,14 +20,18 @@ The following reference formats also cover native CORAL interchange and the refe
 
 ## Execution service
 
-The desktop starts a backend with `--configuration PROFILE exchange`. Each
+The desktop starts discovery with `backend exchange`. It passes
+`--configuration CONFIG_FILE` only when a file is selected and discovery
+advertises `configuration_file: true`. Each
 invocation reads a versioned request from stdin and writes a single JSON
 response to stdout. The response contains either a result or a structured
 diagnostic. An optional `qualified_id` ties an error to a node in a graph.
 
 `describe` advertises the supported operations and the configuration and
 registry revisions. `validate` and `submit` require both revisions.
-`configure` is optional and requires the configuration revision.
+An available `configure` operation publishes a root configuration tree and
+requires its current revision. A service without `configure` publishes an
+empty configuration digest.
 `migrate` returns a saved workflow and a summary of changes.
 
 `submit` returns a run ID. Use that ID to read `status`, `logs`, `outputs`

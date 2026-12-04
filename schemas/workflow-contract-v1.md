@@ -12,7 +12,22 @@ Saved workflows, execution requests, replies and registry progress messages carr
 ## Discovery
 
 `describe` identifies the service, operations, registry scopes and current
-registry revision. Operations that take a configuration revision also require the service to publish `configuration_digest`. Each registry publishes stable,
+registry revision. Every service publishes `configuration_digest`. Services
+that advertise `configure` publish an editable root parameter tree and its
+current digest. A successful `configure` matches the supplied digest, saves
+the new tree and returns updated discovery data. The backend owns persistence.
+With no `configure`, the digest is the empty string and the root settings control
+is unavailable. Clients pass the returned digest unchanged. Node configuration
+is declared separately and saved with each workflow instance.
+
+The first subprocess discovery uses `backend exchange` with no configuration
+option. A configurable service may advertise `configuration_file: true` in
+`__backend`. A client with a selected file can then discover and use that
+installation through `backend --configuration CONFIG_FILE exchange`. Without
+that declaration the client uses `backend exchange` for all operations.
+The registry digest identifies the registry independently of the configuration.
+
+Each registry publishes stable,
 case-sensitive type IDs within its scope, including a distinct ID for each
 overload. Labels and C++ signatures are presentation metadata. Each definition declares its ports and may supply a configuration template or a child registry.
 
@@ -71,7 +86,11 @@ Startup and transport failures without a usable reply exit nonzero.
 `validate` checks the graph without starting an execution. The editor may
 check connections before sending the graph. The backend remains authoritative
 for scope, endpoint existence, direction, type compatibility, connection
-limits and cycles. A failed check returns a code and a message, with the node path when available.
+limits and cycles at every depth, including delegated graphs. A successful
+preflight guarantees the existence, direction, declared type compatibility
+and cardinality of every connection. Solver operations and checks that
+require their execution happen during the run. A failed check returns a
+code and a message, with the node path when available.
 A service that offers partial execution returns a `partial_execution_available` diagnostic
 from `validate` or `submit` before starting work. Its message explains the limitation.
 `partial.unavailable` lists the snapshot paths of all nodes that cannot run, including

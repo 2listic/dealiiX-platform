@@ -226,6 +226,13 @@
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
     },
+    "configurationDigest": {
+      "description": "Configuration revision, or the empty string for a service without configure.",
+      "anyOf": [
+        { "const": "" },
+        { "$ref": "#/$defs/registryDigest" }
+      ]
+    },
     "registryBackend": {
       "description": "Header a backend writes under the registry's `__backend` key.",
       "$ref": "#/$defs/backendIdentity",
@@ -237,7 +244,11 @@
           "$ref": "#/$defs/registryDigest"
         },
         "configuration_digest": {
-          "$ref": "#/$defs/registryDigest"
+          "$ref": "#/$defs/configurationDigest"
+        },
+        "configuration_file": {
+          "description": "The service accepts --configuration CONFIG_FILE before exchange.",
+          "const": true
         },
         "operations": {
           "description": "Requests the service accepts. Every service supports discovery.",
@@ -305,24 +316,27 @@
       "unevaluatedProperties": false,
       "allOf": [
         {
-          "if": {
-            "required": ["operations"],
-            "properties": {
-              "operations": {
-                "contains": {
-                  "enum": ["configure", "validate", "list_workflows", "read_workflow", "write_workflow", "read_parameters", "write_parameters"]
-                }
+          "if": { "required": ["operations"] },
+          "then": {
+            "required": ["configuration_digest"],
+            "if": {
+              "properties": { "operations": { "contains": { "const": "configure" } } }
+            },
+            "then": {
+              "required": ["configuration"],
+              "properties": { "configuration_digest": { "$ref": "#/$defs/registryDigest" } }
+            },
+            "else": {
+              "properties": { "configuration_digest": { "const": "" } },
+              "not": {
+                "anyOf": [
+                  { "required": ["configuration"] },
+                  { "required": ["configuration_file"] },
+                  { "required": ["configuration_section_renames"] }
+                ]
               }
             }
-          },
-          "then": { "required": ["configuration_digest"] }
-        },
-        {
-          "if": {
-            "required": ["operations"],
-            "properties": { "operations": { "contains": { "const": "configure" } } }
-          },
-          "then": { "required": ["configuration"] }
+          }
         },
         {
           "if": {
