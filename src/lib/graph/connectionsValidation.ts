@@ -8,6 +8,8 @@
 import type { Connection, Edge, Node } from '@xyflow/svelte'
 import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
 import {
+  acceptsSelection,
+  selectionDomain,
   getInputTypeAndName,
   getOutputTypeAndName,
   resolveInputArgument,
@@ -79,6 +81,9 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     connectionCache.set(cacheKey, false)
     return false
   }
+  const accepted = selectionDomain(targetNode.data, targetHandle)
+  const offered = selectionDomain(sourceNode.data, sourceHandle)
+  if (accepted && !acceptsSelection(offered, accepted)) return false
   const targetParameter = parameterHandlePath(targetHandle)
   const sourceParameter = parameterHandlePath(sourceHandle)
   const outputArgument =
@@ -101,6 +106,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     targetParameter?.direction === 'input' &&
     !sourceParameter &&
     !outputArgument?.configuration_path &&
+    !offered &&
     sourceNode.data.node_type !== NodeType.ELEMENTARY_CONSTRUCTOR &&
     sourceNode.data.node_type !== NodeType.PRIMITIVE &&
     !isCanvasSubnetworkParameterOutput(sourceNode, sourceHandle)
@@ -150,7 +156,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     } expects ${expectedInputType?.toString()}, source provides ${sourceType?.toString()}`
   )
   const exact = isConfigurationInput(targetNode.data, targetHandle)
-  const isValid = sourceTypes.some((type) =>
+  const isValid = Boolean(accepted && offered) || (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) || sourceTypes.some((type) =>
     exact
       ? type === expectedInputType
       : isTypeCompatible(type, expectedInputType)

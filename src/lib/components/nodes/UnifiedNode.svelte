@@ -733,7 +733,22 @@
             class={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if output}
-            {#if selection}
+            {#if 'selection_source' in data && data.selection_source}
+              <select
+                class="output-choice nodrag"
+                aria-label={output.name}
+                value={valueForNode()}
+                onmousedown={(event) => event.stopPropagation()}
+                onchange={(event) => {
+                  graphHistoryState.checkpoint()
+                  updateNodeData(id, { value: event.currentTarget.value })
+                }}
+              >
+                {#each data.choices ?? data.arguments[i]?.choices ?? [] as choice (choice)}
+                  <option value={choice}>{choice}</option>
+                {/each}
+              </select>
+            {:else if selection}
               <select
                 class="output-choice nodrag"
                 aria-label={output.name}

@@ -27,7 +27,7 @@ test('frontend settings validate, persist and switch the root backend', async ({
       const result = {
         __backend: { id: 'settings-test', version: 'test', configuration_digest, registry_digest, operations: ['describe', 'configure'], configuration: {}, configuration_file: true },
         [id + '::Check']: {
-          type: id + '::Check', node_type: 'void_function', arguments: [], inputs: [], outputs: [],
+          type: id + '::Check', node_type: 'void_function', inputs: {}, outputs: {},
           display_name: 'Check', class_name: id,
         },
       }
