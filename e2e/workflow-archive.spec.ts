@@ -48,6 +48,9 @@ test('opens and saves workflows in backend collections with revision protection'
   try {
     const page = await app.firstWindow()
     const modal = page.locator('#workflow-archive-modal')
+    await expect.poll(() =>
+      page.evaluate(() => window.electron.workflow.saveDefault('graph.json'))
+    ).toBe(resolve(dirname(profile), 'graph.json'))
     await app.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async (...args) => {
         const { defaultPath } = args.at(-1) as { defaultPath: string }

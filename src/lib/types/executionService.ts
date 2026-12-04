@@ -32,7 +32,8 @@ export type RegistryDocument = Record<string, unknown> & {
     configuration?: ParameterTree
     features?: string[]
     configuration_section_renames?: ConfigurationSectionRename[]
-    configuration_digest?: string
+    configuration_digest: string
+    configuration_file?: true
     registry_digest: string
     workflow_locations?: WorkflowLocation[]
   }

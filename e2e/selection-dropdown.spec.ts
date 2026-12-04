@@ -18,7 +18,7 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
     __backend: {
       id: 'independent',
       operations: ['describe', 'validate', 'submit', 'status'],
-      configuration_digest: 'sha256:' + '1'.repeat(64),
+      configuration_digest: '',
       registry_digest: 'sha256:' + '2'.repeat(64),
     },
     [selectionType]: {

@@ -1,3 +1,13 @@
+# dealiiX Platform
+
+A workflow editor builds a graph from the root backend’s registry. The registry
+declares the available nodes, their ports and their editable parameters. The
+editor saves those choices as a workflow and submits that document to the
+backend. The backend validates it, selects execution targets and reports the
+run and its results. CORAL and standalone programs run behind that service.
+
+[Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md)
+
 # Installation
 
 ### Cloning the repository
@@ -35,7 +45,9 @@ It includes JSON Schemas and examples for backend authors.
 
 ### Use the workflow service in the desktop editor
 
-Build the desktop and launch it with an absolute backend command and profile:
+Build the desktop and launch it with an absolute backend command. Set
+`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+configuration-file support.
 
 ```sh
 export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
@@ -52,14 +64,17 @@ directory, using the [frontend settings schema](schemas/desktop/frontend-setting
 Variables in the launch example initialize profiles that do not yet have saved
 settings. On save the desktop validates and loads the selected root backend.
 
-**Backend Settings** opens the active backend configuration in the same editor.
+The desktop first discovers the backend with `backend exchange`.
+**Backend Settings** is enabled when the backend advertises `configure`.
+Saving sends the settings and their revision to the backend. A node’s gear
+edits the settings of that instance, which are saved with the workflow.
 **Import settings from file** opens the matching settings editor with a draft
 for review. Both settings dialogs also offer **Import from file**.
 Backend imports require a [settings document](schemas/backend-settings.schema.json)
 with an identity compatible with the active backend and its plugin.
 Saving either settings form refreshes the registry. **Import Graph** starts in
-the configured workflow directory, with the backend profile's directory as the
-default. Backends that publish workflow collections can open and save graphs from
+the configured workflow directory, with the selected configuration file's
+directory as the default when the backend supports a file. Backends that publish workflow collections can open and save graphs from
 the same menu.
 
 - **Run** offers the active backend's actions. **Validate** marks verified

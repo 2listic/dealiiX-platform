@@ -95,7 +95,7 @@ export const workflowService = {
 
   get archive() {
     const header = registry?.__backend
-    return header?.configuration_digest && header.workflow_locations?.length
+    return header?.workflow_locations?.length
       ? {
           configuration_digest: header.configuration_digest,
           locations: $state.snapshot(header.workflow_locations),
@@ -159,7 +159,7 @@ export const workflowService = {
   },
 
   async readParameters(target_type: string, resource_id: string) {
-    if (!registry?.__backend.configuration_digest)
+    if (!registry)
       throw new Error(
         'Sync a backend that supports parameters before editing'
       )
@@ -405,7 +405,7 @@ function graphRequest(
   network: WorkflowDocument,
   consent?: string
 ) {
-  if (!registry?.__backend.configuration_digest)
+  if (!registry)
     throw new Error('Select a backend that supports workflow validation or execution')
   const { configuration_digest, registry_digest } = registry.__backend
   const saved = workflowService.saveDocument(network)

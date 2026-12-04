@@ -1,7 +1,6 @@
 import type {
   ExecutionReply,
   ExecutionRequest,
-  RegistryDocument,
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
@@ -10,7 +9,6 @@ import type {
   FrontendPreferences,
   FrontendTheme,
 } from './lib/types/frontendSettings'
-import type { ParameterTree } from './lib/types/parameterTypes'
 import type { SettingsDraft, SettingsTarget } from './lib/types/settingsFile'
 
 // Electron API types exposed over the context bridge
@@ -29,15 +27,6 @@ export interface ElectronAPI {
     openWorkflow(): Promise<string | null>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
-    readConfiguration(): Promise<{
-      parameters: ParameterTree
-      revision: string
-    }>
-    saveConfiguration(
-      parameters: ParameterTree,
-      revision: string,
-      target?: SettingsTarget
-    ): Promise<RegistryDocument>
     exchange(
       request: ExecutionRequest,
       target?: SettingsTarget

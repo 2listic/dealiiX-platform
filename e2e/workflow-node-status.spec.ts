@@ -15,7 +15,7 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
     __backend: {
       id: 'independent',
       operations: ['describe', 'validate', 'submit', 'status'],
-      configuration_digest: 'sha256:' + '1'.repeat(64),
+      configuration_digest: '',
       registry_digest: 'sha256:' + '2'.repeat(64),
     },
     [stage]: { ...plain, type: stage, node_type: 'void_function' },

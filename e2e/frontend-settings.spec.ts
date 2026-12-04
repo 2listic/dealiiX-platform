@@ -19,12 +19,13 @@ test('frontend settings validate, persist and switch the root backend', async ({
       `
       const fs = require('node:fs')
       const { version, operation } = JSON.parse(fs.readFileSync(0, 'utf8'))
-      const { id, error } = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
+      const { id, error } = process.argv[2] === '--configuration'
+        ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : { id: 'initial' }
       if (operation !== 'describe') throw Error('Expected backend describe')
       const configuration_digest = 'sha256:' + '1'.repeat(64)
       const registry_digest = 'sha256:' + (id === 'initial' ? '2' : '3').repeat(64)
       const result = {
-        __backend: { id, version: 'test', configuration_digest, registry_digest, operations: ['describe'] },
+        __backend: { id: 'settings-test', version: 'test', configuration_digest, registry_digest, operations: ['describe', 'configure'], configuration: {}, configuration_file: true },
         [id + '::Check']: {
           type: id + '::Check', node_type: 'void_function', arguments: [], inputs: [], outputs: [],
           display_name: 'Check', class_name: id,

@@ -42,7 +42,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     const fs = require('node:fs')
     const request = JSON.parse(fs.readFileSync(0, 'utf8'))
     const profile = process.argv[3]
-    let { enabled = 'false' } = JSON.parse(fs.readFileSync(profile, 'utf8'))
+    let { enabled = 'false' } = profile ? JSON.parse(fs.readFileSync(profile, 'utf8')) : {}
     const { version, operation } = request
     const digest = () => 'sha256:' + (enabled === 'true' ? '4' : '1').repeat(64)
     const registry_digest = 'sha256:' + '2'.repeat(64)
@@ -60,7 +60,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       result = {
         __backend: {
           id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'validate', 'submit', 'status', 'logs'],
-          configuration_digest: digest(), registry_digest, configuration: { Enabled: { ...Enabled, value: enabled } },
+          configuration_digest: digest(), registry_digest, configuration_file: true, configuration: { Enabled: { ...Enabled, value: enabled } },
         },
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function', arguments: [], inputs: [], outputs: [],
@@ -269,9 +269,22 @@ test('Backend Settings validates imports and renames declared sections with thei
     helper,
     `
     const fs = require('node:fs')
-    const { version, operation } = JSON.parse(fs.readFileSync(0, 'utf8'))
-    const { configuration: { Label: { value } } } = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'))
-    if (operation !== 'describe') throw Error('Expected describe')
+    const request = JSON.parse(fs.readFileSync(0, 'utf8'))
+    const { version, operation } = request
+    const path = process.argv[3]
+    let { configuration } = path
+      ? JSON.parse(fs.readFileSync(path, 'utf8'))
+      : JSON.parse(${JSON.stringify(initial)})
+    const digest = () => 'sha256:' + require('node:crypto').createHash('sha256')
+      .update(JSON.stringify(configuration)).digest('hex')
+    if (operation === 'configure') {
+      if (!path || request.configuration_digest !== digest()) throw Error('Expected the current configuration')
+      configuration = request.configuration
+      if (configuration.Label.value !== 'Invalid') {
+        fs.writeFileSync(path, JSON.stringify({ backend: { id: 'independent' }, configuration }))
+      }
+    } else if (operation !== 'describe') throw Error('Expected describe or configure')
+    const value = configuration.Label.value
     if (value === 'Invalid') {
       console.log(JSON.stringify({ version, operation, error: {
         code: 'invalid_configuration', message: 'Choose a valid backend label',
@@ -279,8 +292,8 @@ test('Backend Settings validates imports and renames declared sections with thei
     } else {
       console.log(JSON.stringify({ version, operation, result: {
         __backend: {
-          id: 'independent', version: 'test', operations: ['describe'],
-          configuration_digest: 'sha256:' + '1'.repeat(64), registry_digest: 'sha256:' + '2'.repeat(64),
+          id: 'independent', version: 'test', operations: ['describe', 'configure'],
+          configuration_digest: digest(), configuration, configuration_file: true, registry_digest: 'sha256:' + '2'.repeat(64),
           configuration_section_renames: [
             { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
             { path: ['Executables'] },
