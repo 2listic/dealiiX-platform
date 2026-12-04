@@ -1,0 +1,381 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/workflow-v1.schema.json",
+  "title": "Saved workflow v1",
+  "description": "The canonical saved graph. The backend additionally validates links, scopes, type compatibility and execution semantics.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "required_features": { "$ref": "common.schema.json#/$defs/featureIds" },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {}
+    },
+    "registry": {
+      "$ref": "#/$defs/identifier"
+    },
+    "registries": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "$ref": "#/$defs/identifier"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/signature"
+        }
+      },
+      "minProperties": 1
+    },
+    "workflow": {
+      "$ref": "#/$defs/graph"
+    }
+  },
+  "required": ["version", "registry", "registries", "workflow"],
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "minLength": 1
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})$"
+    },
+    "graph": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "edges": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/edge"
+          }
+        }
+      },
+      "required": ["nodes", "edges"],
+      "additionalProperties": false
+    },
+    "node": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/registeredNode"
+        },
+        {
+          "$ref": "#/$defs/group"
+        },
+        {
+          "$ref": "#/$defs/delegatedStage"
+        }
+      ]
+    },
+    "registeredNode": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "registered"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "type": {
+          "$ref": "#/$defs/identifier"
+        },
+        "configuration": {
+          "type": "object"
+        },
+        "choices": { "$ref": "common.schema.json#/$defs/choices" },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "dependentSchemas": {
+        "choices": { "required": ["value"], "properties": { "value": { "type": "string" } } }
+      },
+      "required": ["kind", "type"],
+      "additionalProperties": false
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "group"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "workflow": {
+          "$ref": "#/$defs/graph"
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Native child document metadata interpreted by its adapter."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["kind", "workflow", "inputs", "outputs"],
+      "additionalProperties": false
+    },
+    "delegatedStage": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "delegated"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "type": {
+          "$ref": "#/$defs/identifier"
+        },
+        "configuration": {
+          "type": "object"
+        },
+        "registry": {
+          "$ref": "#/$defs/identifier"
+        },
+        "workflow": {
+          "$ref": "#/$defs/graph"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Native child document metadata interpreted by its adapter."
+        }
+      },
+      "required": ["kind", "type", "registry", "workflow"],
+      "additionalProperties": false
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": ["boolean", "number", "string"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/value"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/value"
+          }
+        }
+      ]
+    },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        }
+      },
+      "required": ["inputs", "outputs"],
+      "additionalProperties": false
+    },
+    "port": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "choices": { "$ref": "common.schema.json#/$defs/choices" },
+        "max_connections": {
+          "$ref": "common.schema.json#/$defs/maxConnections"
+        }
+      },
+      "if": { "properties": { "type": { "const": "selection" } } },
+      "then": { "required": ["choices"] },
+      "else": { "not": { "required": ["choices"] } },
+      "required": ["name", "type"],
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "target": {
+          "$ref": "#/$defs/endpoint"
+        }
+      },
+      "required": ["source", "target"],
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["node", "port"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "required_features": [
+    "example.coral"
+  ],
+  "registry": "orchestrator",
+  "registries": {
+    "orchestrator": {
+      "example::coral-stage": {
+        "inputs": {},
+        "outputs": {}
+      }
+    },
+    "analysis": {
+      "example::sample-integer": {
+        "inputs": {
+          "value": {
+            "name": "Value",
+            "type": "int"
+          }
+        },
+        "outputs": {
+          "result": {
+            "name": "Sample",
+            "type": "string",
+            "max_connections": 1
+          }
+        }
+      },
+      "example::sample-text": {
+        "inputs": {
+          "text": {
+            "name": "Text",
+            "type": "string"
+          }
+        },
+        "outputs": {}
+      },
+      "example::integer": {
+        "inputs": {},
+        "outputs": {
+          "value": {
+            "name": "Value",
+            "type": "int",
+            "max_connections": 1
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "delegated",
+        "type": "example::coral-stage",
+        "registry": "analysis",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "example::sample-integer",
+              "name": "Sample"
+            },
+            "1": {
+              "kind": "registered",
+              "type": "example::sample-text",
+              "name": "Sample"
+            },
+            "2": {
+              "kind": "registered",
+              "type": "example::integer",
+              "value": 4
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "result"
+              },
+              "target": {
+                "node": "1",
+                "port": "text"
+              }
+            },
+            "1": {
+              "source": {
+                "node": "2",
+                "port": "value"
+              },
+              "target": {
+                "node": "0",
+                "port": "value"
+              }
+            }
+          }
+        },
+        "configuration": {
+          "mpi_ranks": 4,
+          "walltime_seconds": 7200
+        }
+      }
+    },
+    "edges": {}
+  }
+}
