@@ -117,6 +117,7 @@
         "configuration": {
           "type": "object"
         },
+        "choices": { "$ref": "common.schema.json#/$defs/choices" },
         "value": {
           "anyOf": [
             {
@@ -144,6 +145,9 @@
             "minLength": 1
           }
         }
+      },
+      "dependentSchemas": {
+        "choices": { "required": ["value"], "properties": { "value": { "type": "string" } } }
       },
       "required": ["kind", "type"],
       "additionalProperties": false
@@ -334,8 +338,14 @@
           "type": "string",
           "minLength": 1
         },
-        "max_connections": { "$ref": "common.schema.json#/$defs/maxConnections" }
+        "choices": { "$ref": "common.schema.json#/$defs/choices" },
+        "max_connections": {
+          "$ref": "common.schema.json#/$defs/maxConnections"
+        }
       },
+      "if": { "properties": { "type": { "const": "selection" } } },
+      "then": { "required": ["choices"] },
+      "else": { "not": { "required": ["choices"] } },
       "required": ["name", "type"],
       "additionalProperties": false
     },

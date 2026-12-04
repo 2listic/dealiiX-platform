@@ -8,6 +8,7 @@ export type ProtocolSchema =
   | 'execution-service'
   | 'common'
   | 'parameters'
+  | 'native-registry'
   | 'registry'
   | 'network'
   | 'network-execution'

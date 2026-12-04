@@ -4,10 +4,14 @@
     "plugin": "dealii"
   },
   "std::string": {
-    "arguments": [],
-    "inputs": [],
+    "inputs": {},
     "node_type": "elementary_constructor",
-    "outputs": [-1],
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "std::string"
+      }
+    },
     "type": "std::string",
     "value": ""
   }

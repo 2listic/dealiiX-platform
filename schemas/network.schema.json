@@ -74,6 +74,7 @@
         "name": {
           "type": "string"
         },
+        "choices": { "$ref": "common.schema.json#/$defs/choices" },
         "value": {
           "description": "Literal text of an elementary node (`null` for a valueless literal), or the workflow of a network node."
         },

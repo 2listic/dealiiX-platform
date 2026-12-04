@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/registry.schema.json",
   "title": "registry",
-  "description": "Node definitions a backend offers, keyed by `type`; a library of stored network nodes is keyed by `name`. Keys starting with `__` carry registry metadata.",
+  "description": "Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.",
   "type": "object",
   "properties": {
     "__backend": {
@@ -29,6 +29,11 @@
     "$ref": "#/$defs/definition"
   },
   "$defs": {
+    "ports": {
+      "type": "object",
+      "propertyNames": { "minLength": 1 },
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/publicPort" }
+    },
     "definition": {
       "type": "object",
       "properties": {
@@ -39,23 +44,17 @@
         "node_type": {
           "$ref": "common.schema.json#/$defs/nodeType"
         },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "$ref": "common.schema.json#/$defs/argument"
-          }
-        },
-        "inputs": {
-          "$ref": "common.schema.json#/$defs/inputs"
-        },
-        "outputs": {
-          "$ref": "common.schema.json#/$defs/outputs"
+        "inputs": { "$ref": "#/$defs/ports" },
+        "outputs": { "$ref": "#/$defs/ports" },
+        "selection_source": {
+          "description": "A selection literal. Its instance owns choices and value.",
+          "const": true
         },
         "name": {
           "type": "string"
         },
         "value": {
-          "description": "Default literal, stored workflow, or embedded registry of a backend node."
+          "description": "Default literal or embedded registry of a backend node."
         },
         "display_name": {
           "type": "string"
@@ -124,8 +123,23 @@
           "type": "boolean"
         }
       },
-      "required": ["type", "node_type", "arguments", "inputs", "outputs"],
+      "required": ["type", "inputs", "outputs"],
+      "not": { "required": ["arguments"] },
       "allOf": [
+        {
+          "if": { "required": ["selection_source"] },
+          "then": {
+            "required": ["value"],
+            "properties": {
+              "value": { "type": "string" },
+              "inputs": { "maxProperties": 0 },
+              "outputs": {
+                "minProperties": 1, "maxProperties": 1,
+                "additionalProperties": { "properties": { "type": { "const": "selection" } } }
+              }
+            }
+          }
+        },
         {
           "if": {
             "required": ["configuration_exposable"],
@@ -159,9 +173,6 @@
                   {
                     "type": "object",
                     "maxProperties": 0
-                  },
-                  {
-                    "$ref": "network.schema.json"
                   },
                   {
                     "type": "object",

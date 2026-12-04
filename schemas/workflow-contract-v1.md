@@ -31,7 +31,9 @@ Each registry publishes stable,
 case-sensitive type IDs within its scope, including a distinct ID for each
 overload. Labels and C++ signatures are presentation metadata. Each definition declares its ports and may supply a configuration template or a child registry.
 
-Each input and output port declares its direction, type and connection limit.
+Discovery publishes `inputs` and `outputs` as objects keyed by stable port ID. Each entry describes its label (`name`), data type and connection limit. An output may name its corresponding `passthrough_input` for display. Native argument arrays, indices, and implicit return values are private to the adapter.
+
+A port with `type: "selection"` declares a nonempty array of unique string `choices`. A registry scope that offers selection inputs declares a selection source for the editor. Dragging a selection input onto the canvas creates and connects a registered `selection_source: true` literal in the same scope. The instance copies the destination choices and starts with a member as its editable `value`. Such a definition has one selection output and no inputs. The workflow saves the instance's `choices` and `value`; editing the value preserves the domain. Ordinary selection outputs publish their fixed domain directly on the port. A selection input accepts only a selection output whose **entire offered domain is a subset** of its accepted domain. Order does not affect compatibility. Both preflight and submission check this rule using the actual endpoints, including across transparent groups. For example, an output offering `["CG","LU"]` cannot feed an input accepting `["CG","GMRES"]`, even when `value` is `"CG"`.
 The per-port `max_connections` is a positive integer or `null` for unlimited.
 When omitted, it defaults to one for an input and unlimited for an output.
 A pass-through argument uses the same explicit limit in each direction,
@@ -151,14 +153,14 @@ If the backend offers shared editing, a write addresses a document or
 member and carries its expected revision. A competing write yields a
 conflict and the editor keeps the unsaved draft.
 
-| Resource | Revision used by the client |
-| --- | --- |
-| Service configuration | `configuration_digest` from discovery scopes configuration edits and resource requests. |
-| Registry | `registry_digest` identifies the observed definitions. Saved graphs additionally carry their used signatures. |
-| Stored workflow | `expected_revision` matches the revision from read or write. Use `null` to create. |
-| Parameter tree | `expected_revision` matches the resource revision returned by read or write. |
-| Artifact bytes | `artifact_revision` from the first chunk protects all continuation reads. |
-| Run controls | `scheduling.revision` orders reported scheduling changes. Cancellation takes precedence. |
+| Resource              | Revision used by the client                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Service configuration | `configuration_digest` from discovery scopes configuration edits and resource requests.                       |
+| Registry              | `registry_digest` identifies the observed definitions. Saved graphs additionally carry their used signatures. |
+| Stored workflow       | `expected_revision` matches the revision from read or write. Use `null` to create.                            |
+| Parameter tree        | `expected_revision` matches the resource revision returned by read or write.                                  |
+| Artifact bytes        | `artifact_revision` from the first chunk protects all continuation reads.                                     |
+| Run controls          | `scheduling.revision` orders reported scheduling changes. Cancellation takes precedence.                      |
 
 ## Acceptance
 

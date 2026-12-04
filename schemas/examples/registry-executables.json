@@ -2,118 +2,149 @@
   "__backend": {
     "id": "dealiix.orchestrator",
     "version": "0.1",
-    "registry_digest": "sha256:a96ac18e843c512b43bc5ed0e23c7674f8b0dce9f085331b3645368565197cbf",
+    "registry_digest": "sha256:0c1a2e59d9ad8eef00f44e134f3fd710e4c5fe3993b7c8722d71f06ff6cd20d0",
     "configuration_digest": "",
     "operations": ["describe"]
   },
   "std::string": {
-    "arguments": [],
-    "inputs": [],
+    "inputs": {},
     "node_type": "elementary_constructor",
-    "outputs": [-1],
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "std::string"
+      }
+    },
     "type": "std::string",
     "value": ""
   },
   "unsigned int": {
-    "arguments": [],
-    "inputs": [],
+    "inputs": {},
     "node_type": "elementary_constructor",
-    "outputs": [-1],
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "unsigned int"
+      }
+    },
     "type": "unsigned int",
     "value": "0"
   },
   "double": {
-    "arguments": [],
-    "inputs": [],
+    "inputs": {},
     "node_type": "elementary_constructor",
-    "outputs": [-1],
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "double"
+      }
+    },
     "type": "double",
     "value": "0.0"
   },
   "demo::generate_parameters": {
-    "arguments": [
-      {
-        "connection_type": "pass_through",
+    "inputs": {
+      "output_file": {
         "name": "output_file",
         "type": "std::string"
       },
-      { "connection_type": "input", "name": "degree", "type": "unsigned int" },
-      { "connection_type": "input", "name": "tolerance", "type": "double" }
-    ],
-    "inputs": [0, 1, 2],
+      "degree": {
+        "name": "degree",
+        "type": "unsigned int"
+      },
+      "tolerance": {
+        "name": "tolerance",
+        "type": "double"
+      }
+    },
     "node_type": "void_function",
-    "outputs": [0],
+    "outputs": {
+      "output_file": {
+        "name": "output_file",
+        "type": "std::string",
+        "passthrough_input": "output_file"
+      }
+    },
     "type": "demo::generate_parameters"
   },
   "demo::serial_solver": {
-    "arguments": [
-      {
-        "connection_type": "input",
+    "inputs": {
+      "mesh_file": {
         "name": "mesh_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "input",
+      "materials_file": {
         "name": "materials_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "input",
+      "parameter_file": {
         "name": "parameter_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "pass_through",
+      "solution_file": {
         "name": "solution_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "pass_through",
+      "residuals_file": {
         "name": "residuals_file",
         "type": "std::string"
       }
-    ],
-    "inputs": [0, 1, 2, 3, 4],
+    },
     "node_type": "void_function",
-    "outputs": [3, 4],
+    "outputs": {
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string",
+        "passthrough_input": "solution_file"
+      },
+      "residuals_file": {
+        "name": "residuals_file",
+        "type": "std::string",
+        "passthrough_input": "residuals_file"
+      }
+    },
     "type": "demo::serial_solver"
   },
   "demo::parallel_solver": {
-    "arguments": [
-      {
-        "connection_type": "input",
+    "inputs": {
+      "mesh_file": {
         "name": "mesh_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "input",
+      "loads_file": {
         "name": "loads_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "input",
+      "parameter_file": {
         "name": "parameter_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "input",
+      "processes": {
         "name": "processes",
         "type": "unsigned int"
       },
-      {
-        "connection_type": "pass_through",
+      "solution_file": {
         "name": "solution_file",
         "type": "std::string"
       },
-      {
-        "connection_type": "pass_through",
+      "timings_file": {
         "name": "timings_file",
         "type": "std::string"
       }
-    ],
-    "inputs": [0, 1, 2, 3, 4, 5],
+    },
     "node_type": "void_function",
-    "outputs": [4, 5],
+    "outputs": {
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string",
+        "passthrough_input": "solution_file"
+      },
+      "timings_file": {
+        "name": "timings_file",
+        "type": "std::string",
+        "passthrough_input": "timings_file"
+      }
+    },
     "type": "demo::parallel_solver"
   }
 }

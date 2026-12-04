@@ -20,7 +20,7 @@ const checkedBy =
 const documents: [ProtocolSchema, string][] = [
   ...jsonFiles('examples/graphs').map(checkedBy('network')),
   ...jsonFiles('examples/parameters').map(checkedBy('parameters')),
-  ...jsonFiles('src/lib/data').map(checkedBy('registry')),
+  ...jsonFiles('src/lib/data').map(checkedBy('native-registry')),
   ...jsonFiles('test_files', 'network-').map(checkedBy('network')),
   ...jsonFiles('test_files', 'poisson-').map(checkedBy('network')),
   ...jsonFiles('e2e/fixtures').map(checkedBy('network')),
@@ -38,36 +38,76 @@ describe('protocol schemas', () => {
   it('validates requests, replies and progress through the public service schema', () => {
     const valid = [
       { version: 1, operation: 'describe' },
-      { version: 1, error: { code: 'invalid_request', message: 'Missing operation' } },
-      { version: 1, backend: { id: 'demo' }, completed: 0, total: 1, nodes: {} },
+      {
+        version: 1,
+        error: { code: 'invalid_request', message: 'Missing operation' },
+      },
+      {
+        version: 1,
+        backend: { id: 'demo' },
+        completed: 0,
+        total: 1,
+        nodes: {},
+      },
     ]
-    for (const message of valid) expect(protocolErrors('execution-service', message)).toEqual([])
-    for (const message of [null, {}, { operation: 'describe' }, { ...valid[0], unexpected: true }]) {
-      expect(protocolErrors('execution-service', message).length).toBeGreaterThan(0)
+    for (const message of valid)
+      expect(protocolErrors('execution-service', message)).toEqual([])
+    for (const message of [
+      null,
+      {},
+      { operation: 'describe' },
+      { ...valid[0], unexpected: true },
+    ]) {
+      expect(
+        protocolErrors('execution-service', message).length
+      ).toBeGreaterThan(0)
     }
   })
 
   it('binds a partial offer to a graph operation and artifact continuations to a revision', () => {
-    const errors = (message: object) => protocolErrors('execution-service', { version: 1, ...message })
+    const errors = (message: object) =>
+      protocolErrors('execution-service', { version: 1, ...message })
     const diagnostic = {
-      code: 'partial_execution_available', message: 'Remote solver is unavailable',
+      code: 'partial_execution_available',
+      message: 'Remote solver is unavailable',
       partial: { token: 'offer', unavailable: [['solver']] },
     }
     expect(errors({ operation: 'submit', error: diagnostic })).toEqual([])
     expect(errors({ operation: 'validate', error: diagnostic })).toEqual([])
     expect(errors({ operation: 'status', error: diagnostic })).not.toEqual([])
-    expect(errors({ operation: 'submit', error: { ...diagnostic, partial: { token: 'offer', unavailable: [] } } })).not.toEqual([])
-    const chunk = { operation: 'artifact', run_id: 'run-' + '0'.repeat(32), name: 'mesh', node_path: ['producer'] }
+    expect(
+      errors({
+        operation: 'submit',
+        error: { ...diagnostic, partial: { token: 'offer', unavailable: [] } },
+      })
+    ).not.toEqual([])
+    const chunk = {
+      operation: 'artifact',
+      run_id: 'run-' + '0'.repeat(32),
+      name: 'mesh',
+      node_path: ['producer'],
+    }
     expect(errors({ ...chunk, offset: 0 })).toEqual([])
     expect(errors({ ...chunk, offset: 10 })).not.toEqual([])
-    expect(errors({ ...chunk, offset: 10, artifact_revision: 'first' })).toEqual([])
+    expect(
+      errors({ ...chunk, offset: 10, artifact_revision: 'first' })
+    ).toEqual([])
   })
 
   it('requires a usable service header on discovery replies', () => {
     const digest = 'sha256:' + '0'.repeat(64)
-    const header = { id: 'catalogue', operations: ['describe'], registry_digest: digest, configuration_digest: '' }
+    const header = {
+      id: 'catalogue',
+      operations: ['describe'],
+      registry_digest: digest,
+      configuration_digest: '',
+    }
     const errors = (result: unknown) =>
-      protocolErrors('execution-service', { version: 1, operation: 'describe', result })
+      protocolErrors('execution-service', {
+        version: 1,
+        operation: 'describe',
+        result,
+      })
 
     expect(errors({ __backend: header })).toEqual([])
     for (const result of [
@@ -79,16 +119,56 @@ describe('protocol schemas', () => {
       { __backend: { ...header, configuration: {} } },
       { __backend: { ...header, configuration_file: true } },
       { __backend: { ...header, operations: ['describe', 'submit'] } },
-      { __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest } },
-    ]) expect(errors(result).length).toBeGreaterThan(0)
-    expect(errors({ __backend: { ...header, operations: ['describe', 'configure'], configuration_digest: digest, configuration: {}, configuration_file: true } })).toEqual([])
-    expect(protocolErrors('registry', { __backend: { id: 'child', plugin: 'demo' } })).toEqual([])
+      {
+        __backend: {
+          ...header,
+          operations: ['describe', 'configure'],
+          configuration_digest: digest,
+        },
+      },
+    ])
+      expect(errors(result).length).toBeGreaterThan(0)
+    expect(
+      errors({
+        __backend: {
+          ...header,
+          operations: ['describe', 'configure'],
+          configuration_digest: digest,
+          configuration: {},
+          configuration_file: true,
+        },
+      })
+    ).toEqual([])
+    expect(
+      protocolErrors('registry', { __backend: { id: 'child', plugin: 'demo' } })
+    ).toEqual([])
   })
 
   it('allows configuration ports only when the node has a configuration template', () => {
-    const node = { type: 'demo', node_type: 'function', arguments: [], inputs: [], outputs: [] }
-    expect(protocolErrors('registry', { demo: { ...node, configuration_exposable: true } }).length).toBeGreaterThan(0)
-    expect(protocolErrors('registry', { demo: { ...node, configuration: {}, configuration_exposable: true } })).toEqual([])
+    const node = { type: 'demo', inputs: {}, outputs: {} }
+    expect(
+      protocolErrors('registry', {
+        demo: { ...node, configuration_exposable: true },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      protocolErrors('registry', {
+        demo: { ...node, configuration: {}, configuration_exposable: true },
+      })
+    ).toEqual([])
+  })
+
+  it('publishes selection domains on named ports and rejects positional registries', () => {
+    const port = { name: 'Solver', type: 'selection', choices: ['CG', 'GMRES'] }
+    const node = { type: 'choose', value: 'CG', selection_source: true, inputs: {}, outputs: { result: port } }
+    expect(protocolErrors('registry', { choose: node })).toEqual([])
+    for (const invalid of [
+      { ...node, arguments: [] },
+      { ...node, inputs: [] },
+      { ...node, outputs: {} },
+      { ...node, outputs: { result: { ...port, choices: [] } } },
+      { ...node, outputs: { result: { ...port, choices: ['CG', 'CG'] } } },
+    ]) expect(protocolErrors('registry', { choose: invalid }).length).toBeGreaterThan(0)
   })
 
   it('rejects a saved network in the execution form', () => {

@@ -4,6 +4,33 @@
   "title": "common",
   "description": "Definitions shared by the registry and network schemas.",
   "$defs": {
+    "choices": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string" }
+    },
+    "publicPort": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "choices": { "$ref": "#/$defs/choices" },
+        "max_connections": { "$ref": "#/$defs/maxConnections" },
+        "configuration_path": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "bases": { "$ref": "#/$defs/typeList" },
+        "passthrough_input": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "type": { "const": "selection" } } },
+      "then": { "required": ["choices"] },
+      "else": { "not": { "required": ["choices"] } },
+      "additionalProperties": false
+    },
     "nodeType": {
       "description": "Rendering hint for a node. Backends identify a node by its `type`, never by `node_type`.",
       "enum": [
@@ -132,8 +159,9 @@
                 "minItems": 1
               },
               "type": {
-                "enum": ["string", "int", "unsigned int", "double", "bool"]
+                "enum": ["selection", "string", "int", "unsigned int", "double", "bool"]
               },
+              "choices": { "$ref": "#/$defs/choices" },
               "input": {
                 "type": "boolean"
               },
@@ -141,6 +169,9 @@
                 "type": "boolean"
               }
             },
+            "if": { "properties": { "type": { "const": "selection" } } },
+            "then": { "required": ["choices"] },
+            "else": { "not": { "required": ["choices"] } },
             "required": ["path", "type", "input", "output"],
             "additionalProperties": false
           }
@@ -228,10 +259,7 @@
     },
     "configurationDigest": {
       "description": "Configuration revision, or the empty string for a service without configure.",
-      "anyOf": [
-        { "const": "" },
-        { "$ref": "#/$defs/registryDigest" }
-      ]
+      "anyOf": [{ "const": "" }, { "$ref": "#/$defs/registryDigest" }]
     },
     "registryBackend": {
       "description": "Header a backend writes under the registry's `__backend` key.",
@@ -320,11 +348,15 @@
           "then": {
             "required": ["configuration_digest"],
             "if": {
-              "properties": { "operations": { "contains": { "const": "configure" } } }
+              "properties": {
+                "operations": { "contains": { "const": "configure" } }
+              }
             },
             "then": {
               "required": ["configuration"],
-              "properties": { "configuration_digest": { "$ref": "#/$defs/registryDigest" } }
+              "properties": {
+                "configuration_digest": { "$ref": "#/$defs/registryDigest" }
+              }
             },
             "else": {
               "properties": { "configuration_digest": { "const": "" } },

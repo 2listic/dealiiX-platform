@@ -8,7 +8,7 @@ The following reference formats also cover native CORAL interchange and the refe
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
 | [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      |
 | [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` |
-| [registry.schema.json](registry.schema.json)                                   | The node definitions a backend offers                                    |
+| [registry.schema.json](registry.schema.json)                                   | Public node definitions with named input and output ports                |
 | [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           |
 | [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      |
 | [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            |
@@ -16,7 +16,7 @@ The following reference formats also cover native CORAL interchange and the refe
 | [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |
 | [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |
 
-[examples/](examples) holds a registry of executables with file inputs and outputs, a network built against it, and a stored CORAL network node. The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) exercises the examples and every execution-service operation in CI.
+[examples/](examples) holds a registry of executables with file inputs and outputs, a network built against it, and a stored CORAL network node in [native registry format](native-registry.schema.json). The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) exercises the examples and every execution-service operation in CI.
 
 ## Execution service
 
