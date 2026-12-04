@@ -19,6 +19,8 @@ import {
   getRegistryBackend,
 } from '../stores/registryStore.svelte'
 import {
+  acceptsSelection,
+  selectionDomain,
   resolveInputArgument,
   resolveOutputTypeCandidates,
 } from './canvasNodeUtils'
@@ -177,6 +179,8 @@ const validationNodeData = (
     ...(node.parameter_bindings && {
       parameter_bindings: node.parameter_bindings,
     }),
+    ...('choices' in node && node.choices && { choices: node.choices }),
+    ...('configuration' in node && node.configuration && { configuration: node.configuration }),
     ...(node.configuration_exposures && {
       configuration_exposures: node.configuration_exposures,
     }),
@@ -325,6 +329,7 @@ const mergeNodeData = (
       ...(regularNode.bases !== undefined && {
         bases: [...regularNode.bases],
       }),
+      ...(regularNode.choices && { choices: regularNode.choices }),
       ...(regularNode.value !== undefined && { value: regularNode.value }),
       ...(regularNode.parameter_bindings && {
         parameter_bindings: normalizeParameterFile(regularNode.parameter_bindings),
@@ -465,8 +470,11 @@ export const validateGraphData = (
 
     // Only ordinary ports and native parameter files allow widening.
     const exact = isConfigurationInput(targetNodeData, edge.target_handle)
-    if (
-      !sourceOutputTypes.some((type) =>
+    const handles = protocolEdgeHandles(edge)
+    const offered = selectionDomain(sourceNodeData, handles.sourceHandle)
+    const accepted = selectionDomain(targetNodeData, handles.targetHandle)
+    if (accepted ? !acceptsSelection(offered, accepted) :
+      !(offered && ['std::string', 'str'].includes(targetInputArg.type)) && !sourceOutputTypes.some((type) =>
         exact
           ? type === targetInputArg.type
           : isTypeCompatible(type, targetInputArg.type)
@@ -559,6 +567,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
       const bases = getBaseTypes(data as StandardNodeDefinition)
       if (bases.length) node.bases = bases
       if (data.name) node.name = data.name
+      if ('choices' in data && data.choices) node.choices = [...data.choices]
       if ('value' in data && data.value !== undefined) node.value = data.value
       // Kept with no exposures: the marker is what makes the node a parameter file.
       if ('parameter_bindings' in data && data.parameter_bindings) {

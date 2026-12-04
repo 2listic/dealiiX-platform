@@ -124,6 +124,7 @@ export const analyzeNetworkBoundary = (
     const bases = getBaseTypes(argument)
     return {
       connection_type: connectionType,
+      ...(argument.choices && { choices: [...argument.choices] }),
       name: argument.name,
       type: argument.type,
       ...(bases.length && { bases }),
@@ -136,7 +137,7 @@ export const analyzeNetworkBoundary = (
     handle: string,
     direction: 'input' | 'output'
   ) => {
-    const key = `${nodeId}-${argument.name}-${argument.type}-${getBaseTypes(argument).join('|')}`
+    const key = `${nodeId}-${argument.name}-${argument.type}-${getBaseTypes(argument).join('|')}-${JSON.stringify(argument.choices)}`
     const existing = freeConnectionsMap[key]
     if (existing) {
       if (direction === 'input') existing.isFreeInput = true
@@ -230,7 +231,9 @@ export const analyzeNetworkBoundary = (
             }
           } else if (nodeData.arguments && nodeData.arguments[argIndex]) {
             // Handle regular outputs with arguments
-            const arg = nodeData.arguments[argIndex]
+            const declared = nodeData.arguments[argIndex]
+            const arg = 'selection_source' in nodeData && nodeData.selection_source && nodeData.choices
+              ? { ...declared, choices: nodeData.choices } : declared
             const key = `${node.id}-${arg.name}-${arg.type}-${getBaseTypes(arg).join('|')}`
 
             const existing = freeConnectionsMap[key]

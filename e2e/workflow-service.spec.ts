@@ -63,7 +63,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
           configuration_digest: digest(), registry_digest, configuration_file: true, configuration: { Enabled: { ...Enabled, value: enabled } },
         },
         'independent::Check': {
-          type: 'independent::Check', node_type: 'void_function', arguments: [], inputs: [], outputs: [],
+          type: 'independent::Check', node_type: 'void_function', inputs: {}, outputs: {},
           display_name: 'Check', class_name: 'Independent', configuration: { Enabled, Nested: { Mode }, Text },
           configuration_exposable: true,
         },
@@ -301,7 +301,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         },
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function',
-          arguments: [], inputs: [], outputs: [], class_name: value,
+          inputs: {}, outputs: {}, class_name: value,
         },
       } }))
     }

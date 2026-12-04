@@ -274,6 +274,7 @@ function savedDefinition(type, signature) {
 }
 
 export function editorDefinitions(document, registry) {
+  registry = editorRegistry(registry)
   const scopes = new Map()
   function scopeRegistry(graph, scope, live) {
     const signatures = document.registries[scope]
@@ -288,6 +289,7 @@ export function editorDefinitions(document, registry) {
         }
         if (!has(signatures, node.type)) error('Missing saved signature: ' + node.type)
         const definition = result[node.type] ?? savedDefinition(node.type, signatures[node.type])
+        if (node.choices && !live?.[node.type]) definition.selection_source = true
         if (node.kind === 'delegated') {
           const child = scopeRegistry(node.workflow, node.registry, live?.[node.type]?.value?.registry)
           result[node.type] = { ...definition, node_type: 'network', value: { ...definition.value, registry: child } }

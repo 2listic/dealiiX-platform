@@ -7,7 +7,7 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
   const report = info.outputPath('report')
   const profile = info.outputPath('profile', 'backend.config.json')
   const network = info.outputPath('profile', 'network.json')
-  const plain = { arguments: [], inputs: [], outputs: [] }
+  const plain = { inputs: {}, outputs: {} }
   const stage = 'independent::Task'
   const child = 'coral::Task'
   const group = 'independent::Group'

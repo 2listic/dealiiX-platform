@@ -42,7 +42,7 @@ it('loads a graph using the registry returned by the register-only backend', asy
     expect(probe.metadata?.kind, probe.status.message).toBe('nodeRegistry')
     if (probe.metadata?.kind !== 'nodeRegistry')
       throw new Error(probe.status.message)
-    expect(protocolErrors('registry', probe.metadata.data)).toEqual([])
+    expect(protocolErrors('native-registry', probe.metadata.data)).toEqual([])
     expect(setServiceRegistry(probe.metadata.data)).toEqual([])
 
     const graph = JSON.parse(

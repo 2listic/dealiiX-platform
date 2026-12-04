@@ -56,6 +56,8 @@ export const parameterPortType = (
 /** Maps a frontend parameter type to the corresponding Coral scalar type. */
 export const parameterPortCoralType = (type: ParameterPortType): Type => {
   switch (type) {
+    case 'selection':
+      return Type.SELECTION
     case 'bool':
       return Type.BOOLEAN
     case 'int':
@@ -113,6 +115,7 @@ export const normalizeParameterExposures = (
       return []
     }
     const type: ParameterPortType =
+      value.type === 'selection' ||
       value.type === 'bool' ||
       value.type === 'int' ||
       value.type === 'unsigned int' ||
@@ -123,6 +126,7 @@ export const normalizeParameterExposures = (
     return [
       {
         path: [...value.path],
+        ...(type === 'selection' && value.choices && { choices: [...value.choices] }),
         type,
         input: Boolean(value.input),
         output: Boolean(value.output),
@@ -154,6 +158,7 @@ export const parameterExposureArgument = (
         : ConnectionType.OUTPUT,
   name: parameterPathLabel(exposure.path),
   type: parameterPortCoralType(exposure.type),
+  ...(exposure.choices && { choices: exposure.choices }),
 })
 
 /**

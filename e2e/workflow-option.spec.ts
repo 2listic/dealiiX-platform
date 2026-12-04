@@ -51,9 +51,9 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
           configuration_digest: '',
           registry_digest: 'sha256:' + '2'.repeat(64) },
         bool: { type: 'bool', display_name: 'Option', node_type: 'elementary_constructor',
-          value: 'false', arguments: [], inputs: [], outputs: [-1] },
+          value: 'false', inputs: {}, outputs: { self: { name: 'self', type: 'bool' } } },
         'independent::Check': { type: 'independent::Check', node_type: 'void_function',
-          arguments: [], inputs: [], outputs: [],
+          inputs: {}, outputs: {},
           configuration_exposable: true,
           configuration: {
             Enabled: { value: 'true', default_value: 'true', documentation: '',

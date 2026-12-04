@@ -40,6 +40,28 @@ import {
   overloadOutputTypes,
 } from '../registry/overloadResolution'
 
+import { isSelectionParameter, parameterSelectionOptions, parameterTreeAtPath } from '../parameters/parameterFileFormat'
+
+/** Actual choices at a named or exposed canvas endpoint, including literal instances. */
+export function selectionDomain(data: NodeDefinitions, handle: string): string[] | undefined {
+  const virtual = parameterHandlePath(handle)
+  if (virtual && 'configuration' in data && data.configuration) {
+    const leaf = parameterAtPath(data.configuration, virtual.path)
+    const parent = parameterTreeAtPath(data.configuration, virtual.path.slice(0, -1))
+    if (leaf && parent && isSelectionParameter(leaf)) return parameterSelectionOptions(parent, leaf)
+  }
+  const side = handle.startsWith('output-') ? 'outputs' : 'inputs'
+  if (virtual) return parameterExposureForHandle(data as StandardNodeDefinition, handle, virtual.direction)?.choices
+  const port = data.arguments?.[data[side]?.[handleIdToIndex(handle)] ?? -1]
+  if (port?.type !== 'selection') return undefined
+  return side === 'outputs' && 'selection_source' in data && data.selection_source
+    ? data.choices ?? port.choices : port.choices
+}
+
+export function acceptsSelection(offered: string[] | undefined, accepted: string[]): boolean {
+  return Boolean(offered?.length && offered.every(choice => accepted.includes(choice)))
+}
+
 /** A candidate node definition that can be placed as a new connected node. */
 export type CompatibleNodeOption = {
   nodeDefinition: NodeDefinitions
@@ -165,6 +187,10 @@ const cloneNodeDefinition = (
     // eslint-disable-next-line no-unused-vars
     const { value, ...dataWithoutValue } = cloned
     return dataWithoutValue as NodeDefinitions
+  }
+
+  if ('selection_source' in cloned && cloned.selection_source && !cloned.choices) {
+    cloned.choices = [...(cloned.arguments[cloned.outputs[0]]?.choices ?? [])]
   }
 
   return cloned
@@ -500,6 +526,18 @@ export const resolveConnectionAndCompatibleNodes = (
   const { connectionType, connectionName } = connectionInfo
   const connectionTypes = connectionInfo.connectionTypes ?? [connectionType]
   const data = node.data as StandardNodeDefinition
+  const domain = selectionDomain(data, connectStartParams.handleId)
+  if (domain && connectStartParams.handleType === 'target') {
+    const compatibleOptions = availableNodes.flatMap(definition => {
+      if (!('selection_source' in definition) || !definition.selection_source || !domain.length) return []
+      return [{
+        nodeDefinition: { ...definition, choices: [...domain], value: domain[0] },
+        handleId: 'output-0',
+        argumentName: connectionName,
+      }]
+    })
+    return { connectionType: 'selection', connectionName, compatibleOptions, suggestedName: connectionName }
+  }
   const nodeType = data.type
   const parameter = parameterHandlePath(connectStartParams.handleId)
   const targetIsParameterInput =
@@ -529,7 +567,11 @@ export const resolveConnectionAndCompatibleNodes = (
   return {
     connectionType,
     connectionName,
-    compatibleOptions,
+    compatibleOptions: compatibleOptions.filter(option => {
+      if (connectStartParams.handleType !== 'source') return true
+      const accepted = selectionDomain(option.nodeDefinition, option.handleId)
+      return accepted === undefined || acceptsSelection(domain, accepted)
+    }),
     ...(suggestedName && { suggestedName }),
   }
 }
