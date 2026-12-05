@@ -39,19 +39,19 @@ flowchart TD
 - A family's `display_name` is set once, in [createOverloadNodeDefinition](../../src/lib/registry/overloadResolution.ts): the registry's `overload_group`, else the first variant's `nodeOwnerDisplayName`. The sidebar tile shows the same label.
 - [formatSuggestedNodeName](../../src/lib/registry/nodePalette.ts) drops `ImmersX::`, turns `_` into spaces and capitalises the first letter.
 - The title's tooltip is the node's C++ type. A family's own type is a placeholder (`frontend::overload<key>`), so its tooltip lists the types of its remaining variants, one per line.
-- A parameter-file node shows `parameter_bindings` under the title.
+- Configured values can appear as input or output ports when the registry or an explicit resource binding permits exposure.
 
 ### Buttons
 
 | Node                                                           | Buttons                                                                                            |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | Subnetwork                                                     | **Open subnetwork**, **Explode subnetwork**                                                        |
-| Parameter-file literal                                         | **Open parameters**, disabled with the reason as tooltip when the working directory is unavailable |
+| Node with a configuration or an explicit parameter resource | **Configure** gear, using the shared parameter tree |
 | String literal naming a `.vtu`, `.pvtu`, `.pvd` or `.vtk` file | **Open VTK file in visualizer** (cube)                                                             |
 | Any node but a subnetwork                                      | **Edit name**                                                                                      |
 | Every node                                                     | **Show node definition** (the node's `data` as JSON), **Delete**                                   |
 
-A string literal naming a `.prm` or `.json` file, not yet marked, gets **Use as parameter file** next to its value field.
+The backend handles resource access, parameter file formats and materialization. A stage that generates a configuration file uses an ordinary file output.
 
 ## Overload families
 
