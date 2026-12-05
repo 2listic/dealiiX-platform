@@ -37,14 +37,11 @@ export const parameterPortType = (
   const description = patternDescription?.trim() ?? ''
   if (description === '[Bool]') return 'bool'
   if (description.startsWith('[Integer')) {
-    // deal.II's parameter templates do not carry the C++ type separately.
-    // A non-negative integer range is the available indication that the
-    // parameter is intended to be unsigned; unconstrained/ranged signed
-    // integers remain `int`.
-    const lowerBound = description.match(
-      /^\[Integer\s+range\s+([+-]?\d+)\.\./i
-    )?.[1]
-    if (lowerBound !== undefined && Number(lowerBound) >= 0) {
+    // Keep an int port when the declared range fits an int literal.
+    const bounds = description.match(
+      /^\[Integer\s+range\s+([+-]?\d+)\s*\.\.\.?\s*([+-]?\d+)/i
+    )
+    if (bounds && Number(bounds[1]) >= 0 && Number(bounds[2]) > 2147483647) {
       return 'unsigned int'
     }
     return 'int'
