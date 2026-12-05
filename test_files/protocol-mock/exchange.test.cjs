@@ -143,6 +143,51 @@ test('the editor keeps declared group ports, including unwired ports, across sav
   assert.equal(native.workflow.nodes[1].arguments.length, 3)
 })
 
+test('the editor round-trips an orchestrator output shared across a group boundary', async () => {
+  const { openWorkflow, saveWorkflow } = await import('../../protocol/workflow.mjs')
+  const input = { name: 'Input files', type: 'orchestrator::file' }
+  const output = { name: 'Read by', type: 'orchestrator::file' }
+  const source = 'orchestrator::RemoteFile'
+  const sink = 'orchestrator::Stage'
+  const registry = {
+    __backend: { id: 'orchestrator' },
+    [source]: { type: source, arguments: [output], inputs: [], outputs: [0] },
+    [sink]: { type: sink, arguments: [input], inputs: [0], outputs: [] },
+  }
+  const edge = (node, port) => ({
+    source: { node: '0', port },
+    target: { node, port: 'Input files' },
+  })
+  const group = {
+    kind: 'group',
+    workflow: {
+      nodes: { 0: { kind: 'registered', type: source }, 1: { kind: 'registered', type: sink } },
+      edges: { 0: edge('1', 'Read by') },
+    },
+    inputs: {},
+    outputs: { shared: { node: '0', port: 'Read by' } },
+  }
+  const document = {
+    version: 1,
+    registry: 'orchestrator',
+    registries: { orchestrator: {
+      [source]: { inputs: {}, outputs: { 'Read by': output } },
+      [sink]: { inputs: { 'Input files': input }, outputs: {} },
+    } },
+    workflow: {
+      nodes: { 0: group, 1: { kind: 'registered', type: sink }, 2: { kind: 'registered', type: sink } },
+      edges: { 0: edge('1', 'shared'), 1: edge('2', 'shared') },
+    },
+  }
+  const { network } = openWorkflow(document, registry, true)
+  const saved = saveWorkflow(network, registry)
+  assert.deepEqual(saved.workflow.nodes[0].outputs, group.outputs)
+  assert.deepEqual(saved.workflow.nodes[0].workflow.edges, group.workflow.edges)
+  assert.deepEqual(saved.workflow.edges, document.workflow.edges)
+  output.max_connections = 1
+  assert.throws(() => openWorkflow(document, registry, true), /Invalid group binding/)
+})
+
 function workflow() {
   return {
     version: 1,

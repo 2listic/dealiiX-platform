@@ -63,6 +63,14 @@ export type BoundaryAnalysis = HandleMaps & {
 
 export type GroupExposure = Map<string, string>
 
+export function isShareableGroupOutput(data: NodeDefinitions, handle: string): boolean {
+  if (getRegistryBackend()?.id !== 'orchestrator') return false
+  if (handle.startsWith('parameter-output-')) return true
+  if (!handle.startsWith('output-')) return false
+  const argument = data.outputs[handleIdToIndex(handle)]
+  return argument !== undefined && data.arguments[argument]?.max_connections == null
+}
+
 export function portId(data: NodeDefinitions, direction: GroupPortDirection, handle: string): string | undefined {
   if (handle.startsWith(`parameter-${direction.slice(0, -1)}-`)) return handle
   const index = handleIdToIndex(handle)
@@ -213,6 +221,7 @@ export const analyzeNetworkBoundary = (
   for (const node of sortedNodes) {
     const nodeData = node.data as NodeDefinitions
     const visible = (handle: string) => !exposed || exposed.has(`${node.id}::${handle}`)
+    const allowsSharedOutput = (handle: string) => Boolean(exposed) && isShareableGroupOutput(nodeData, handle)
 
     // Check for free inputs
     if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
@@ -258,7 +267,7 @@ export const analyzeNetworkBoundary = (
             edge.source === node.id && edge.sourceHandle === sourceHandle
         )
 
-        if (!isConnected && visible(sourceHandle)) {
+        if (visible(sourceHandle) && (!isConnected || allowsSharedOutput(sourceHandle))) {
           // Handle SELF outputs (argIndex === -1)
           if (argIndex === -1) {
             const data = nodeData as StandardNodeDefinition
@@ -327,7 +336,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.source === node.id && edge.sourceHandle === handle
       )
-      if (!isConnected && visible(handle)) {
+      if (visible(handle) && (!isConnected || allowsSharedOutput(handle))) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),
