@@ -45,7 +45,9 @@ which declares how its inputs are ordered.
 
 The editor offers configuration when the definition supplies a `configuration` template and opens a delegated workflow using its embedded registry. Three optional boolean fields default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` forwards child inputs, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
-A backend may offer `read_parameters` and `write_parameters`. The client sends an opaque `resource_id`, the owning `target_type` and the configuration revision. Reading returns a JSON [parameter tree](parameters.schema.json) and an opaque revision. Writing sends the edited tree and its expected revision. A stale write fails and leaves the current resource intact. A node definition may declare its `parameter_resource`; an explicitly bound string value may also identify a resource. Inline `configuration` stays in the workflow. Backend storage, parsing and run-time materialization are private.
+A backend may offer `read_parameters` and `write_parameters`. The client sends an opaque `resource_id`, the owning `target_type` and the configuration revision. Reading returns a JSON [parameter tree](parameters.schema.json) and an opaque revision. Writing sends the edited tree and its expected revision. A stale write fails and leaves the current resource intact. A node definition may declare `parameter_resource`. An explicit resource binding in a saved workflow also identifies a resource. Clients use the same node configuration entry point for inline values and declared resources. A filename extension carries no editing semantics.
+
+A backend may publish a configurable stage that produces a parameter file. The registry declares its ordinary configuration and file output ports. In the saved workflow, `configuration` stores the instance values. At validation the backend checks the effective inputs and the materialization rules. At execution it resolves bindings, renders the file in the run and makes it available to downstream stages through the declared file connection. Templates, paths and serialization formats such as PRM, JSON and YAML are backend decisions. The same parameter tree applies to every format.
 
 ## Saved workflow
 
@@ -58,6 +60,10 @@ leaves graphs using compatible ports executable.
 Instance parameter exposures identify a source and parameter path. A group
 binds its external ports to immediate child endpoints. A delegated stage
 declares the registry scope of its embedded workflow.
+
+A backend that supports sharing an unlimited output can resolve an external
+group binding to a child output already used inside the group. Apply any
+declared connection limit to the resolved endpoint across group boundaries.
 
 Save effective static parameter values, explicit seeds and declared runtime
 bindings. Values may be elementary values, strings, lists or dictionaries.
@@ -151,7 +157,9 @@ Discard accumulated bytes and restart at offset zero to read the current version
 
 If the backend offers shared editing, a write addresses a document or
 member and carries its expected revision. A competing write yields a
-conflict and the editor keeps the unsaved draft.
+conflict and the editor keeps the unsaved draft. An in-place save uses the
+original collection and workflow name and adopts the new revision from the
+reply. The backend chooses the transport and publishes the file atomically.
 
 | Resource              | Revision used by the client                                                                                   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
