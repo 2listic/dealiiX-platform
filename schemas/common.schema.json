@@ -52,6 +52,7 @@
     "argument": {
       "type": "object",
       "properties": {
+        "choices": { "$ref": "#/$defs/choices" },
         "name": {
           "type": "string"
         },
