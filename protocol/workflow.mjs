@@ -108,7 +108,7 @@ function identities(nodes) {
 
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
-function groupBoundary(graph, definitions) {
+function groupBoundary(graph, definitions, editor = false) {
   const args = []
   const result = {
     arguments: args,
@@ -172,6 +172,7 @@ function groupBoundary(graph, definitions) {
       const ix = args.length
       args.push({
         ...pick(r.argument, ['name', 'type', 'bases', 'base', 'choices']),
+        ...(editor && pick(r.argument, ['max_connections'])),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'
@@ -191,6 +192,43 @@ function groupBoundary(graph, definitions) {
 
 function groupPortIds(bindings) {
   return bindings.map((ep) => JSON.stringify([ep.node, ep.port]))
+}
+
+// Compact the editor's positional interface without changing the saved
+// endpoint IDs or the native boundary used by the execution adapters.
+function editorBoundary(boundary, bindings) {
+  const selected = {}
+  const argumentDirections = new Map()
+  for (const [, direction] of sides) {
+    const candidates = groupPortIds(boundary.bindings[direction])
+    selected[direction] = groupPortIds(bindings[direction]).map((id) => {
+      const index = candidates.indexOf(id)
+      if (index < 0) error('Invalid group binding: ' + id)
+      const argument = boundary[direction][index]
+      const directions = argumentDirections.get(argument) ?? new Set()
+      directions.add(direction)
+      argumentDirections.set(argument, directions)
+      return argument
+    })
+  }
+  const argumentsArray = []
+  const indexMap = new Map()
+  for (const [index, argument] of boundary.arguments.entries()) {
+    const directions = argumentDirections.get(index)
+    if (!directions) continue
+    indexMap.set(index, argumentsArray.length)
+    argumentsArray.push({
+      ...argument,
+      connection_type: directions.size === 2 ? 'pass_through'
+        : directions.has('inputs') ? 'input' : 'output',
+    })
+  }
+  return {
+    arguments: argumentsArray,
+    inputs: selected.inputs.map((i) => indexMap.get(i)),
+    outputs: selected.outputs.map((i) => indexMap.get(i)),
+    bindings,
+  }
 }
 
 /** Inline transparent groups for services whose scheduler executes leaves. */
@@ -332,7 +370,12 @@ export function saveWorkflow(network, registry) {
       const delegated = Boolean(current.value?.registry)
       const group = child && !delegated
       const definition = group ? { ...current, ...node } : current
-      const boundary = group ? groupBoundary(child, definitions) : undefined
+      const candidate = group
+        ? groupBoundary(child, definitions, Boolean(node.group_bindings))
+        : undefined
+      const boundary = group && node.group_bindings
+        ? editorBoundary(candidate, node.group_bindings)
+        : candidate
       interfaces[key] = Object.fromEntries(
         sides.map(([, d]) => [
           d,
@@ -466,17 +509,23 @@ export function openWorkflow(document, registry, editor = false) {
           ),
         }
         if (!nested) {
-          const boundary = groupBoundary(node.value.workflow, definitions)
+          const candidate = groupBoundary(node.value.workflow, definitions, editor)
+          const bindings = editor
+            ? Object.fromEntries(sides.map(([, direction]) =>
+                [direction, Object.values(saved[direction])]
+              ))
+            : candidate.bindings
+          const boundary = editor ? editorBoundary(candidate, bindings) : candidate
           Object.assign(
             node,
             pick(boundary, ['inputs', 'outputs', 'arguments'])
           )
           const named = {}
           for (const [, direction] of sides) {
-            const bindings = boundary.bindings[direction]
-            named[direction] = groupPortIds(bindings)
+            const endpoints = boundary.bindings[direction]
+            named[direction] = groupPortIds(endpoints)
             for (const [id, ep] of entries(saved[direction])) {
-              const i = bindings.findIndex(
+              const i = endpoints.findIndex(
                 (b) => b.node === ep.node && b.port === ep.port
               )
               if (i < 0) error('Invalid group binding: ' + id)
@@ -484,6 +533,7 @@ export function openWorkflow(document, registry, editor = false) {
             }
           }
           node.group_ports = named
+          if (editor) node.group_bindings = bindings
           interfaces[key] = node
         }
       }

@@ -13,14 +13,15 @@ import {
   isNodeInNetworkNodes,
   removeNetworkNode,
 } from './registryStore.svelte'
-import { createNetworkNodeDefinition } from '../graph/networkNode'
+import { createNetworkNodeDefinition, internalGroupHandles } from '../graph/networkNode'
+import { explicitGroupExposure, getGroupExposure, groupPortKey, setGroupExposure } from '../graph/groupExposure'
 import { isNetworkCanvasNode } from '../graph/networkNodeCanvas'
 import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
 } from '../graph/graphParser'
 import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
-import { handleIdToIndex, isParameterHandle } from '../graph/handleIds'
+import { edgeHandle, handleIdToIndex, isParameterHandle } from '../graph/handleIds'
 import {
   canvasOutputTypeCandidates,
   clearConnectionCache,
@@ -46,7 +47,7 @@ import {
   filterValidNodes,
   registryBackend,
 } from '../registry/registryValidator'
-import { graphStackState } from './graphStack.svelte'
+import { graphStackState, type GraphContext } from './graphStack.svelte'
 
 /**
  * Drills into a subnetwork node, replacing the canvas with its inner graph.
@@ -74,7 +75,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
     const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
     const enclosingRegistry = graphStackState.getTopContext()?.registry
     const networkNodeData =
-      (backendNode || enclosingRegistry) && targetNode.data.value
+      (backendNode || enclosingRegistry || targetNode.data.group_bindings) && targetNode.data.value
         ? targetNode.data
         : getNetworkNodeDefinition(targetNode.data.name)
     let registry = enclosingRegistry
@@ -87,13 +88,38 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
         backend: registryBackend(document),
       }
     }
-    const nextNodes = nodesFromProtocolToFlow(
+    let nextNodes = nodesFromProtocolToFlow(
       networkNodeData.value.workflow.nodes,
       registry && ((type) => definitionInRegistry(registry.nodes, type))
     )
     const nextEdges = edgesFromProtocolToFlow(
       networkNodeData.value.workflow.edges
     )
+    const explicitGroup = Boolean(networkNodeData.group_bindings)
+    const lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
+    if (explicitGroup) {
+      const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
+      for (const [direction, handles, side, prefix] of [
+        ['inputs', inputs, 'target', 'input'],
+        ['outputs', outputs, 'source', 'output'],
+      ] as const) {
+        for (const [index, endpoint] of Object.entries(handles)) {
+          const port = networkNodeData.group_ports![direction][Number(index)]
+          const outerHandle = `${prefix}-${index}`
+          nextNodes = nextNodes.map((node) => {
+            if (node.id !== endpoint.nodeId) return node
+            if (
+              graphStackState.getTopContext()?.current.edges.some(
+                (edge) => edge[side] === nodeId && edgeHandle(edge, side) === outerHandle
+              ) || getGroupExposure(targetNode, outerHandle) !== undefined
+            ) {
+              lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = { direction, port }
+            }
+            return setGroupExposure(node, endpoint.handleId, port)
+          })
+        }
+      }
+    }
 
     // Push a new context for the subnetwork level, recording the parent
     // node ID so it can be updated when navigating back.
@@ -102,6 +128,8 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       originalName: targetNode.data.name,
       parentNodeId: nodeId,
       usesRegistryPorts: backendNode,
+      explicitGroup,
+      lockedGroupPorts,
       registry,
       current: { nodes: cloneNodes(nextNodes), edges: cloneEdges(nextEdges) },
       past: [],
@@ -152,7 +180,7 @@ export const loadParentGraph = async (): Promise<void> => {
     )
     const ownsWorkflow =
       isNetworkCanvasNode(owner) &&
-      Boolean(currentContext.registry && owner.data.value)
+      Boolean((currentContext.registry || currentContext.explicitGroup) && owner.data.value)
     if (currentContext.current.nodes.length === 0) {
       if (ownsWorkflow) {
         graphStackState.collapseToParent(parentContext)
@@ -194,11 +222,16 @@ export const loadParentGraph = async (): Promise<void> => {
     }
 
     // Rebuild the network node definition from the current subnetwork's graph.
-    const updatedNetworkNode = createNetworkNodeDefinition(
+    const child = [
       currentContext.label,
       currentContext.current.nodes,
-      currentContext.current.edges
-    )
+      currentContext.current.edges,
+    ] as const
+    const updatedNetworkNode = currentContext.explicitGroup
+      ? createNetworkNodeDefinition(
+          ...child, explicitGroupExposure(currentContext.current.nodes, currentContext.current.edges)
+        )
+      : createNetworkNodeDefinition(...child)
     if (ownsWorkflow) {
       updatedNetworkNode.type = owner.data.type
       if (currentContext.usesRegistryPorts) {
@@ -247,6 +280,10 @@ export const loadParentGraph = async (): Promise<void> => {
           arguments: updatedNetworkNode.arguments,
           inputs: updatedNetworkNode.inputs,
           outputs: updatedNetworkNode.outputs,
+          ...(currentContext.explicitGroup && {
+            group_bindings: updatedNetworkNode.group_bindings,
+            group_ports: updatedNetworkNode.group_ports,
+          }),
         },
       }
     })
@@ -257,12 +294,35 @@ export const loadParentGraph = async (): Promise<void> => {
 
     // Remove edges that became stale because the subnetwork interface changed
     // (out-of-bounds handle indices or type mismatches after boundary rebuild).
+    let restoredEdges = cloneEdges(parentContext.current.edges)
+    if (currentContext.explicitGroup && isNetworkCanvasNode(owner)) {
+      for (const { direction, port } of Object.values(currentContext.lockedGroupPorts ?? {})) {
+        if (!updatedNetworkNode.group_ports?.[direction].includes(port))
+          throw new Error('Restore the exposed port before leaving this group.')
+      }
+      restoredEdges = restoredEdges.map((edge) => {
+        for (const [side, direction, prefix] of [
+          ['source', 'outputs', 'output'],
+          ['target', 'inputs', 'input'],
+        ] as const) {
+          if (edge[side] !== owner.id) continue
+          const port = owner.data.group_ports![direction][handleIdToIndex(edgeHandle(edge, side))]
+          const next = updatedNetworkNode.group_ports![direction].indexOf(port)
+          if (next < 0) throw new Error('Restore the connected port before leaving this group.')
+          if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
+          else edge.targetHandle = `${prefix}-${next}`
+        }
+        return edge
+      })
+    }
     const [validParentEdges, removedEdgesCount] = filterStaleParentEdges(
-      cloneEdges(parentContext.current.edges),
+      restoredEdges,
       parentNodes,
       currentContext.parentNodeId!,
       updatedNetworkNode
     )
+    if (currentContext.explicitGroup && removedEdgesCount)
+      throw new Error('The group change would invalidate existing external connections.')
 
     // Pop current context and update parent context with new subnetwork definition and validated edges
     graphStackState.collapseToParent({
@@ -340,7 +400,7 @@ export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
   )
   if (
     isNetworkCanvasNode(owner) &&
-    refreshedCurrentContext.registry &&
+    (refreshedCurrentContext.registry || refreshedCurrentContext.explicitGroup) &&
     owner.data.value
   ) {
     graphStackState.updateParentContext({

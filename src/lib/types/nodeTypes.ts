@@ -367,6 +367,7 @@ export type LeanStandardNode = {
  */
 export type SubGraphNodeDefinition = {
   group_ports?: { inputs: string[]; outputs: string[] }
+  group_bindings?: GroupBindings
   stable_id?: string
   type: string
   node_type: NodeType.NETWORK
@@ -383,6 +384,13 @@ export type SubGraphNodeDefinition = {
   position?: { x: number; y: number }
   is_valid?: boolean
 }
+
+export type GroupPortDirection = 'inputs' | 'outputs'
+
+export type GroupBindings = Record<
+  GroupPortDirection,
+  { node: string; port: string }[]
+>
 
 /**
  * Union of all node definition types that can be placed on the canvas —

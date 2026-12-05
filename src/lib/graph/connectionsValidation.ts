@@ -6,7 +6,7 @@
  */
 
 import type { Connection, Edge, Node } from '@xyflow/svelte'
-import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
+import { getNodes, getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
 import {
   acceptsSelection,
   selectionDomain,
@@ -31,10 +31,21 @@ import {
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
 import { isConfigurationInput } from '../parameters/parameterPorts'
+import { graphStackState } from '../stores/graphStack.svelte'
+import { connectionPorts, groupPortKey } from './groupExposure'
 
 let connectionCache = new Map<string, boolean>()
 
 const isValidConnection = (connection: Connection | Edge): boolean => {
+  const locked = graphStackState.getTopContext()?.lockedGroupPorts
+  if (
+    locked &&
+    connectionPorts(connection).some(([id, handle]) => {
+      const node = getNodes().find((item) => item.id === id)
+      return node && Object.hasOwn(locked, groupPortKey(node, handle))
+    })
+  )
+    return false
   // Create a cache key from the connection
   const cacheKey = `${connection.source}-${connection.sourceHandle}-${connection.target}-${connection.targetHandle}`
   // Return cached result if available

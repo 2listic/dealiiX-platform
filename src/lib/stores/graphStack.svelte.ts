@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte'
-import type { BackendIdentity, RegisteredNodes } from '../types/nodeTypes'
+import type { BackendIdentity, GroupPortDirection, RegisteredNodes } from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
 import {
   getEdgesSnapshot,
@@ -24,6 +24,10 @@ export type GraphContext = {
   parentNodeId: string | null
   /** Keep the port interface declared by a delegated stage when leaving it. */
   usesRegistryPorts?: boolean
+  /** Transparent groups expose only the child ports chosen on this canvas. */
+  explicitGroup?: boolean
+  /** Child handles whose group ports already participate in the parent graph. */
+  lockedGroupPorts?: Record<string, { direction: GroupPortDirection; port: string }>
   registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
