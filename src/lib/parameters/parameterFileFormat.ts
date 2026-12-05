@@ -14,17 +14,13 @@ const PRM_EXTENSION_RE = /\.prm$/i
 const JSON_EXTENSION_RE = /\.json$/i
 const PARAMETER_EXTENSION_RE = /\.(json|prm)$/i
 
-/** Returns true for a string that names a JSON or deal.II parameter file. */
-export const isParameterFileName = (value: unknown): value is string =>
-  typeof value === 'string' && PARAMETER_EXTENSION_RE.test(value.trim())
-
 export const isParameterLeaf = (value: unknown): value is ParameterLeaf => {
+  if (typeof value !== 'object' || value === null) return false
+  const leaf = value as Partial<ParameterLeaf>
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    'value' in value &&
-    'default_value' in value &&
-    'pattern_description' in value
+    typeof leaf.value === 'string' &&
+    typeof leaf.default_value === 'string' &&
+    typeof leaf.pattern_description === 'string'
   )
 }
 

@@ -74,7 +74,6 @@
     nodeColors,
     ConnectionType,
     NodeType,
-    PARAMETER_FILE_COLOR,
     SELF,
     Type,
     TypeField,
@@ -108,11 +107,9 @@
   import OpenIcon from '../icons/OpenIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import ExplosionIcon from '../icons/ExplosionIcon.svelte'
-  import MarkIcon from '../icons/MarkIcon.svelte'
-  import ParameterFilePorts from './ParameterFilePorts.svelte'
+  import ConfigurationPorts from './ConfigurationPorts.svelte'
   import GroupPortHandle from './GroupPortHandle.svelte'
   import {
-    isParameterFileName,
     isParameterLeaf,
     isSelectionParameter,
     parameterSelectionOptions,
@@ -120,9 +117,8 @@
   } from '../../parameters/parameterFileFormat'
   import { workflowService } from '../../stores/workflowService.svelte'
   import {
-    openParameterFile,
-    parameterFileEditorUnavailableReason,
-    useAsParameterFile,
+    openLegacyParameterResource,
+    legacyParameterResourceUnavailable,
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
@@ -163,25 +159,13 @@
       data.node_type === NodeType.PRIMITIVE
   )
   let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
-  // Only a literal's value names a file, so a marker elsewhere is ignored.
-  let isParameterFile = $derived(
+  let hasLegacyParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
-      (isLiteral && !isBooleanLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings))
+      (isLiteral &&
+        !isBooleanLiteral &&
+        Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
-  let suggestsParameterFile = $derived(
-    isLiteral &&
-      !isParameterFile &&
-      [Type.STRING, Type.STR].includes(data.type as Type) &&
-      (workflowService.enabled ? workflowService.operations.includes('read_parameters') && Boolean(valueForNode()) : isParameterFileName(valueForNode()))
-  )
-  let color = $derived(
-    isParameterFile
-      ? PARAMETER_FILE_COLOR
-      : nodeColors[type as keyof typeof nodeColors]
-  )
-  let parameterFileEditorUnavailable = $derived(
-    parameterFileEditorUnavailableReason()
-  )
+  let color = $derived(nodeColors[type as keyof typeof nodeColors])
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -367,6 +351,11 @@
       ? data.configuration
       : undefined
   )
+  let configurationUnavailable = $derived(
+    !configuration && hasLegacyParameterResource
+      ? legacyParameterResourceUnavailable()
+      : undefined
+  )
   let vtkFile = $derived.by(() => {
     const path = configuration?.path
     const fileName = isParameterLeaf(path)
@@ -406,7 +395,11 @@
   }
 
   const openConfiguration = () => {
-    if (!configuration) return
+    if (!configuration) {
+      if (hasLegacyParameterResource)
+        void openLegacyParameterResource(id, data as StandardNodeDefinition)
+      return
+    }
     parameterNodeEditorState.openConfiguration(
       nodeDisplayName,
       $state.snapshot(configuration),
@@ -543,9 +536,6 @@
       <div class="node-name" title={typeTooltip}>
         {nodeDisplayName}
       </div>
-      {#if isParameterFile}
-        <div class="node-type">Parameters</div>
-      {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">
           <span class="overload-status" data-status={overloadStatusKind}>
@@ -592,28 +582,17 @@
       {/if}
     </div>
     <div class="node-buttons">
-      {#if configuration}
+      {#if configuration || hasLegacyParameterResource}
         <button
-          class="node-button"
-          title="Configure node"
+          class="node-button nodrag"
+          title={configurationUnavailable ?? 'Configure node'}
           aria-label={`Configure ${nodeDisplayName}`}
+          disabled={Boolean(configurationUnavailable)}
           onclick={openConfiguration}
         >
           <SettingsIcon width="20px" height="20px" />
         </button>
       {/if}
-        {#if isParameterFile}
-          <button
-            class="node-button"
-            title={parameterFileEditorUnavailable ?? 'Open parameters'}
-            aria-label="Open parameters"
-            disabled={Boolean(parameterFileEditorUnavailable)}
-            onclick={() =>
-              openParameterFile(id, data as StandardNodeDefinition)}
-          >
-            <OpenIcon width="20px" height="20px" />
-          </button>
-        {/if}
       {#if isNetworkNode}
         <button
           class="node-button"
@@ -675,10 +654,7 @@
     </div>
   </div>
 
-  {#if isParameterFile && isLiteral}
-    <!-- Draws its own handles, each next to the row it belongs to -->
-    <ParameterFilePorts {id} data={data as StandardNodeDefinition} />
-  {:else if data.inputs.length > 0 || data.outputs.length > 0}
+  {#if data.inputs.length > 0 || data.outputs.length > 0}
     <!-- Each handle sits in its port row, so it stays level with its label -->
     <div
       class="port-columns"
@@ -788,16 +764,10 @@
     </div>
   {/if}
 
-  {#if (isParameterFile && !isLiteral) || (!isParameterFile && (configuration || ('workflow_inputs' in data && data.workflow_inputs)))}
-    <ParameterFilePorts
-      {id}
-      data={data as StandardNodeDefinition}
-      inlineConfiguration
-    />
-  {/if}
+  <ConfigurationPorts {id} {data} />
 
   <!-- Elementary constructor / primitive literal input fields -->
-  {#if isLiteral && !isParameterFile}
+  {#if isLiteral}
     <div class="value-row" class:nodrag={isBooleanLiteral}>
       {#if isBooleanLiteral}
         <ToggleSwitch
@@ -822,23 +792,13 @@
           class:is-invalid={!isValid}
           class:vtk-file-input={Boolean(vtkFile)}
           value={valueForNode()}
+          readonly={hasLegacyParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {
             updateNodeData(id, { value: evt.currentTarget.value })
           }}
         />
-      {/if}
-      {#if suggestsParameterFile}
-        <button
-          class="node-button"
-          title={parameterFileEditorUnavailable ?? 'Open as parameters'}
-          aria-label="Open as parameters"
-          disabled={Boolean(parameterFileEditorUnavailable)}
-          onclick={() => useAsParameterFile(id, data as StandardNodeDefinition)}
-        >
-          <MarkIcon width="20px" height="20px" />
-        </button>
       {/if}
     </div>
   {/if}
@@ -988,13 +948,6 @@
     overflow-wrap: anywhere;
   }
 
-  .node-type {
-    font-family: monospace;
-    font-size: smaller;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-
   .node-buttons {
     display: flex;
     gap: 0.4vw;
@@ -1072,10 +1025,6 @@
   .value-row input[type='text'] {
     flex: 1;
     min-width: 0;
-  }
-
-  .value-row .node-button {
-    align-self: center;
   }
 
   input.vtk-file-input {

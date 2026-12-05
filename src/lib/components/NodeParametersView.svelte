@@ -63,6 +63,9 @@
       <ParametersView
         parameters={document.parameters}
         {readOnly}
+        openSections={document.kind === 'configuration'
+          ? document.openSections
+          : undefined}
         exposures={document.exposures}
         onExposureChange={document.kind === 'configuration' &&
         document.configurationExposable === false
@@ -85,26 +88,22 @@
         <Button size="small" onclick={backToGraph}>Back to graph</Button>
       </div>
       <div class="editor-info">
-        {#if document.kind === 'file'}
-          <span class="file-location" title={document.resolvedPath}>
-            {document.target.location} · {document.resolvedPath}
-          </span>
-        {:else if document.kind === 'resource'}
-          <span class="file-location">{document.source.resource_id}</span>
+        {#if document.kind === 'resource'}
+          <span class="editor-label">{document.source.resource_id}</span>
         {:else}
-          <span class="file-location">{document.name} · Node configuration</span
-          >
+          <span class="editor-label">{document.name} · Node configuration</span>
         {/if}
         <span>
-          {#if readOnly}Read-only parameters.{:else}Values are saved {document.kind === 'file'
-            ? 'to this file'
-            : document.kind === 'resource' ? 'by the backend' : 'on this node'} with Save.{/if} Exposed inputs and outputs change the graph
-          immediately and can be undone from the graph.
+          {#if readOnly}
+            Read-only parameters.
+          {:else}
+            Save records these values {document.kind === 'resource'
+              ? 'in the backend'
+              : 'on this node'}.
+          {/if}
         </span>
       </div>
     </div>
-  {:else}
-    <div class="editor-loading">Opening parameters…</div>
   {/if}
 </div>
 
@@ -168,17 +167,11 @@
     font-size: 0.8rem;
   }
 
-  .file-location {
+  .editor-label {
     overflow: hidden;
     font-family: monospace;
     text-overflow: ellipsis;
     white-space: nowrap;
     opacity: 0.7;
-  }
-
-  .editor-loading {
-    display: grid;
-    height: 100%;
-    place-items: center;
   }
 </style>
