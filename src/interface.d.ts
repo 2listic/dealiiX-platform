@@ -1,6 +1,8 @@
 import type {
   ExecutionReply,
   ExecutionRequest,
+  LocalWorkflowSource,
+  LocalWorkflowTarget,
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
@@ -24,7 +26,13 @@ export interface ElectronAPI {
   }
   workflow: {
     enabled(): Promise<boolean>
-    openWorkflow(): Promise<string | null>
+    openWorkflow(): Promise<{ content: string; source: LocalWorkflowSource } | null>
+    readLocal(file: string): Promise<{ content: string; source: LocalWorkflowSource }>
+    saveLocal(
+      target: LocalWorkflowTarget,
+      content: string,
+      expectedRevision?: string
+    ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
     exchange(

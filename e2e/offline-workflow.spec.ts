@@ -33,6 +33,14 @@ test('opens a delegated workflow offline and preserves its scopes and extensions
       for (const name of ['Fluid', 'Solid']) {
         await page.getByRole('group', { name, exact: true }).getByTitle('Open subnetwork').click()
         await expect(page.locator('.svelte-flow__edge')).toHaveCount(2)
+        if (name === 'Fluid') {
+          const before = await readFile(path, 'utf8')
+          await page.getByTitle('Import / Export', { exact: true }).click()
+          await page.getByRole('menu').getByRole('button', { name: 'Save', exact: true }).click()
+          await expect(page.getByText('Cannot save from a subnetwork')).toBeVisible()
+          await page.getByRole('button', { name: 'OK', exact: true }).click()
+          expect(await readFile(path, 'utf8')).toBe(before)
+        }
         await page.getByRole('button', { name: 'Back', exact: true }).click()
       }
     }

@@ -22,6 +22,8 @@ export type WorkflowSource = WorkflowEntry & {
   location_id: string
   configuration_digest: string
 }
+export type LocalWorkflowTarget = { directory: string; fileName: string }
+export type LocalWorkflowSource = LocalWorkflowTarget & { revision: string }
 type ArchiveRequest = Pick<
   WorkflowSource,
   'location_id' | 'configuration_digest'
