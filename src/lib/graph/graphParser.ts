@@ -276,7 +276,7 @@ const mergeNodeData = (
 ) => {
   if (
     isSubGraphNodeDefinition(protocolNode) &&
-    (protocolNode.type !== TypeField.CORAL_NETWORK || definitionOf)
+    (protocolNode.type !== TypeField.CORAL_NETWORK || definitionOf || protocolNode.group_bindings)
   ) {
     if (
       protocolNode.type !== TypeField.CORAL_NETWORK &&
