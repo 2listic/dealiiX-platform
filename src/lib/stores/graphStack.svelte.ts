@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte'
+import type { BackendIdentity, GroupPortDirection, RegisteredNodes } from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
 import {
   getEdgesSnapshot,
@@ -23,6 +24,11 @@ export type GraphContext = {
   parentNodeId: string | null
   /** Keep the port interface declared by a delegated stage when leaving it. */
   usesRegistryPorts?: boolean
+  /** Transparent groups expose only the child ports chosen on this canvas. */
+  explicitGroup?: boolean
+  /** Child handles whose group ports already participate in the parent graph. */
+  lockedGroupPorts?: Record<string, { direction: GroupPortDirection; port: string }>
+  registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
    *  Not the live canvas state — use getNodesSnapshot()/getEdgesSnapshot() for that. */
@@ -48,6 +54,7 @@ let graphStack = $state<GraphContext[]>([
     future: [],
   },
 ])
+let graphGeneration = $state(0)
 
 /** Temporary pre-gesture snapshot held between begin() and commit().
  *  Discarded on any navigation action to prevent cross-level contamination. */
@@ -114,6 +121,25 @@ export const graphStackState = {
     return graphStack.at(-1)?.label ?? rootLabel()
   },
 
+  get generation(): number {
+    return graphGeneration
+  },
+
+  qualifiedId(nodeId: string): string {
+    return [
+      ...graphStack.slice(1).map((context) => context.parentNodeId),
+      nodeId,
+    ].join('_')
+  },
+
+  // Files inside any depth of a CORAL graph belong to its root execution node.
+  getExecutionNodeType(): string | undefined {
+    const stageId = graphStack[1]?.parentNodeId
+    const type = graphStack[0]?.current.nodes.find(({ id }) => id === stageId)
+      ?.data.type
+    return typeof type === 'string' ? type : undefined
+  },
+
   // ---- Read accessors ----
 
   /** Returns the top (current) context, or undefined if the stack is empty. */
@@ -140,6 +166,7 @@ export const graphStackState = {
 
   /** Resets the context stack to a single empty root context. */
   reset(): void {
+    graphGeneration++
     graphStack = [
       {
         label: rootLabel(),

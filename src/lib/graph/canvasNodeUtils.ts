@@ -1,3 +1,8 @@
+import {
+  embeddedRegistry,
+  registryBackend,
+} from '../registry/registryValidator'
+import { buildExportMeta } from './exportMeta'
 /**
  * Utilities for creating and connecting nodes on the canvas.
  * Handles the drag-to-connect flow: resolving compatible node types,
@@ -11,6 +16,7 @@ import {
   isOverloadNodeDefinition,
   isTypeCompatible,
   NodeType,
+  ORCHESTRATOR_FILE_NODES,
   SELF,
   type Argument,
   type NodeDefinitions,
@@ -19,6 +25,8 @@ import {
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
 import { handleIdToIndex, parameterHandlePath } from './handleIds'
 import {
+  isConfigurationInput,
+  parameterAtPath,
   parameterExposureForHandle,
   parameterPathLabel,
   parameterPortCoralType,
@@ -31,6 +39,28 @@ import {
   overloadInputTypes,
   overloadOutputTypes,
 } from '../registry/overloadResolution'
+
+import { isSelectionParameter, parameterSelectionOptions, parameterTreeAtPath } from '../parameters/parameterFileFormat'
+
+/** Actual choices at a named or exposed canvas endpoint, including literal instances. */
+export function selectionDomain(data: NodeDefinitions, handle: string): string[] | undefined {
+  const virtual = parameterHandlePath(handle)
+  if (virtual && 'configuration' in data && data.configuration) {
+    const leaf = parameterAtPath(data.configuration, virtual.path)
+    const parent = parameterTreeAtPath(data.configuration, virtual.path.slice(0, -1))
+    if (leaf && parent && isSelectionParameter(leaf)) return parameterSelectionOptions(parent, leaf)
+  }
+  const side = handle.startsWith('output-') ? 'outputs' : 'inputs'
+  if (virtual) return parameterExposureForHandle(data as StandardNodeDefinition, handle, virtual.direction)?.choices
+  const port = data.arguments?.[data[side]?.[handleIdToIndex(handle)] ?? -1]
+  if (port?.type !== 'selection') return undefined
+  return side === 'outputs' && 'selection_source' in data && data.selection_source
+    ? data.choices ?? port.choices : port.choices
+}
+
+export function acceptsSelection(offered: string[] | undefined, accepted: string[]): boolean {
+  return Boolean(offered?.length && offered.every(choice => accepted.includes(choice)))
+}
 
 /** A candidate node definition that can be placed as a new connected node. */
 export type CompatibleNodeOption = {
@@ -51,6 +81,7 @@ export type ConnectStartParams = {
 export type ConnectedNodeDraft = {
   options: CompatibleNodeOption[]
   sourceType: string
+  suggestedName?: string
   position: XYPosition
   connectStartParams: ConnectStartParams
 }
@@ -108,11 +139,11 @@ const cloneNodeDefinition = (
     arguments: nodeDefinition.arguments.map((argument) => ({ ...argument })),
     inputs: [...nodeDefinition.inputs],
     outputs: [...nodeDefinition.outputs],
-    ...('parameter_file' in nodeDefinition &&
-      nodeDefinition.parameter_file && {
-        parameter_file: {
-          ...nodeDefinition.parameter_file,
-          exposures: nodeDefinition.parameter_file.exposures.map(
+    ...('parameter_bindings' in nodeDefinition &&
+      nodeDefinition.parameter_bindings && {
+        parameter_bindings: {
+          ...nodeDefinition.parameter_bindings,
+          exposures: nodeDefinition.parameter_bindings.exposures.map(
             (exposure) => ({
               ...exposure,
               path: [...exposure.path],
@@ -130,11 +161,36 @@ const cloneNodeDefinition = (
     }),
   } as NodeDefinitions
 
+  const childRegistry =
+    cloned.node_type === 'network'
+      ? embeddedRegistry(cloned as StandardNodeDefinition)
+      : undefined
+  if (
+    childRegistry ||
+    (cloned.type === 'network::coral' && cloned.node_type === 'network')
+  ) {
+    return {
+      ...cloned,
+      name: cloned.name ?? (childRegistry ? cloned.type : 'CORAL'),
+      value: {
+        backend: (childRegistry && registryBackend(childRegistry)) || {
+          id: 'coral',
+        },
+        workflow: { nodes: {}, edges: {} },
+        ...buildExportMeta(),
+      },
+    }
+  }
+
   if ('value' in cloned && cloned.type === 'coral::Network') {
     // Stored network nodes keep an embedded graph that is not needed on-canvas.
     // eslint-disable-next-line no-unused-vars
     const { value, ...dataWithoutValue } = cloned
     return dataWithoutValue as NodeDefinitions
+  }
+
+  if ('selection_source' in cloned && cloned.selection_source && !cloned.choices) {
+    cloned.choices = [...(cloned.arguments[cloned.outputs[0]]?.choices ?? [])]
   }
 
   return cloned
@@ -350,6 +406,12 @@ export const getInputTypeAndName = (
 export const returnNodeName = (node: NodeDefinitions): string => {
   if (node.name) return formatSuggestedNodeName(node.name)
 
+  if (ORCHESTRATOR_FILE_NODES.has(node.type) && 'configuration' in node) {
+    const path =
+      node.configuration && parameterAtPath(node.configuration, ['path'])?.value
+    if (path) return path
+  }
+
   if (node.node_type !== NodeType.NETWORK) {
     if (isOverloadNodeDefinition(node)) {
       return formatSuggestedNodeName(node.display_name)
@@ -384,13 +446,16 @@ export const compatibleNodeOptionLabel = (
  * @param availableNodes - All available node definitions to search.
  * @param expectedInputType - Input type to match against.
  * @param excludedNodeType - Node type to skip (usually the target node itself).
+ * @param frontendScalarOnly - Only offer editable literals.
+ * @param requireExactType - Reject widening when binding backend configuration.
  * @returns List of `CompatibleNodeOption` entries, one per matching output handle for concrete nodes and one per overload family.
  */
 export const findCompatibleSourceNodesAsOptions = (
   availableNodes: NodeDefinitions[],
   expectedInputType: string | string[],
   excludedNodeType?: string,
-  frontendScalarOnly = false
+  frontendScalarOnly = false,
+  requireExactType = false
 ): CompatibleNodeOption[] => {
   const options: CompatibleNodeOption[] = []
   const expectedTypes = Array.isArray(expectedInputType)
@@ -416,7 +481,11 @@ export const findCompatibleSourceNodesAsOptions = (
       if (!outputTypes.length) continue
       if (
         !outputTypes.some((output) =>
-          expectedTypes.some((expected) => isTypeCompatible(output, expected))
+          expectedTypes.some((expected) =>
+            requireExactType
+              ? output === expected
+              : isTypeCompatible(output, expected)
+          )
         )
       )
         continue
@@ -435,8 +504,8 @@ export const findCompatibleSourceNodesAsOptions = (
  * @param connectStartParams - The handle that initiated the connection drag.
  * @param node - The node that owns the originating handle.
  * @param availableNodes - All available node definitions to search for compatible matches.
- * @returns `{ connectionType, connectionName, compatibleOptions }`, or `null` if the handle
- *   metadata cannot be resolved (e.g. invalid handle id).
+ * @returns The resolved connection, compatible options, and an optional
+ * default name for a forwarded workflow input, or `null` for an invalid handle.
  */
 export const resolveConnectionAndCompatibleNodes = (
   connectStartParams: ConnectStartParams,
@@ -445,6 +514,7 @@ export const resolveConnectionAndCompatibleNodes = (
 ): {
   connectionType: string
   connectionName: string
+  suggestedName?: string
   compatibleOptions: CompatibleNodeOption[]
 } | null => {
   const connectionInfo =
@@ -455,10 +525,30 @@ export const resolveConnectionAndCompatibleNodes = (
 
   const { connectionType, connectionName } = connectionInfo
   const connectionTypes = connectionInfo.connectionTypes ?? [connectionType]
-  const nodeType = (node.data as StandardNodeDefinition).type
+  const data = node.data as StandardNodeDefinition
+  const domain = selectionDomain(data, connectStartParams.handleId)
+  if (domain && connectStartParams.handleType === 'target') {
+    const compatibleOptions = availableNodes.flatMap(definition => {
+      if (!('selection_source' in definition) || !definition.selection_source || !domain.length) return []
+      return [{
+        nodeDefinition: { ...definition, choices: [...domain], value: domain[0] },
+        handleId: 'output-0',
+        argumentName: connectionName,
+      }]
+    })
+    return { connectionType: 'selection', connectionName, compatibleOptions, suggestedName: connectionName }
+  }
+  const nodeType = data.type
+  const parameter = parameterHandlePath(connectStartParams.handleId)
   const targetIsParameterInput =
     connectStartParams.handleType === 'target' &&
-    parameterHandlePath(connectStartParams.handleId)?.direction === 'input'
+    parameter?.direction === 'input'
+  const suggestedName =
+    targetIsParameterInput &&
+    data.workflow_inputs &&
+    parameter.path[0] === '$workflow'
+      ? formatSuggestedNodeName(parameter.path.at(-1) ?? '')
+      : undefined
   const compatibleOptions =
     connectStartParams.handleType === 'source'
       ? findCompatibleTargetNodesAsOptions(
@@ -470,10 +560,20 @@ export const resolveConnectionAndCompatibleNodes = (
           availableNodes,
           connectionTypes,
           targetIsParameterInput ? undefined : nodeType,
-          targetIsParameterInput
+          targetIsParameterInput,
+          isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
 
-  return { connectionType, connectionName, compatibleOptions }
+  return {
+    connectionType,
+    connectionName,
+    compatibleOptions: compatibleOptions.filter(option => {
+      if (connectStartParams.handleType !== 'source') return true
+      const accepted = selectionDomain(option.nodeDefinition, option.handleId)
+      return accepted === undefined || acceptsSelection(domain, accepted)
+    }),
+    ...(suggestedName && { suggestedName }),
+  }
 }
 
 /**

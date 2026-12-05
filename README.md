@@ -1,3 +1,13 @@
+# dealiiX Platform
+
+A workflow editor builds a graph from the root backend’s registry. The registry
+declares the available nodes, their ports and their editable parameters. The
+editor saves those choices as a workflow and submits that document to the
+backend. The backend validates it, selects execution targets and reports the
+run and its results. CORAL and standalone programs run behind that service.
+
+[Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md)
+
 # Installation
 
 ### Cloning the repository
@@ -32,6 +42,56 @@ Or if you already cloned the repo, use
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved
 workflow, execution service and native CORAL adapter formats.
 It includes JSON Schemas and examples for backend authors.
+
+### Use the workflow service in the desktop editor
+
+Build the desktop and launch it with an absolute backend command. Set
+`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+configuration-file support.
+
+```sh
+export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
+export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/tools/orchestrator/orchestrator"]'
+npm run build
+npm start
+```
+
+The **Settings** menu offers **Frontend Settings** and **Backend Settings**.
+**Frontend Settings** uses the existing parameter editor for the backend command,
+profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
+this private document as `frontend.config.json` in its Electron user-data
+directory, using the [frontend settings schema](schemas/desktop/frontend-settings.schema.json).
+Variables in the launch example initialize profiles that do not yet have saved
+settings. On save the desktop validates and loads the selected root backend.
+
+The desktop first discovers the backend with `backend exchange`.
+**Backend Settings** is enabled when the backend advertises `configure`.
+Saving sends the settings and their revision to the backend. A node’s gear
+edits the settings of that instance, which are saved with the workflow.
+
+Drag a selection input onto an empty part of the canvas to create and connect
+a dropdown with the choices accepted by that input. Changing the dropdown edits
+the node’s saved value. A selection can feed another input when every choice
+it offers is accepted there.
+
+**Import settings from file** opens the matching settings editor with a draft
+for review. Both settings dialogs also offer **Import from file**.
+Backend imports require a [settings document](schemas/backend-settings.schema.json)
+with an identity compatible with the active backend and its plugin.
+Saving either settings form refreshes the registry. **Import Graph** starts in
+the configured workflow directory, with the selected configuration file's
+directory as the default when the backend supports a file. Backends that publish workflow collections can open and save graphs from
+the same menu.
+
+- **Run** offers the active backend's actions. **Validate** marks verified
+  inputs and reusable stages in green. **Run new job** submits the open graph.
+  **Replay** uses the saved graph from the original run. The job table shows
+  state, logs and per-node status.
+- Use a node's gear to edit or expose a configuration entry. Open a CORAL
+  subnetwork to edit its parameter files. Free exposed inputs appear on the
+  parent stage and can be connected from the orchestrator graph.
+- On a VTK File or string node, the cube button opens the dataset in the
+  configured visualizer using a path relative to its shared data directory.
 
 ## Linting and Formatting
 
@@ -155,30 +215,26 @@ Available keys are defined in [electron/utils/storage.ts](electron/utils/storage
 - Execute `npm run dev` and open the Source tab in the Chormium dev tools (**CTRL+SHIFT+I**). Then manually add the folder containing this repository from the Workspace sub-tab. Now add your breakpoints and start debugging.
 - In Svelte code you can also use [`{@debug}`](https://svelte.dev/docs/svelte/@debug) or [`$inspect`](https://svelte.dev/docs/svelte/$inspect).
 
-# Execution modes
+# Execution through the root backend
 
-The app supports four execution modes. See the dedicated guide for each:
+The editor opens the workflow graph with the root backend registry. A graph can
+contain local and remote stages, executable stages and CORAL subnetworks when
+the root backend publishes them. See the [Python orchestrator guide](tools/orchestrator/README.md)
+for target configuration and workflow examples.
 
-| Mode                              | Description                                                                                                  | Guide                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| **Remote + Coral**                | Docker containers with Slurm and SSH, simulating a remote HPC cluster                                        | [docs/run-coral-docker.md](docs/run-coral-docker.md)                     |
-| **Remote + Coral (ImmersX)**      | Prebuilt images of the dealii-X tutorial stack (Slurm, SSH, Coral, ImmersX), for graphs with parameter files | [docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md) |
-| **Remote + Coral (real machine)** | Connect to CORAL + Slurm containers running on a real remote machine over SSH                                | [docs/remote-setup.md](docs/remote-setup.md)                             |
-| **Local + Coral**                 | Coral binary running directly on your machine, serial or single-host MPI                                     | [docs/run-coral-local.md](docs/run-coral-local.md)                       |
-| **Local + Executable**            | DealiiX executable running locally, serial or single-host MPI                                                | [docs/run-executable-local.md](docs/run-executable-local.md)             |
-| **Remote + Executable**           | Any deal.II executable run on a remote machine over SSH                                                      | [docs/run-executable-remote.md](docs/run-executable-remote.md)           |
-
-Any of these can also run as a stage of a pipeline, locally or remotely: see [docs/run-pipelines.md](docs/run-pipelines.md).
+See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).
 
 ## Settings presets
 
-A preset is a JSON file of settings values for one setup, `{ "settings": {...}, "selection": {...} }`, in the shape of the app's settings. The app reads the file named by `DEALIIX_SETTINGS_PRESET` at startup, before the window opens:
+A preset supplies desktop preferences such as connection and visualizer URLs
+using a `{ "settings": {...} }` JSON file. The app reads
+`DEALIIX_SETTINGS_PRESET` at startup. The workflow backend is configured
+through `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
 
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
-- A setting you changed in Settings keeps your value, also when the preset or its values change.
-- The preset's `selection` (location and mode) applies only when none is saved yet.
+- An existing preference you previously changed keeps your value when the preset changes.
 
-`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `DEALIIX_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none, so a fresh install starts with an empty remote target. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
+`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `DEALIIX_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
 
 ```bash
 ELECTRON_USERDATA=$(mktemp -d) DEALIIX_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start

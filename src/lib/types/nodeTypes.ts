@@ -1,3 +1,5 @@
+import type { editorSource } from '../../../protocol/workflow.mjs'
+import type { SavedWorkflow } from './executionService'
 // export enum InOutTypes {
 //   STR = 'string',
 //   BOOL = 'boolean',
@@ -9,6 +11,7 @@
 // export type ConcatNodeData = { value: string, inputsTypes: InOutTypes[], outputsTypes: InOutTypes[] }
 
 import { canonicalTypeKey } from '../registry/canonicalTypeKey'
+import type { ParameterTree } from './parameterTypes'
 
 export enum ConnectionType {
   INPUT = 'input',
@@ -24,13 +27,18 @@ export type InheritanceMetadata = {
 }
 
 export type Argument = {
+  choices?: string[]
+  port_id?: string
   connection_type: ConnectionType
   name: string
   type: Type
+  max_connections?: number | null
+  configuration_path?: string[]
 } & InheritanceMetadata
 
 /** The four scalar types that can be exposed by a frontend parameter port. */
 export type ParameterPortType =
+  | 'selection'
   | 'string'
   | 'int'
   | 'unsigned int'
@@ -39,6 +47,7 @@ export type ParameterPortType =
 
 /** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
+  choices?: string[]
   path: string[]
   type: ParameterPortType
   input: boolean
@@ -74,7 +83,19 @@ export enum NodeType {
 
 export enum TypeField {
   CORAL_NETWORK = 'coral::Network',
+  CORAL_BACKEND_NETWORK = 'network::coral',
+  ORCHESTRATOR_GENERIC_FILE = 'orchestrator::GenericFile',
+  ORCHESTRATOR_LOCAL_FILE = 'orchestrator::LocalFile',
+  ORCHESTRATOR_REMOTE_FILE = 'orchestrator::RemoteFile',
+  ORCHESTRATOR_TRANSFER = 'orchestrator::Transfer',
 }
+
+/** File declarations, including the original on-disk name. */
+export const ORCHESTRATOR_FILE_NODES: ReadonlySet<string> = new Set([
+  TypeField.ORCHESTRATOR_GENERIC_FILE,
+  TypeField.ORCHESTRATOR_LOCAL_FILE,
+  TypeField.ORCHESTRATOR_REMOTE_FILE,
+])
 
 /**
  * Node types that should not appear in the sidebar's available nodes list.
@@ -104,9 +125,10 @@ export const nodeColors = {
 }
 
 /** Border colour of a string literal marked as a parameter file. */
-export const PARAMETER_FILE_COLOR = 'darkorange'
 
 export enum Type {
+  SELECTION = 'selection',
+  ORCHESTRATOR_FILE = 'orchestrator::file',
   INT = 'int',
   UNSIGNED = 'unsigned',
   UNSIGNED_INT = 'unsigned int',
@@ -178,6 +200,9 @@ export const isTypeCompatible = (
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
 export type StandardNodeDefinition = {
+  selection_source?: true
+  choices?: string[]
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -191,6 +216,9 @@ export type StandardNodeDefinition = {
   overload_group?: string
   /** Optional user-facing label for the logical operation. */
   display_name?: string
+  /** Optional palette section, independent of class and overload metadata. */
+  palette_section?: string
+  palette_subsection?: string
   /** Optional user-facing label for one concrete operation specialization. */
   variant_name?: string
   /** Stable owner class for method-like operations exposed by a plugin. */
@@ -203,8 +231,50 @@ export type StandardNodeDefinition = {
   derived?: string[]
   value?: any
   is_valid?: boolean
-  parameter_file?: ParameterFileMetadata
+  parameter_bindings?: ParameterFileMetadata
+  /** Parameter document of the node: the registry's template, or the instance's own copy. */
+  configuration?: ParameterTree
+  configuration_exposures?: ParameterFileMetadata
+  parameter_resource?: string
+  configuration_exposable?: boolean
+  workflow_inputs?: boolean
+  hidden?: boolean
 } & InheritanceMetadata
+
+/** Operations a backend lists in its registry header. */
+export type BackendOperation =
+  | 'describe'
+  | 'configure'
+  | 'validate'
+  | 'submit'
+  | 'status'
+  | 'logs'
+  | 'outputs'
+  | 'cancel'
+  | 'pause'
+  | 'resume'
+  | 'replay'
+  | 'artifact'
+  | 'migrate'
+  | 'list_workflows'
+  | 'read_workflow'
+  | 'write_workflow'
+  | 'read_parameters'
+  | 'write_parameters'
+
+/**
+ * Backend identity from a registry's `__backend` key. A network's `backend`
+ * header carries the same fields except `operations`.
+ */
+export type BackendIdentity = {
+  id: string
+  plugin?: string
+  version?: string
+  plugins?: { id: string; version?: string }[]
+  /** `sha256:<hex>` of the registry's node definitions. */
+  registry_digest?: string
+  operations?: BackendOperation[]
+}
 
 /**
  * Returns all ancestors, including the legacy single-base field.
@@ -230,6 +300,7 @@ export type RegisteredNodes = {
  * serialized or executed.
  */
 export type OverloadNodeDefinition = {
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -275,24 +346,35 @@ export type NetworkEdges = {
  * For subgraph nodes in the protocol, use {@link SubGraphNodeDefinition}.
  */
 export type LeanStandardNode = {
+  choices?: string[]
+  stable_id?: string
   type: string
   derived?: string[]
   value?: string
   name?: string
   position?: { x: number; y: number }
-  parameter_file?: ParameterFileMetadata
+  parameter_bindings?: ParameterFileMetadata
+  configuration?: ParameterTree
+  configuration_exposures?: ParameterFileMetadata
 } & InheritanceMetadata
 
 /**
  * Full definition of a subgraph node — an encapsulated computational graph
  * that can be reused as a single node on the canvas.
- * Always has `type === TypeField.CORAL_NETWORK` and carries the embedded
- * sub-network in its `value` field.
+ * Carries the instance workflow in its `value` field.
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
-  type: TypeField.CORAL_NETWORK
+  group_ports?: { inputs: string[]; outputs: string[] }
+  group_bindings?: GroupBindings
+  stable_id?: string
+  type: string
   node_type: NodeType.NETWORK
+  configuration?: ParameterTree
+  parameter_resource?: string
+  configuration_exposable?: boolean
+  workflow_inputs?: boolean
+  hidden?: boolean
   value: Network
   name: string
   arguments: Argument[]
@@ -301,6 +383,13 @@ export type SubGraphNodeDefinition = {
   position?: { x: number; y: number }
   is_valid?: boolean
 }
+
+export type GroupPortDirection = 'inputs' | 'outputs'
+
+export type GroupBindings = Record<
+  GroupPortDirection,
+  { node: string; port: string }[]
+>
 
 /**
  * Union of all node definition types that can be placed on the canvas —
@@ -326,9 +415,16 @@ export type LeanNodes = {
  * computational graphs together with the registry JSON protocol.
  */
 export type Network = {
+  [editorSource]?: SavedWorkflow
+  /** Scope used to edit a delegated workflow from its saved signatures. */
+  editor_scope?: string
+  extensions?: Record<string, unknown>
+  required_features?: string[]
   author: string
   date_time_utc: string
   version: number
+  /** The registry header the network was built against. */
+  backend?: Omit<BackendIdentity, 'operations'>
   workflow: {
     edges: NetworkEdges
     nodes: LeanNodes
@@ -361,16 +457,12 @@ export type QualifiedNetwork = Omit<Network, 'workflow'> & {
 /**
  * Type guard to check if a protocol node is a {@link SubGraphNodeDefinition}.
  * @param node - The node to check
- * @returns True if the node is a coral::Network node with all required fields
+ * @returns True if the node declares a network workflow
  */
 export const isSubGraphNodeDefinition = (
   node: LeanNodes[string]
 ): node is SubGraphNodeDefinition => {
-  return (
-    node.type === TypeField.CORAL_NETWORK &&
-    'node_type' in node &&
-    node.node_type === NodeType.NETWORK
-  )
+  return 'node_type' in node && node.node_type === NodeType.NETWORK
 }
 
 /** Type guard for the frontend-only overload family node. */

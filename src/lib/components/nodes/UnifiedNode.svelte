@@ -55,20 +55,28 @@
 </script>
 
 <script lang="ts">
+  import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
+  import DualisticActivity from '../layout/DualisticActivity.svelte'
   import {
-    Handle,
     Position,
     useSvelteFlow,
     type NodeProps,
   } from '@xyflow/svelte'
   import Modal, { getModal } from '../layout/Modal.svelte'
+  import { parameterNodeEditorState } from '../../stores/parameterNodeEditor.svelte'
+  import {
+    findParameterExposure,
+    nodeParameterExposures,
+    parameterAtPath,
+  } from '../../parameters/parameterPorts'
+  import { saveNodeConfiguration } from '../../parameters/parameterNodeCanvas'
   import {
     nodeColors,
     ConnectionType,
     NodeType,
-    PARAMETER_FILE_COLOR,
     SELF,
     Type,
+    TypeField,
     isNumericType,
   } from '../../types/nodeTypes'
   import {
@@ -81,25 +89,36 @@
   } from '../../stores/nodes.svelte'
   import { clearConnectionCache } from '../../graph/connectionsValidation'
   import EditIcon from '../icons/EditIcon.svelte'
+  import SettingsIcon from '../icons/SettingsIcon.svelte'
   import InfoIcon from '../icons/InfoIcon.svelte'
+  import ToggleSwitch from '../layout/ToggleSwitch.svelte'
   import RefreshIcon from '../icons/RefreshIcon.svelte'
   import SuccessIcon from '../icons/SuccessIcon.svelte'
   import TrashIcon from '../icons/TrashIcon.svelte'
   import EditNodeNameModal from './EditNodeNameModal.svelte'
   import { enterSubnetwork } from '../../stores/graphNavigation.svelte'
-  import { graphHistoryState } from '../../stores/graphStack.svelte'
+  import {
+    graphHistoryState,
+    graphStackState,
+  } from '../../stores/graphStack.svelte'
+  import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
   import { toastState } from '../../stores/toastsStore.svelte'
   import OpenIcon from '../icons/OpenIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import ExplosionIcon from '../icons/ExplosionIcon.svelte'
-  import MarkIcon from '../icons/MarkIcon.svelte'
-  import ParameterFilePorts from './ParameterFilePorts.svelte'
-  import { isParameterFileName } from '../../parameters/parameterFileFormat'
+  import ConfigurationPorts from './ConfigurationPorts.svelte'
+  import GroupPortHandle from './GroupPortHandle.svelte'
   import {
-    openParameterFile,
-    parameterFileUnavailableReason,
-    useAsParameterFile,
+    isParameterLeaf,
+    isSelectionParameter,
+    parameterSelectionOptions,
+    parameterTreeAtPath,
+  } from '../../parameters/parameterFileFormat'
+  import { workflowService } from '../../stores/workflowService.svelte'
+  import {
+    openLegacyParameterResource,
+    legacyParameterResourceUnavailable,
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
@@ -139,22 +158,14 @@
     data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
       data.node_type === NodeType.PRIMITIVE
   )
-  // Only a literal's value names a file, so a marker elsewhere is ignored.
-  let isParameterFile = $derived(
-    isLiteral && Boolean((data as StandardNodeDefinition).parameter_file)
+  let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
+  let hasLegacyParameterResource = $derived(
+    ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
+      (isLiteral &&
+        !isBooleanLiteral &&
+        Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
-  let suggestsParameterFile = $derived(
-    isLiteral &&
-      !isParameterFile &&
-      [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isParameterFileName(valueForNode())
-  )
-  let color = $derived(
-    isParameterFile
-      ? PARAMETER_FILE_COLOR
-      : nodeColors[type as keyof typeof nodeColors]
-  )
-  let parameterFileUnavailable = $derived(parameterFileUnavailableReason())
+  let color = $derived(nodeColors[type as keyof typeof nodeColors])
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -201,10 +212,6 @@
       label: labels[index],
     }))
   })
-  let isVtkFile = $derived(
-    [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isVtkFileName(valueForNode())
-  )
   type ArgumentPortRows = {
     inputs: number[]
     outputs: number[]
@@ -310,10 +317,101 @@
   let nodeInfoModalId = $derived(`node-info-${id}`)
   let nodeInfoJson = $derived(JSON.stringify(data, null, 2))
   let nodeDisplayName = $derived(returnNodeName(data))
+  const stateLabels = {
+    queued: 'Waiting',
+    running: 'Running',
+    succeeded: 'Succeeded',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+  }
+  const runStatus = $derived(
+    canvasRunState.node(
+      graphStackState.generation,
+      graphStackState.qualifiedId(id),
+      workflowService.getRun,
+      workflowService.isRunPending
+    )
+  )
+  const runStatusLabel = $derived(
+    runStatus &&
+      (runStatus.error
+        ? `${stateLabels[runStatus.state]}. ${runStatus.error.message}`
+        : runStatus.reused
+          ? 'Succeeded (reused existing outputs)'
+          : stateLabels[runStatus.state])
+  )
 
   const { updateNodeData } = useSvelteFlow()
 
   let editNodeModalId = $derived(`edit-node-${id}`)
+  let configuration = $derived(
+    !isBooleanLiteral &&
+      'configuration' in data &&
+      hasNodeConfiguration(data.type)
+      ? data.configuration
+      : undefined
+  )
+  let configurationUnavailable = $derived(
+    !configuration && hasLegacyParameterResource
+      ? legacyParameterResourceUnavailable()
+      : undefined
+  )
+  let vtkFile = $derived.by(() => {
+    const path = configuration?.path
+    const fileName = isParameterLeaf(path)
+      ? path.value
+      : isLiteral && [Type.STRING, Type.STR].includes(data.type as Type)
+        ? valueForNode()
+        : undefined
+    return isVtkFileName(fileName) ? fileName : undefined
+  })
+
+  const configurationSelection = (argumentIndex: number) => {
+    const path = data.arguments[argumentIndex]?.configuration_path
+    if (!configuration || !path?.length) return null
+    const parent = parameterTreeAtPath(configuration, path.slice(0, -1))
+    const leaf = parent?.[path[path.length - 1]]
+    if (!parent || !isParameterLeaf(leaf) || !isSelectionParameter(leaf)) {
+      return null
+    }
+    return {
+      path,
+      value: leaf.value,
+      options: parameterSelectionOptions(parent, leaf),
+      input: findParameterExposure(
+        nodeParameterExposures(data as StandardNodeDefinition),
+        path
+      )?.input,
+    }
+  }
+
+  const saveConfigurationSelection = (path: string[], value: string) => {
+    if (!configuration) return
+    const next = $state.snapshot(configuration)
+    const leaf = parameterAtPath(next, path)
+    if (!leaf || leaf.value === value) return
+    leaf.value = value
+    saveNodeConfiguration(id, next)
+  }
+
+  const openConfiguration = () => {
+    if (!configuration) {
+      if (hasLegacyParameterResource)
+        void openLegacyParameterResource(id, data as StandardNodeDefinition)
+      return
+    }
+    parameterNodeEditorState.openConfiguration(
+      nodeDisplayName,
+      $state.snapshot(configuration),
+      {
+        nodeId: id,
+        configurationExposable: 'configuration_exposable' in data && data.configuration_exposable === true,
+        exposures: nodeParameterExposures(
+          $state.snapshot(data) as StandardNodeDefinition
+        ),
+      }
+    )
+  }
 
   const isValidNum = (value: string | null | undefined) => {
     // Primitive/elementary nodes may start with a null value; coerce so `.trim()` is always safe.
@@ -416,8 +514,21 @@
 <div
   class:selected-node={selected}
   class="custom-node"
+  data-run-state={runStatus?.state}
+  role="group"
+  aria-label={nodeDisplayName}
+  aria-describedby={runStatusLabel ? `node-run-status-${id}` : undefined}
+  title={runStatusLabel}
   style="--border-color: {color}"
 >
+  {#if runStatusLabel}
+    <span id={`node-run-status-${id}`} class="run-status-description">
+      {runStatusLabel}
+    </span>
+  {/if}
+  {#if runStatus?.state === 'running'}
+    <span class="run-status-spinner"><DualisticActivity /></span>
+  {/if}
   <!-- Headers -->
   <div class="node-header">
     <div style="font-size: x-small;">ID {id}</div>
@@ -425,9 +536,6 @@
       <div class="node-name" title={typeTooltip}>
         {nodeDisplayName}
       </div>
-      {#if isParameterFile}
-        <div class="node-type">parameter_file</div>
-      {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">
           <span class="overload-status" data-status={overloadStatusKind}>
@@ -474,6 +582,17 @@
       {/if}
     </div>
     <div class="node-buttons">
+      {#if configuration || hasLegacyParameterResource}
+        <button
+          class="node-button nodrag"
+          title={configurationUnavailable ?? 'Configure node'}
+          aria-label={`Configure ${nodeDisplayName}`}
+          disabled={Boolean(configurationUnavailable)}
+          onclick={openConfiguration}
+        >
+          <SettingsIcon width="20px" height="20px" />
+        </button>
+      {/if}
       {#if isNetworkNode}
         <button
           class="node-button"
@@ -482,33 +601,22 @@
         >
           <OpenIcon width="20px" height="20px" />
         </button>
-        <button
-          class="node-button"
-          title="Explode subnetwork"
-          onclick={handleExplodeSubnetwork}
-        >
-          <ExplosionIcon width="20px" height="20px" />
-        </button>
-      {:else}
-        {#if isParameterFile}
+        {#if data.type === TypeField.CORAL_NETWORK}
           <button
             class="node-button"
-            title={parameterFileUnavailable ?? 'Open parameters'}
-            aria-label="Open parameters"
-            disabled={Boolean(parameterFileUnavailable)}
-            onclick={() =>
-              openParameterFile(id, data as StandardNodeDefinition)}
+            title="Explode subnetwork"
+            onclick={handleExplodeSubnetwork}
           >
-            <OpenIcon width="20px" height="20px" />
+            <ExplosionIcon width="20px" height="20px" />
           </button>
         {/if}
-        {#if isVtkFile}
+      {:else}
+        {#if vtkFile}
           <button
             class="node-button vtk-button"
-            title={parameterFileUnavailable ?? 'Open VTK file in visualizer'}
+            title="Open VTK file in visualizer"
             aria-label="Open VTK file in visualizer"
-            disabled={Boolean(parameterFileUnavailable)}
-            onclick={() => openVtkFile(valueForNode() ?? '')}
+            onclick={() => openVtkFile(vtkFile)}
           >
             <CubeIcon width="20px" height="20px" />
           </button>
@@ -546,10 +654,7 @@
     </div>
   </div>
 
-  {#if isParameterFile}
-    <!-- Draws its own handles, each next to the row it belongs to -->
-    <ParameterFilePorts {id} data={data as StandardNodeDefinition} />
-  {:else if data.inputs.length > 0 || data.outputs.length > 0}
+  {#if data.inputs.length > 0 || data.outputs.length > 0}
     <!-- Each handle sits in its port row, so it stays level with its label -->
     <div
       class="port-columns"
@@ -572,11 +677,13 @@
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
         >
-          <Handle
+          <GroupPortHandle
+            nodeId={id}
             id={`input-${index}`}
             type="target"
             position={Position.Left}
-            class={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            portType={inputPortTypes(i, index).join(' | ')}
+            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label">
@@ -592,20 +699,62 @@
       {#each data.outputs as i, index (index)}
         {@const output =
           data.arguments.length > 0 ? outputPortInfo(i, index) : null}
+        {@const selection = output ? configurationSelection(i) : null}
         <div
           class="port-label output-port"
           style="grid-row: {(argumentPortRows.outputs[index] ?? index) + 1};"
         >
-          <Handle
+          <GroupPortHandle
+            nodeId={id}
             id={`output-${index}`}
             type="source"
             position={Position.Right}
-            class={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            portType={output?.types.join(' | ') ?? ''}
+            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if output}
-            <div class="output-label">
-              {output.name}
-            </div>
+            {#if 'selection_source' in data && data.selection_source}
+              <select
+                class="output-choice nodrag"
+                aria-label={output.name}
+                value={valueForNode()}
+                onmousedown={(event) => event.stopPropagation()}
+                onchange={(event) => {
+                  graphHistoryState.checkpoint()
+                  updateNodeData(id, { value: event.currentTarget.value })
+                }}
+              >
+                {#each data.choices ?? data.arguments[i]?.choices ?? [] as choice (choice)}
+                  <option value={choice}>{choice}</option>
+                {/each}
+              </select>
+            {:else if selection}
+              <select
+                class="output-choice nodrag"
+                aria-label={output.name}
+                value={selection.value}
+                disabled={selection.input || selection.options.length === 0}
+                onchange={(event) =>
+                  saveConfigurationSelection(
+                    selection.path,
+                    event.currentTarget.value
+                  )}
+                onmousedown={(event) => event.stopPropagation()}
+              >
+                {#if !selection.options.includes(selection.value)}
+                  <option value={selection.value} disabled
+                    >Choose an option</option
+                  >
+                {/if}
+                {#each selection.options as option (option)}
+                  <option value={option}>{option}</option>
+                {/each}
+              </select>
+            {:else}
+              <div class="output-label">
+                {output.name}
+              </div>
+            {/if}
             {#each output.types as portType (portType)}
               <div class="output-type">{displayTypeName(portType)}</div>
             {/each}
@@ -615,46 +764,41 @@
     </div>
   {/if}
 
+  <ConfigurationPorts {id} {data} />
+
   <!-- Elementary constructor / primitive literal input fields -->
-  {#if isLiteral && !isParameterFile}
-    <div class="value-row">
-      {#if data.type === Type.BOOLEAN}
-        <input
-          type="checkbox"
-          value={valueForNode()}
-          oninput={(evt) => {
+  {#if isLiteral}
+    <div class="value-row" class:nodrag={isBooleanLiteral}>
+      {#if isBooleanLiteral}
+        <ToggleSwitch
+          size="small"
+          checked={valueForNode() === 'true'}
+          ariaLabel={`Toggle ${nodeDisplayName}`}
+          title={`Toggle ${nodeDisplayName}`}
+          onchange={(event) => {
             graphHistoryState.checkpoint()
             updateNodeData(id, {
-              value: evt.currentTarget.checked ? 'true' : 'false',
+              value: (event.currentTarget as HTMLInputElement).checked
+                ? 'true'
+                : 'false',
             })
           }}
         />
-        <span>{valueForNode() === 'true' ? 'true' : 'false'}</span>
       {:else}
         <!-- All other elementary constructors -->
         <!-- onfocus/onblur bracket the edit gesture so undo restores the pre-edit value -->
         <input
           type="text"
           class:is-invalid={!isValid}
-          class:vtk-file-input={isVtkFile}
+          class:vtk-file-input={Boolean(vtkFile)}
           value={valueForNode()}
+          readonly={hasLegacyParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {
             updateNodeData(id, { value: evt.currentTarget.value })
           }}
         />
-      {/if}
-      {#if suggestsParameterFile}
-        <button
-          class="node-button"
-          title={parameterFileUnavailable ?? 'Use as parameter file'}
-          aria-label="Use as parameter file"
-          disabled={Boolean(parameterFileUnavailable)}
-          onclick={() => useAsParameterFile(id, data as StandardNodeDefinition)}
-        >
-          <MarkIcon width="20px" height="20px" />
-        </button>
       {/if}
     </div>
   {/if}
@@ -678,13 +822,54 @@
     position: relative;
     padding: 15px;
     border-radius: 5px;
-    background: var(--primary-color);
+    background: var(--node-run-bg, var(--primary-color));
     border: 2px solid var(--border-color);
     min-width: 200px;
     transition:
       box-shadow 0.18s ease,
       border-color 0.18s ease,
-      filter 0.18s ease;
+      filter 0.18s ease,
+      background-color 0.18s ease;
+  }
+
+  .custom-node[data-run-state] {
+    --node-run-bg: #fff;
+    --ternary-color: #262626;
+    --secondary-color: #ebebeb;
+    color: var(--ternary-color);
+  }
+
+  .custom-node[data-run-state='running'] {
+    --node-run-bg: #ffe2bd;
+  }
+
+  .custom-node[data-run-state='succeeded'] {
+    --node-run-bg: #d8f3dc;
+  }
+
+  .custom-node[data-run-state='failed'] {
+    --node-run-bg: #f6b0b0;
+  }
+
+  .run-status-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .run-status-spinner {
+    position: absolute;
+    inset-block-start: -0.6rem;
+    inset-inline-end: 0.55rem;
+    inline-size: 1rem;
+    block-size: 1rem;
+    padding: 0.12rem;
+    border-radius: 50%;
+    background: var(--node-run-bg);
+    pointer-events: none;
   }
 
   .selected-node {
@@ -760,13 +945,6 @@
     font-weight: bold;
     text-align: center;
     cursor: help;
-    overflow-wrap: anywhere;
-  }
-
-  .node-type {
-    font-family: monospace;
-    font-size: smaller;
-    text-align: center;
     overflow-wrap: anywhere;
   }
 
@@ -847,10 +1025,6 @@
   .value-row input[type='text'] {
     flex: 1;
     min-width: 0;
-  }
-
-  .value-row .node-button {
-    align-self: center;
   }
 
   input.vtk-file-input {
@@ -948,6 +1122,20 @@
   .output-label {
     font-weight: bold;
     text-align: right;
+  }
+
+  .output-choice {
+    width: 100%;
+    padding: 0.2rem 0.4rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--secondary-color);
+    color: inherit;
+  }
+
+  .output-choice:hover:not(:disabled) {
+    border-color: var(--border-color-hover);
+    cursor: pointer;
   }
 
   .output-type {

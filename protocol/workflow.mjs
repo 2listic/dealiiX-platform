@@ -34,11 +34,11 @@ const error = (message, code = 'invalid_network', location = {}) => {
   throw Object.assign(new Error(message), { code, ...location })
 }
 
-function parameterValues(tree) {
+function parameterValues(tree, original = {}) {
   return mapValues(
     Object.fromEntries(entries(tree).filter(([key]) => key !== '__extra')),
-    (entry) =>
-      typeof entry?.value === 'string' ? entry.value : parameterValues(entry)
+    (entry, key) =>
+      typeof entry?.value === 'string' ? originalValue(entry.value, original?.[key]) : parameterValues(entry, original?.[key])
   )
 }
 
@@ -108,7 +108,7 @@ function identities(nodes) {
 
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
-function groupBoundary(graph, definitions) {
+function groupBoundary(graph, definitions, editor = false, sharedOutputs = false) {
   const args = []
   const result = {
     arguments: args,
@@ -151,8 +151,9 @@ function groupBoundary(graph, definitions) {
         })
       }
       for (const c of candidates) {
+        const canShare = sharedOutputs && direction === 'outputs' && c.argument.max_connections == null
         if (
-          Object.values(graph.edges).some(
+          !canShare && Object.values(graph.edges).some(
             (e) => String(e[side]) === key && e[c.field] === c.index
           )
         )
@@ -172,6 +173,7 @@ function groupBoundary(graph, definitions) {
       const ix = args.length
       args.push({
         ...pick(r.argument, ['name', 'type', 'bases', 'base', 'choices']),
+        ...(editor && pick(r.argument, ['max_connections'])),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'
@@ -191,6 +193,43 @@ function groupBoundary(graph, definitions) {
 
 function groupPortIds(bindings) {
   return bindings.map((ep) => JSON.stringify([ep.node, ep.port]))
+}
+
+// Compact the editor's positional interface without changing the saved
+// endpoint IDs or the native boundary used by the execution adapters.
+function editorBoundary(boundary, bindings) {
+  const selected = {}
+  const argumentDirections = new Map()
+  for (const [, direction] of sides) {
+    const candidates = groupPortIds(boundary.bindings[direction])
+    selected[direction] = groupPortIds(bindings[direction]).map((id) => {
+      const index = candidates.indexOf(id)
+      if (index < 0) error('Invalid group binding: ' + id)
+      const argument = boundary[direction][index]
+      const directions = argumentDirections.get(argument) ?? new Set()
+      directions.add(direction)
+      argumentDirections.set(argument, directions)
+      return argument
+    })
+  }
+  const argumentsArray = []
+  const indexMap = new Map()
+  for (const [index, argument] of boundary.arguments.entries()) {
+    const directions = argumentDirections.get(index)
+    if (!directions) continue
+    indexMap.set(index, argumentsArray.length)
+    argumentsArray.push({
+      ...argument,
+      connection_type: directions.size === 2 ? 'pass_through'
+        : directions.has('inputs') ? 'input' : 'output',
+    })
+  }
+  return {
+    arguments: argumentsArray,
+    inputs: selected.inputs.map((i) => indexMap.get(i)),
+    outputs: selected.outputs.map((i) => indexMap.get(i)),
+    bindings,
+  }
 }
 
 /** Inline transparent groups for services whose scheduler executes leaves. */
@@ -257,15 +296,74 @@ export function flattenGroups(workflow, registry) {
   return { nodes, edges }
 }
 
+// Keep the source alongside editor objects. Symbols survive object spread but
+// never enter JSON when submitting a native document or saving a project.
+export const editorSource = Symbol('saved workflow')
+export const editorScopes = Symbol('editor registry scopes')
+
+function savedDefinition(type, signature) {
+  const definition = { type, node_type: 'void_function', hidden: true, arguments: [], inputs: [], outputs: [] }
+  for (const [, direction] of sides) {
+    for (const [id, port] of entries(signature[direction])) {
+      definition[direction].push(definition.arguments.length)
+      definition.arguments.push({ ...port, port_id: id, connection_type: direction.slice(0, -1) })
+    }
+  }
+  return definition
+}
+
+export function editorDefinitions(document, registry) {
+  registry = editorRegistry(registry)
+  const scopes = new Map()
+  function scopeRegistry(graph, scope, live) {
+    const signatures = document.registries[scope]
+    if (!signatures) error('Missing registry scope: ' + scope)
+    const result = scopes.get(scope) ?? Object.assign(Object.create(null), live)
+    scopes.set(scope, result)
+    function add(nodes) {
+      for (const node of Object.values(nodes)) {
+        if (node.kind === 'group') {
+          add(node.workflow.nodes)
+          continue
+        }
+        if (!has(signatures, node.type)) error('Missing saved signature: ' + node.type)
+        const definition = result[node.type] ?? savedDefinition(node.type, signatures[node.type])
+        if (node.choices && !live?.[node.type]) definition.selection_source = true
+        if (node.kind === 'delegated') {
+          const child = scopeRegistry(node.workflow, node.registry, live?.[node.type]?.value?.registry)
+          result[node.type] = { ...definition, node_type: 'network', value: { ...definition.value, registry: child } }
+        } else {
+          result[node.type] = definition
+        }
+      }
+    }
+    add(graph.nodes)
+    return result
+  }
+  const root = scopeRegistry(document.workflow, document.registry, registry)
+  Object.defineProperty(root, editorScopes, { value: scopes })
+  return root
+}
+
+function originalValue(value, previous) {
+  return previous !== undefined && typeof previous !== 'string' && typeof value === 'string' && value === JSON.stringify(previous)
+    ? previous : value
+}
+
 export function saveWorkflow(network, registry) {
   registry = editorRegistry(registry)
-  const root = registry.__backend.id
+  const origin = network[editorSource]
+  const root = origin?.registry ?? registry.__backend.id
+  const orchestrated = registry.__backend?.id === 'orchestrator' || root === 'orchestrator'
   const registries = Object.create(null)
-  function save(graph, scope, definitions) {
+  function save(graph, scope, definitions, original) {
     const signatures = (registries[scope] ??= Object.create(null))
     const source = graph.nodes
     const interfaces = Object.create(null)
     const nodes = mapValues(source, (node, key) => {
+      const prior = original?.nodes[key]
+      const sameType = prior && (prior.type === node.type || (prior.kind === 'group' && !prior.type))
+      const previous = sameType && (prior.id ?? key) === (node.stable_id ?? key) ? prior : undefined
       const child = node.value?.workflow
       const current =
         child && !has(definitions, node.type)
@@ -274,7 +372,13 @@ export function saveWorkflow(network, registry) {
       const delegated = Boolean(current.value?.registry)
       const group = child && !delegated
       const definition = group ? { ...current, ...node } : current
-      const boundary = group ? groupBoundary(child, definitions) : undefined
+      const candidate = group
+        ? groupBoundary(child, definitions, Boolean(node.group_bindings),
+            Boolean(node.group_bindings) && scope === root && orchestrated)
+        : undefined
+      const boundary = group && node.group_bindings
+        ? editorBoundary(candidate, node.group_bindings)
+        : candidate
       interfaces[key] = Object.fromEntries(
         sides.map(([, d]) => [
           d,
@@ -293,17 +397,17 @@ export function saveWorkflow(network, registry) {
         saved.configuration = parameterValues({
           ...current.configuration,
           ...node.configuration,
-        })
+        }, previous?.configuration)
       if (node.stable_id !== undefined) saved.id = node.stable_id
       if (child) {
         const childScope = delegated
-          ? JSON.stringify([scope, node.type])
+          ? (previous?.registry ?? JSON.stringify([scope, node.type]))
           : scope
         if (delegated) saved.registry = childScope
         saved.workflow = save(
           child,
           childScope,
-          delegated ? current.value.registry : definitions
+          delegated ? (registry[editorScopes]?.get(childScope) ?? current.value.registry) : definitions, previous?.workflow
         )
         const metadata = pick(node.value, ['plugin', 'backend'])
         if (metadata.backend)
@@ -320,7 +424,7 @@ export function saveWorkflow(network, registry) {
           }
         }
       } else if (node.value !== undefined || current.value !== undefined) {
-        saved.value = node.value ?? current.value ?? null
+        saved.value = originalValue(node.value ?? current.value ?? null, previous?.value)
       }
       return saved
     })
@@ -338,7 +442,7 @@ export function saveWorkflow(network, registry) {
     )
     return { nodes, edges }
   }
-  const workflow = save(network.workflow, root, registry)
+  const workflow = save(network.workflow, root, registry, origin?.workflow)
   return {
     version: 1,
     registry: root,
@@ -350,6 +454,7 @@ export function saveWorkflow(network, registry) {
 
 export function openWorkflow(document, registry, editor = false) {
   registry = editorRegistry(registry)
+  const orchestrated = registry.__backend?.id === 'orchestrator' || document.registry === 'orchestrator'
   if (
     !editor &&
     document.required_features?.some(
@@ -398,26 +503,34 @@ export function openWorkflow(document, registry, editor = false) {
         })
         node.value = {
           ...saved.metadata,
+          ...(editor && nested && { editor_scope: saved.registry }),
           workflow: open(
             saved.workflow,
             nested ? saved.registry : scope,
-            nested ? live.value?.registry : definitions,
+            nested ? (registry[editorScopes]?.get(saved.registry) ?? live.value?.registry) : definitions,
             qid + '_',
             paths[qid]
           ),
         }
         if (!nested) {
-          const boundary = groupBoundary(node.value.workflow, definitions)
+          const sharedOutputs = editor && scope === document.registry && orchestrated
+          const candidate = groupBoundary(node.value.workflow, definitions, editor, sharedOutputs)
+          const bindings = editor
+            ? Object.fromEntries(sides.map(([, direction]) =>
+                [direction, Object.values(saved[direction])]
+              ))
+            : candidate.bindings
+          const boundary = editor ? editorBoundary(candidate, bindings) : candidate
           Object.assign(
             node,
             pick(boundary, ['inputs', 'outputs', 'arguments'])
           )
           const named = {}
           for (const [, direction] of sides) {
-            const bindings = boundary.bindings[direction]
-            named[direction] = groupPortIds(bindings)
+            const endpoints = boundary.bindings[direction]
+            named[direction] = groupPortIds(endpoints)
             for (const [id, ep] of entries(saved[direction])) {
-              const i = bindings.findIndex(
+              const i = endpoints.findIndex(
                 (b) => b.node === ep.node && b.port === ep.port
               )
               if (i < 0) error('Invalid group binding: ' + id)
@@ -425,6 +538,7 @@ export function openWorkflow(document, registry, editor = false) {
             }
           }
           node.group_ports = named
+          if (editor) node.group_bindings = bindings
           interfaces[key] = node
         }
       }

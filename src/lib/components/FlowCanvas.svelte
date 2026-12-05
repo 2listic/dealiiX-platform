@@ -30,6 +30,8 @@
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
+  import { clearConnectedExposures, groupPortKey } from '../graph/groupExposure'
+  import { isShareableGroupOutput } from '../graph/networkNode'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
     graphStackState,
@@ -45,7 +47,7 @@
     isTargetHandleConnected,
   } from '../graph/connectionsValidation'
   import { onDragOver, onDrop } from '../graph/dragAndDrop'
-  import { NodeType } from '../types/nodeTypes'
+  import { NodeType, type NodeDefinitions } from '../types/nodeTypes'
   import { returnNodeName } from '../graph/canvasNodeUtils'
   import EditIcon from './icons/EditIcon.svelte'
   import Button from './layout/Button.svelte'
@@ -183,13 +185,11 @@
     name: string,
     mode: SelectionSubgraphMode = 'create'
   ) => {
+    const result = await collapseSelectionToSubnetwork(name, mode)
+    if (!result) return
     graphHistoryState.checkpoint()
-    const { newNodes, newEdges } = await collapseSelectionToSubnetwork(
-      name,
-      mode
-    )
-    setNodes(newNodes)
-    setEdges(newEdges)
+    setNodes(result.newNodes)
+    setEdges(result.newEdges)
   }
 
   // Records which handle the user started dragging from so it is available
@@ -254,6 +254,17 @@
       connectStartParams = null
       return
     }
+    if (
+      connectStartParams.handleId &&
+      !isShareableGroupOutput(node.data as NodeDefinitions, connectStartParams.handleId) &&
+      Object.hasOwn(
+        graphStackState.getTopContext()?.lockedGroupPorts ?? {},
+        groupPortKey(node, connectStartParams.handleId)
+      )
+    ) {
+      connectStartParams = null
+      return
+    }
 
     // Guard: target handles only accept one incoming edge.
     if (
@@ -289,7 +300,8 @@
       connectStartParams = null
       return
     }
-    const { connectionType, connectionName, compatibleOptions } = resolved
+    const { connectionType, connectionName, compatibleOptions, suggestedName } =
+      resolved
 
     if (compatibleOptions.length === 0) {
       connectStartParams = null
@@ -303,6 +315,7 @@
     connectedNodeDraft = {
       options: compatibleOptions,
       sourceType: connectionType,
+      suggestedName,
       position,
       connectStartParams,
     }
@@ -315,7 +328,7 @@
         connectedNodeDraft.connectStartParams.handleType === 'source' &&
         node.data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR
           ? returnNodeName(compatibleOptions[0].nodeDefinition)
-          : formatSuggestedNodeName(connectionName)
+          : (suggestedName ?? formatSuggestedNodeName(connectionName))
       createConnectedNode(compatibleOptions[0], autoCreateName)
       return
     }
@@ -343,13 +356,14 @@
       )
 
       addNode(newNode)
-      addEdge(
-        buildEdgeForNewNode(
-          connectedNodeDraft.connectStartParams,
-          newNode.id,
-          option.handleId
-        )
+      const edge = buildEdgeForNewNode(
+        connectedNodeDraft.connectStartParams,
+        newNode.id,
+        option.handleId
       )
+      addEdge(edge)
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), edge))
       clearConnectionCache()
 
       connectedNodeDraft = null
@@ -403,8 +417,13 @@
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
-    onconnect={() => {
+    onbeforeconnect={(connection) => {
       graphHistoryState.checkpoint()
+      return connection
+    }}
+    onconnect={(connection) => {
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), connection))
       clearConnectionCache()
       connectStartParams = null
     }}
@@ -501,6 +520,7 @@
   modalId={createConnectedNodeModalId}
   options={connectedNodeDraft?.options ?? []}
   sourceType={connectedNodeDraft?.sourceType ?? ''}
+  suggestedName={connectedNodeDraft?.suggestedName}
   onCreate={createConnectedNode}
   onCancel={() => {
     connectedNodeDraft = null
@@ -519,6 +539,7 @@
 
 <style>
   .flow-canvas {
+    position: relative;
     width: 100%;
     height: 100%;
   }
