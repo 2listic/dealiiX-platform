@@ -1,7 +1,7 @@
 import type { Connection, Edge, Node } from '@xyflow/svelte'
 import type { GroupPortDirection, NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle } from './handleIds'
-import { portId, type GroupExposure } from './networkNode'
+import { isShareableGroupOutput, portId, type GroupExposure } from './networkNode'
 
 /** Canvas-only preferences. The group serializes these as boundary bindings. */
 type ExposedNode = Node & { data: { group_exposure?: Record<string, string> } }
@@ -65,7 +65,7 @@ export function explicitGroupExposure(
         : data[direction]
             .map((_, i) => `${prefix}-${i}`)
             .find((candidate) => portId(data, direction, candidate) === named)
-      if (handle && !connected.has(`${node.id}::${handle}`))
+      if (handle && (!connected.has(`${node.id}::${handle}`) || isShareableGroupOutput(data, handle)))
         exposed.set(`${node.id}::${handle}`, id)
     }
   }
@@ -79,7 +79,8 @@ export function clearConnectedExposures(
   return nodes.map((node) =>
     connectionPorts(connection).reduce(
       (current, [id, handle]) =>
-        id === current.id && getGroupExposure(current, handle) !== undefined
+        id === current.id && getGroupExposure(current, handle) !== undefined &&
+          !isShareableGroupOutput(current.data as NodeDefinitions, handle)
           ? setGroupExposure(current, handle, undefined)
           : current,
       node

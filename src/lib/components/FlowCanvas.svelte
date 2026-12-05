@@ -31,6 +31,7 @@
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
   import { clearConnectedExposures, groupPortKey } from '../graph/groupExposure'
+  import { isShareableGroupOutput } from '../graph/networkNode'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
     graphStackState,
@@ -46,7 +47,7 @@
     isTargetHandleConnected,
   } from '../graph/connectionsValidation'
   import { onDragOver, onDrop } from '../graph/dragAndDrop'
-  import { NodeType } from '../types/nodeTypes'
+  import { NodeType, type NodeDefinitions } from '../types/nodeTypes'
   import { returnNodeName } from '../graph/canvasNodeUtils'
   import EditIcon from './icons/EditIcon.svelte'
   import Button from './layout/Button.svelte'
@@ -255,6 +256,7 @@
     }
     if (
       connectStartParams.handleId &&
+      !isShareableGroupOutput(node.data as NodeDefinitions, connectStartParams.handleId) &&
       Object.hasOwn(
         graphStackState.getTopContext()?.lockedGroupPorts ?? {},
         groupPortKey(node, connectStartParams.handleId)

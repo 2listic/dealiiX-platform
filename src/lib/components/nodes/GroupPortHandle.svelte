@@ -7,7 +7,7 @@
     setGroupExposure,
   } from '../../graph/groupExposure'
   import { edgeHandle } from '../../graph/handleIds'
-  import { portId } from '../../graph/networkNode'
+  import { isShareableGroupOutput, portId } from '../../graph/networkNode'
   import { getEdges, getNodes, setNodes } from '../../stores/nodes.svelte'
   import {
     graphHistoryState,
@@ -44,15 +44,18 @@
         (edge) => edge[type] === nodeId && edgeHandle(edge, type) === id
       )
   )
+  const blockedByInternalEdge = $derived(
+    connected && nodeData && !isShareableGroupOutput(nodeData, id)
+  )
   const reason = $derived(
     locked !== undefined
       ? 'Already connected or exposed on the parent canvas.'
-      : connected
+      : blockedByInternalEdge
         ? 'A port connected inside this group cannot also be exposed.'
         : undefined
   )
   const exposed = $derived(
-    Boolean(node && !connected && getGroupExposure(node, id) !== undefined)
+    Boolean(node && !blockedByInternalEdge && getGroupExposure(node, id) !== undefined)
   )
 
   function toggle(event: MouseEvent | KeyboardEvent) {

@@ -108,7 +108,7 @@ function identities(nodes) {
 
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
-function groupBoundary(graph, definitions, editor = false) {
+function groupBoundary(graph, definitions, editor = false, sharedOutputs = false) {
   const args = []
   const result = {
     arguments: args,
@@ -151,8 +151,9 @@ function groupBoundary(graph, definitions, editor = false) {
         })
       }
       for (const c of candidates) {
+        const canShare = sharedOutputs && direction === 'outputs' && c.argument.max_connections == null
         if (
-          Object.values(graph.edges).some(
+          !canShare && Object.values(graph.edges).some(
             (e) => String(e[side]) === key && e[c.field] === c.index
           )
         )
@@ -353,6 +354,7 @@ export function saveWorkflow(network, registry) {
   registry = editorRegistry(registry)
   const origin = network[editorSource]
   const root = origin?.registry ?? registry.__backend.id
+  const orchestrated = registry.__backend?.id === 'orchestrator' || root === 'orchestrator'
   const registries = Object.create(null)
   function save(graph, scope, definitions, original) {
     const signatures = (registries[scope] ??= Object.create(null))
@@ -371,7 +373,8 @@ export function saveWorkflow(network, registry) {
       const group = child && !delegated
       const definition = group ? { ...current, ...node } : current
       const candidate = group
-        ? groupBoundary(child, definitions, Boolean(node.group_bindings))
+        ? groupBoundary(child, definitions, Boolean(node.group_bindings),
+            Boolean(node.group_bindings) && scope === root && orchestrated)
         : undefined
       const boundary = group && node.group_bindings
         ? editorBoundary(candidate, node.group_bindings)
@@ -451,6 +454,7 @@ export function saveWorkflow(network, registry) {
 
 export function openWorkflow(document, registry, editor = false) {
   registry = editorRegistry(registry)
+  const orchestrated = registry.__backend?.id === 'orchestrator' || document.registry === 'orchestrator'
   if (
     !editor &&
     document.required_features?.some(
@@ -509,7 +513,8 @@ export function openWorkflow(document, registry, editor = false) {
           ),
         }
         if (!nested) {
-          const candidate = groupBoundary(node.value.workflow, definitions, editor)
+          const sharedOutputs = editor && scope === document.registry && orchestrated
+          const candidate = groupBoundary(node.value.workflow, definitions, editor, sharedOutputs)
           const bindings = editor
             ? Object.fromEntries(sides.map(([, direction]) =>
                 [direction, Object.values(saved[direction])]
