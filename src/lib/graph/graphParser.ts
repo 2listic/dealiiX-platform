@@ -78,13 +78,14 @@ export const loadGraphFromProtocol = async (
 ): Promise<string[]> => {
   const networkNodes = await addNetworkNodesFromGraph(nodes)
 
+  // Resolve the new canvas before replacing the current workflow.
+  const xyflowNodes = nodesFromProtocolToFlow(nodes)
+  const xyFlowEdges = edgesFromProtocolToFlow(edges)
+
   // Reset then load (ensures UI updates correctly)
   setNodes([])
   setEdges([])
-
-  const xyflowNodes = nodesFromProtocolToFlow(nodes)
   setNodes(xyflowNodes)
-  const xyFlowEdges = edgesFromProtocolToFlow(edges)
   setEdges(xyFlowEdges)
   updateLastNodeId()
 

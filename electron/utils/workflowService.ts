@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   BrowserWindow,
@@ -22,6 +21,7 @@ import type {
   SettingsTarget,
 } from '../../src/lib/types/settingsFile.js'
 import { pickSettingsFile } from './settingsFiles.js'
+import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
 
 const terminal = new Set(['succeeded', 'failed', 'cancelled'])
 const mutations = new Set([
@@ -200,7 +200,15 @@ export function registerWorkflowService(
     return directory ? join(directory, basename(name)) : basename(name)
   })
 
-  ipcMain.handle('workflow:open', async (event): Promise<string | null> => {
+  ipcMain.handle('workflow:read-local', (_event, file: string) =>
+    readLocalWorkflow(file)
+  )
+
+  ipcMain.handle('workflow:save-local', (_event, target, content, expectedRevision) =>
+    saveLocalWorkflow(target, content, expectedRevision)
+  )
+
+  ipcMain.handle('workflow:open', async (event) => {
     const session = active
     if (!session) throw new Error('No workflow backend is configured')
     const options: OpenDialogOptions = {
@@ -214,7 +222,7 @@ export function registerWorkflowService(
       ? await dialog.showOpenDialog(parent, options)
       : await dialog.showOpenDialog(options)
     if (session !== active) return null
-    return canceled || !filePaths[0] ? null : readFile(filePaths[0], 'utf8')
+    return canceled || !filePaths[0] ? null : readLocalWorkflow(filePaths[0])
   })
 
   const call = async (

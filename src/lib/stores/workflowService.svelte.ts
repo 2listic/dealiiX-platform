@@ -17,6 +17,7 @@ import {
   type ParameterRevision,
   type ExecutionReply,
   type ExecutionRequest,
+  type LocalWorkflowSource,
   type RegistryDocument,
   type RunStatus,
   type RunArtifact,
@@ -289,10 +290,10 @@ export const workflowService = {
     acceptRegistry(reply.result)
   },
 
-  async openGraph(): Promise<WorkflowDocument | null> {
-    const text = await window.electron.workflow.openWorkflow()
-    if (text === null) return null
-    return migrateGraph(JSON.parse(text))
+  async openGraph(): Promise<{ network: WorkflowDocument; source: LocalWorkflowSource } | null> {
+    const opened = await window.electron.workflow.openWorkflow()
+    if (opened === null) return null
+    return { network: await migrateGraph(JSON.parse(opened.content)), source: opened.source }
   },
 
   async validate(network: WorkflowDocument): Promise<ValidationResult> {
