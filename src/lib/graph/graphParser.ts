@@ -551,6 +551,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         node_type: data.node_type,
         name: data.name,
         ...(data.group_ports && { group_ports: data.group_ports }),
+        ...(data.group_bindings && { group_bindings: data.group_bindings }),
         arguments: data.arguments,
         inputs: data.inputs,
         outputs: data.outputs,

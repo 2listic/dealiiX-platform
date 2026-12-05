@@ -16,10 +16,11 @@ import {
   type StandardNodeDefinition,
   TypeField,
   type SubGraphNodeDefinition,
+  type GroupPortDirection,
 } from '../types/nodeTypes'
 import { parseGraphToProtocol } from './graphParser'
 import { getRegistryBackend } from '../stores/registryStore.svelte'
-import { parameterHandle } from './handleIds'
+import { handleIdToIndex, parameterHandle } from './handleIds'
 import {
   parameterExposureArgument,
   parameterInputExposures,
@@ -60,6 +61,35 @@ export type BoundaryAnalysis = HandleMaps & {
   outputsArray: number[]
 }
 
+export type GroupExposure = Map<string, string>
+
+export function portId(data: NodeDefinitions, direction: GroupPortDirection, handle: string): string | undefined {
+  if (handle.startsWith(`parameter-${direction.slice(0, -1)}-`)) return handle
+  const index = handleIdToIndex(handle)
+  const argument = data[direction][index]
+  if (argument === -1) return 'self'
+  if (argument === undefined) return undefined
+  const definition = data.arguments[argument]
+  return ('group_ports' in data ? data.group_ports?.[direction][index] : undefined)
+    ?? definition?.port_id ?? definition?.name ?? `arg-${argument}`
+}
+
+export function internalGroupHandles(nodes: Node[], definition: SubGraphNodeDefinition): HandleMaps['networkInputToInternalHandle'][] {
+  return (['inputs', 'outputs'] as const).map((direction) => {
+    const endpoints: HandleMaps['networkInputToInternalHandle'] = {}
+    definition.group_bindings?.[direction].forEach((endpoint, index) => {
+      const node = nodes.find(({ id, data }) => (data.stable_id ?? id) === endpoint.node)
+      if (!node) return
+      const data = node.data as NodeDefinitions
+      const handles = data[direction].map((_, i) => `${direction.slice(0, -1)}-${i}`)
+      const handle = endpoint.port.startsWith('parameter-') ? endpoint.port
+        : handles.find((candidate) => portId(data, direction, candidate) === endpoint.port)
+      if (handle) endpoints[index] = {nodeId: node.id, handleId: handle}
+    })
+    return endpoints
+  })
+}
+
 /**
  * Creates a new network node definition from the provided graph by identifying free (unconnected)
  * inputs and outputs and encapsulating the entire graph structure.
@@ -72,13 +102,14 @@ export type BoundaryAnalysis = HandleMaps & {
 export const createNetworkNodeDefinition = (
   name: string,
   currentNodes: Node[],
-  currentEdges: Edge[]
+  currentEdges: Edge[],
+  exposed?: GroupExposure
 ): SubGraphNodeDefinition => {
-  const boundary = analyzeNetworkBoundary(currentNodes, currentEdges)
+  const boundary = analyzeNetworkBoundary(currentNodes, currentEdges, exposed)
   const value = parseGraphToProtocol(currentNodes, currentEdges)
   const backendId = getRegistryBackend()?.id
   if (backendId) value.backend = { id: backendId }
-  return {
+  const definition: SubGraphNodeDefinition = {
     type: TypeField.CORAL_NETWORK,
     node_type: NodeType.NETWORK,
     name,
@@ -88,6 +119,21 @@ export const createNetworkNodeDefinition = (
     value,
     is_valid: true,
   }
+  if (exposed) {
+    const nodes = new Map(lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [node.id, node]))
+    const bindings = (direction: GroupPortDirection, handles: HandleMaps['networkInputToInternalHandle']) =>
+      Object.values(handles).map(({nodeId, handleId}) => {
+        const node = nodes.get(nodeId)!
+        const data = node.data as NodeDefinitions
+        const endpoint = {node: data.stable_id ?? nodeId, port: portId(data, direction, handleId)!}
+        return {id: exposed.get(`${nodeId}::${handleId}`) || JSON.stringify([endpoint.node, endpoint.port]), endpoint}
+      })
+    const inputs = bindings('inputs', boundary.networkInputToInternalHandle)
+    const outputs = bindings('outputs', boundary.networkOutputToInternalHandle)
+    definition.group_bindings = {inputs: inputs.map(({endpoint}) => endpoint), outputs: outputs.map(({endpoint}) => endpoint)}
+    definition.group_ports = {inputs: inputs.map(({id}) => id), outputs: outputs.map(({id}) => id)}
+  }
+  return definition
 }
 
 /**
@@ -102,7 +148,8 @@ export const createNetworkNodeDefinition = (
  */
 export const analyzeNetworkBoundary = (
   currentNodes: Node[],
-  currentEdges: Edge[]
+  currentEdges: Edge[],
+  exposed?: GroupExposure
 ): BoundaryAnalysis => {
   // Identify free inputs and outputs.
   // We'll collect them with their node ID for sorting
@@ -127,6 +174,7 @@ export const analyzeNetworkBoundary = (
       ...(argument.choices && { choices: [...argument.choices] }),
       name: argument.name,
       type: argument.type,
+      ...(argument.max_connections !== undefined && { max_connections: argument.max_connections }),
       ...(bases.length && { bases }),
     }
   }
@@ -164,6 +212,7 @@ export const analyzeNetworkBoundary = (
 
   for (const node of sortedNodes) {
     const nodeData = node.data as NodeDefinitions
+    const visible = (handle: string) => !exposed || exposed.has(`${node.id}::${handle}`)
 
     // Check for free inputs
     if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
@@ -175,7 +224,7 @@ export const analyzeNetworkBoundary = (
         )
 
         if (
-          !isConnected &&
+          !isConnected && visible(targetHandle) &&
           nodeData.arguments &&
           nodeData.arguments[argIndex]
         ) {
@@ -209,7 +258,7 @@ export const analyzeNetworkBoundary = (
             edge.source === node.id && edge.sourceHandle === sourceHandle
         )
 
-        if (!isConnected) {
+        if (!isConnected && visible(sourceHandle)) {
           // Handle SELF outputs (argIndex === -1)
           if (argIndex === -1) {
             const data = nodeData as StandardNodeDefinition
@@ -264,7 +313,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.target === node.id && edge.targetHandle === handle
       )
-      if (!isConnected) {
+      if (!isConnected && visible(handle)) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),
@@ -278,7 +327,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.source === node.id && edge.sourceHandle === handle
       )
-      if (!isConnected) {
+      if (!isConnected && visible(handle)) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),

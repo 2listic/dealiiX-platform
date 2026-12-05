@@ -30,6 +30,7 @@
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
+  import { clearConnectedExposures, groupPortKey } from '../graph/groupExposure'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
     graphStackState,
@@ -252,6 +253,16 @@
       connectStartParams = null
       return
     }
+    if (
+      connectStartParams.handleId &&
+      Object.hasOwn(
+        graphStackState.getTopContext()?.lockedGroupPorts ?? {},
+        groupPortKey(node, connectStartParams.handleId)
+      )
+    ) {
+      connectStartParams = null
+      return
+    }
 
     // Guard: target handles only accept one incoming edge.
     if (
@@ -343,13 +354,14 @@
       )
 
       addNode(newNode)
-      addEdge(
-        buildEdgeForNewNode(
-          connectedNodeDraft.connectStartParams,
-          newNode.id,
-          option.handleId
-        )
+      const edge = buildEdgeForNewNode(
+        connectedNodeDraft.connectStartParams,
+        newNode.id,
+        option.handleId
       )
+      addEdge(edge)
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), edge))
       clearConnectionCache()
 
       connectedNodeDraft = null
@@ -403,8 +415,13 @@
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
-    onconnect={() => {
+    onbeforeconnect={(connection) => {
       graphHistoryState.checkpoint()
+      return connection
+    }}
+    onconnect={(connection) => {
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), connection))
       clearConnectionCache()
       connectStartParams = null
     }}

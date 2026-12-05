@@ -6,7 +6,8 @@
   unmark it, edit the value and mark it again.
 -->
 <script lang="ts">
-  import { Handle, Position } from '@xyflow/svelte'
+  import { Position } from '@xyflow/svelte'
+  import GroupPortHandle from './GroupPortHandle.svelte'
   import UnmarkIcon from '../icons/UnmarkIcon.svelte'
   import type { StandardNodeDefinition } from '../../types/nodeTypes'
   import { confirmUnmarkParameterFile } from '../../parameters/parameterNodeActions'
@@ -41,7 +42,8 @@
 {#if !inlineConfiguration}
   <div class="row path-row">
     {#each data.inputs as i, index (i)}
-      <Handle id={`input-${index}`} type="target" position={Position.Left} />
+      <GroupPortHandle nodeId={id} id={`input-${index}`} type="target"
+        position={Position.Left} portType={data.arguments[i]?.type ?? ''} />
     {/each}
     <input
       type="text"
@@ -60,7 +62,8 @@
       <UnmarkIcon width="20px" height="20px" />
     </button>
     {#each data.outputs as o, index (o)}
-      <Handle id={`output-${index}`} type="source" position={Position.Right} />
+      <GroupPortHandle nodeId={id} id={`output-${index}`} type="source"
+        position={Position.Right} portType={data.arguments[o]?.type ?? data.output_type ?? data.type} />
     {/each}
   </div>
 {/if}
@@ -76,21 +79,25 @@
   {#each group.exposures as exposure (JSON.stringify(exposure.path))}
     <div class="row" title={parameterPathLabel(displayPath(exposure.path))}>
       {#if exposure.input}
-        <Handle
+        <GroupPortHandle
+          nodeId={id}
           id={parameterHandle('input', exposure.path)}
           type="target"
           position={Position.Left}
-          class="parameter-handle"
+          className="parameter-handle"
+          portType={parameterPortCoralType(exposure.type)}
         />
       {/if}
       <span class="entry">{exposure.path.at(-1)}</span>
       <span class="entry-type">{parameterPortCoralType(exposure.type)}</span>
       {#if exposure.output}
-        <Handle
+        <GroupPortHandle
+          nodeId={id}
           id={parameterHandle('output', exposure.path)}
           type="source"
           position={Position.Right}
-          class="parameter-handle"
+          className="parameter-handle"
+          portType={parameterPortCoralType(exposure.type)}
         />
       {/if}
     </div>
