@@ -1,0 +1,488 @@
+// Named endpoints are resolved against the live registry only at the adapter boundary.
+import { canvasRegistry } from './registry.mjs'
+
+function editorRegistry(registry) {
+  const definition = Object.entries(registry).find(([key]) => !key.startsWith('__'))?.[1]
+  return definition && !Array.isArray(definition.inputs) ? canvasRegistry(registry) : registry
+}
+const sides = [
+  ['source', 'outputs', 'source_output'],
+  ['target', 'inputs', 'target_input'],
+]
+const instanceFields = [
+  'name',
+  'position',
+  'configuration',
+  'choices',
+  'parameter_bindings',
+  'configuration_exposures',
+  'bases',
+]
+const pick = (object, fields) =>
+  Object.fromEntries(
+    fields
+      .filter((key) => object[key] !== undefined)
+      .map((key) => [key, object[key]])
+  )
+const entries = (object = {}) => Object.entries(object)
+const mapValues = (object, fn) =>
+  Object.fromEntries(
+    entries(object).map(([key, value]) => [key, fn(value, key)])
+  )
+const has = (obj, key) => Object.hasOwn(obj ?? {}, key)
+const error = (message, code = 'invalid_network', location = {}) => {
+  throw Object.assign(new Error(message), { code, ...location })
+}
+
+function parameterValues(tree) {
+  return mapValues(
+    Object.fromEntries(entries(tree).filter(([key]) => key !== '__extra')),
+    (entry) =>
+      typeof entry?.value === 'string' ? entry.value : parameterValues(entry)
+  )
+}
+
+function parameterTree(values, template = {}) {
+  return mapValues(values, (value, key) => {
+    const entry = template[key]
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      typeof entry?.value !== 'string'
+    )
+      return parameterTree(value, entry)
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    return {
+      ...(entry ?? {
+        default_value: text,
+        pattern: '[Anything]',
+        pattern_description: '',
+        documentation: '',
+      }),
+      value: text,
+    }
+  })
+}
+
+function ports(definition, direction) {
+  const map = new Map()
+  for (const index of definition[direction] ?? []) {
+    const argument =
+      index === -1
+        ? { name: 'self', type: definition.output_type ?? definition.type }
+        : definition.arguments[index]
+    const id = argument.port_id || argument.name || `arg-${index}`
+    if (!id || map.has(id))
+      error('Missing or ambiguous port ID on ' + definition.type + ': ' + id)
+    map.set(id, {
+      ...pick(argument, ['type', 'max_connections']),
+      ...(argument.choices && { choices: [...argument.choices] }),
+      name: argument.name || id,
+    })
+  }
+  return map
+}
+
+function signature(definition) {
+  return {
+    inputs: Object.fromEntries(ports(definition, 'inputs')),
+    outputs: Object.fromEntries(ports(definition, 'outputs')),
+  }
+}
+
+function definitionFor(registry, node) {
+  if (!has(registry, node.type)) error('Unknown type: ' + node.type)
+  return registry[node.type]
+}
+
+function identities(nodes) {
+  const result = new Map()
+  for (const [key, node] of entries(nodes)) {
+    const id = node.id ?? key
+    if (result.has(id)) error('Duplicate node ID: ' + id)
+    result.set(id, key)
+  }
+  return result
+}
+
+// The native canvas orders free arguments by child and merges pass-through
+// arguments. Bind the resulting group ports to their actual child endpoints.
+function groupBoundary(graph, definitions) {
+  const args = []
+  const result = {
+    arguments: args,
+    inputs: [],
+    outputs: [],
+    bindings: { inputs: [], outputs: [] },
+  }
+  for (const [key, node] of entries(graph.nodes)) {
+    const def =
+      node.node_type === 'network' ? node : definitionFor(definitions, node)
+    const free = new Map()
+    for (const [side, direction, indexField] of [sides[1], sides[0]]) {
+      const field = direction.slice(0, -1)
+      const parameters = node.configuration_exposures ?? node.parameter_bindings
+      const candidates = (def[direction] ?? []).map((arg, index) => {
+        const a =
+          arg === -1
+            ? { name: 'self', type: def.output_type ?? def.type }
+            : def.arguments[arg]
+        const id = def.group_ports?.[direction]?.[index] || a.port_id || a.name || `arg-${arg}`
+        const argument = def.selection_source && node.choices ? { ...a, choices: node.choices } : a
+        return { argument, port: id, field: indexField, index }
+      })
+      for (const exposure of parameters?.exposures ?? []) {
+        if (!exposure[field]) continue
+        const handle =
+          'parameter-' +
+          field +
+          '-' +
+          encodeURIComponent(JSON.stringify(exposure.path))
+        candidates.push({
+          argument: {
+            name: exposure.path.join(' / '),
+            type: exposure.type === 'string' ? 'std::string' : exposure.type,
+            ...(exposure.choices && { choices: exposure.choices }),
+          },
+          port: handle,
+          field: side + '_handle',
+          index: handle,
+        })
+      }
+      for (const c of candidates) {
+        if (
+          Object.values(graph.edges).some(
+            (e) => String(e[side]) === key && e[c.field] === c.index
+          )
+        )
+          continue
+        const identity = JSON.stringify([
+          c.argument.name,
+          c.argument.type,
+          c.argument.bases ?? [],
+          c.argument.choices ?? [],
+        ])
+        const record = free.get(identity) ?? { argument: c.argument }
+        record[direction] ??= { node: node.stable_id ?? key, port: c.port }
+        free.set(identity, record)
+      }
+    }
+    for (const r of free.values()) {
+      const ix = args.length
+      args.push({
+        ...pick(r.argument, ['name', 'type', 'bases', 'base', 'choices']),
+        connection_type:
+          r.inputs && r.outputs
+            ? 'pass_through'
+            : r.inputs
+              ? 'input'
+              : 'output',
+      })
+      for (const [, direction] of sides)
+        if (r[direction]) {
+          result[direction].push(ix)
+          result.bindings[direction].push(r[direction])
+        }
+    }
+  }
+  return result
+}
+
+function groupPortIds(bindings) {
+  return bindings.map((ep) => JSON.stringify([ep.node, ep.port]))
+}
+
+/** Inline transparent groups for services whose scheduler executes leaves. */
+export function flattenGroups(workflow, registry) {
+  const groups = (node) =>
+    node.value?.workflow && !registry[node.type]?.value?.registry
+  if (!Object.values(workflow.nodes).some(groups)) return workflow
+  const nodes = {},
+    edges = {}
+  function mount(graph, prefix) {
+    const boundaries = new Map()
+    for (const [key, node] of entries(graph.nodes)) {
+      if (!groups(node)) {
+        nodes[prefix + key] = node
+        continue
+      }
+      const child = node.value.workflow
+      const boundary = groupBoundary(child, registry)
+      const endpoint = mount(child, prefix + key + '_')
+      boundaries.set(key, { boundary, endpoint, child })
+    }
+    function endpoint(key, side, direction, indexField, field, port) {
+      const group = boundaries.get(key)
+      if (!group) return { [side]: prefix + key, [field]: port }
+      const binding = group.boundary.bindings[direction][port]
+      if (!binding) error('Unknown group port on ' + key)
+      const child = group.child.nodes[binding.node]
+      const childPorts = groups(child)
+        ? groupPortIds(
+            groupBoundary(child.value.workflow, registry).bindings[direction]
+          )
+        : [...ports(definitionFor(registry, child), direction).keys()]
+      const index = childPorts.indexOf(binding.port)
+      return group.endpoint(
+        binding.node,
+        side,
+        direction,
+        indexField,
+        index < 0 ? side + '_handle' : indexField,
+        index < 0 ? binding.port : index
+      )
+    }
+    for (const [key, edge] of entries(graph.edges)) {
+      const moved = {}
+      for (const [side, direction, indexField] of sides) {
+        const field = has(edge, indexField) ? indexField : side + '_handle'
+        Object.assign(
+          moved,
+          endpoint(
+            String(edge[side]),
+            side,
+            direction,
+            indexField,
+            field,
+            edge[field]
+          )
+        )
+      }
+      edges[prefix + key] = moved
+    }
+    return endpoint
+  }
+  mount(workflow, '')
+  return { nodes, edges }
+}
+
+export function saveWorkflow(network, registry) {
+  registry = editorRegistry(registry)
+  const root = registry.__backend.id
+  const registries = Object.create(null)
+  function save(graph, scope, definitions) {
+    const signatures = (registries[scope] ??= Object.create(null))
+    const source = graph.nodes
+    const interfaces = Object.create(null)
+    const nodes = mapValues(source, (node, key) => {
+      const child = node.value?.workflow
+      const current =
+        child && !has(definitions, node.type)
+          ? node
+          : definitionFor(definitions, node)
+      const delegated = Boolean(current.value?.registry)
+      const group = child && !delegated
+      const definition = group ? { ...current, ...node } : current
+      const boundary = group ? groupBoundary(child, definitions) : undefined
+      interfaces[key] = Object.fromEntries(
+        sides.map(([, d]) => [
+          d,
+          group
+            ? (node.group_ports?.[d] ?? groupPortIds(boundary.bindings[d]))
+            : [...ports(definition, d).keys()],
+        ])
+      )
+      if (!group) signatures[node.type] = signature(definition)
+      const saved = {
+        kind: child ? (delegated ? 'delegated' : 'group') : 'registered',
+        type: node.type,
+        ...pick(node, instanceFields),
+      }
+      if (node.configuration ?? current.configuration)
+        saved.configuration = parameterValues({
+          ...current.configuration,
+          ...node.configuration,
+        })
+      if (node.stable_id !== undefined) saved.id = node.stable_id
+      if (child) {
+        const childScope = delegated
+          ? JSON.stringify([scope, node.type])
+          : scope
+        if (delegated) saved.registry = childScope
+        saved.workflow = save(
+          child,
+          childScope,
+          delegated ? current.value.registry : definitions
+        )
+        const metadata = pick(node.value, ['plugin', 'backend'])
+        if (metadata.backend)
+          metadata.backend = pick(metadata.backend, ['id', 'plugin'])
+        if (Object.keys(metadata).length) saved.metadata = metadata
+        if (group) {
+          for (const [, direction] of sides) {
+            saved[direction] = Object.fromEntries(
+              interfaces[key][direction].map((id, i) => [
+                id,
+                boundary.bindings[direction][i],
+              ])
+            )
+          }
+        }
+      } else if (node.value !== undefined || current.value !== undefined) {
+        saved.value = node.value ?? current.value ?? null
+      }
+      return saved
+    })
+    identities(nodes)
+    const edges = mapValues(graph.edges, (edge) =>
+      Object.fromEntries(
+        sides.map(([side, direction, index]) => {
+          const key = String(edge[side])
+          const port =
+            edge[side + '_handle'] ?? interfaces[key][direction][edge[index]]
+          if (!port) error('Unknown ' + side + ' endpoint at ' + key)
+          return [side, { node: nodes[key].id ?? key, port }]
+        })
+      )
+    )
+    return { nodes, edges }
+  }
+  const workflow = save(network.workflow, root, registry)
+  return {
+    version: 1,
+    registry: root,
+    registries,
+    workflow,
+    ...pick(network, ['extensions', 'required_features']),
+  }
+}
+
+export function openWorkflow(document, registry, editor = false) {
+  registry = editorRegistry(registry)
+  if (
+    !editor &&
+    document.required_features?.some(
+      (id) => !registry.__backend.features?.includes(id)
+    )
+  )
+    error('Unsupported required feature', 'unsupported_feature')
+  const paths = Object.create(null)
+  function open(graph, scope, definitions, prefix, parent) {
+    const savedTypes = document.registries[scope]
+    if (!savedTypes) error('Missing registry scope: ' + scope)
+    const ids = identities(graph.nodes)
+    const interfaces = Object.create(null)
+    const nodes = mapValues(graph.nodes, (saved, key) => {
+      const id = saved.id ?? key
+      const qid = prefix + key
+      paths[qid] = [...parent, id]
+      const type = saved.type ?? 'coral::Network'
+      const live =
+        saved.kind === 'group' ? { type } : definitionFor(definitions, { type })
+      const def =
+        saved.kind === 'group' ? { ...live, ...saved.interface } : live
+      if (saved.kind !== 'group' && !has(savedTypes, type))
+        error('Missing saved signature: ' + type)
+      if (!editor && def.selection_source && saved.configuration)
+        error('Selection literals store choices and value on the instance', 'invalid_parameters', { qualified_id: qid })
+      interfaces[key] = def
+      const node = { type, ...pick(saved, instanceFields) }
+      if (saved.configuration)
+        node.configuration = parameterTree(
+          saved.configuration,
+          live.configuration
+        )
+      if (saved.id !== undefined) node.stable_id = id
+      if (saved.kind === 'registered') {
+        if (saved.value !== undefined)
+          node.value =
+            saved.value === null || typeof saved.value === 'string'
+              ? saved.value
+              : JSON.stringify(saved.value)
+      } else {
+        const nested = saved.kind === 'delegated'
+        Object.assign(node, {
+          node_type: 'network',
+          ...pick(def, ['arguments', 'inputs', 'outputs']),
+        })
+        node.value = {
+          ...saved.metadata,
+          workflow: open(
+            saved.workflow,
+            nested ? saved.registry : scope,
+            nested ? live.value?.registry : definitions,
+            qid + '_',
+            paths[qid]
+          ),
+        }
+        if (!nested) {
+          const boundary = groupBoundary(node.value.workflow, definitions)
+          Object.assign(
+            node,
+            pick(boundary, ['inputs', 'outputs', 'arguments'])
+          )
+          const named = {}
+          for (const [, direction] of sides) {
+            const bindings = boundary.bindings[direction]
+            named[direction] = groupPortIds(bindings)
+            for (const [id, ep] of entries(saved[direction])) {
+              const i = bindings.findIndex(
+                (b) => b.node === ep.node && b.port === ep.port
+              )
+              if (i < 0) error('Invalid group binding: ' + id)
+              named[direction][i] = id
+            }
+          }
+          node.group_ports = named
+          interfaces[key] = node
+        }
+      }
+      return node
+    })
+    const edges = mapValues(graph.edges, (edge) => {
+      const decoded = {}
+      for (const [side, direction, index] of sides) {
+        const endpoint = edge[side]
+        const key = ids.get(endpoint.node)
+        if (key === undefined) error('Unknown node: ' + endpoint.node)
+        decoded[side] = Number(key)
+        const port = endpoint.port
+        if (port.startsWith('parameter-' + direction.slice(0, -1) + '-')) {
+          decoded[side + '_handle'] = port
+          continue
+        }
+        const definition = interfaces[key]
+        if (graph.nodes[key].kind === 'group') {
+          if (!has(graph.nodes[key][direction], port))
+            error('Unknown group port: ' + port)
+          decoded[index] = definition.group_ports[direction].indexOf(port)
+          continue
+        }
+        const current = ports(definition, direction)
+        const saved =
+          graph.nodes[key].kind === 'group'
+            ? current.get(port)
+            : savedTypes[definition.type]?.[direction]?.[port]
+        if (!saved || saved.type !== current.get(port)?.type)
+          error(
+            'Incompatible port: ' + endpoint.node + ' / ' + port,
+            'incompatible_port',
+            { qualified_id: prefix + key, node_path: paths[prefix + key] }
+          )
+        decoded[index] = [...current.keys()].indexOf(port)
+      }
+      return decoded
+    })
+    return { nodes, edges }
+  }
+  const workflow = open(document.workflow, document.registry, registry, '', [])
+  if (!editor) {
+    function strip(graph) {
+      for (const node of Object.values(graph.nodes)) {
+        delete node.stable_id
+        delete node.group_ports
+        if (node.value?.workflow) strip(node.value.workflow)
+      }
+    }
+    strip(workflow)
+  }
+  return {
+    network: {
+      version: 1,
+      workflow,
+      ...(editor && pick(document, ['extensions', 'required_features'])),
+    },
+    paths,
+  }
+}
