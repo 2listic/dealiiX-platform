@@ -17,7 +17,7 @@
   } from './lib/stores/graphStack.svelte'
   import { canvasActivityState } from './lib/stores/canvasActivity.svelte'
   import { canvasRunState } from './lib/stores/canvasRun.svelte'
-  import FileParametersView from './lib/components/FileParametersView.svelte'
+  import NodeParametersView from './lib/components/NodeParametersView.svelte'
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
   import { workflowService } from './lib/stores/workflowService.svelte'
 
@@ -107,7 +107,7 @@
         </div>
         <div class="flow-wrapper">
           {#if isParameterEditorOpen}
-            <FileParametersView />
+            <NodeParametersView />
           {:else}
             <FlowCanvas />
           {/if}

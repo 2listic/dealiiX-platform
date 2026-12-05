@@ -1,23 +1,16 @@
 import {
+  isParameterTree,
   restoreExposableParameterControls,
-  type ParameterFileFormat,
 } from '../parameters/parameterFileFormat'
 import type { ParameterTree } from '../types/parameterTypes'
 import type { ParameterExposure } from '../types/nodeTypes'
-import {
-  loadParameterFile,
-  saveParameterFile,
-  type ParameterFileTarget,
-} from '../parameters/parameterFileAccess'
 import {
   saveNodeConfiguration,
   setNodeParameterExposures,
 } from '../parameters/parameterNodeCanvas'
 import { getNodes } from './nodes.svelte'
 import { workflowService } from './workflowService.svelte'
-import type {
-  ParameterSource,
-} from '../types/executionService'
+import type { ParameterSource } from '../types/executionService'
 
 import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
 
@@ -27,19 +20,6 @@ type ParameterDocument = {
   edited: boolean
   saving: boolean
   exposures: ParameterExposure[]
-}
-
-export type BackendParameterTarget = {
-  location: 'backend'
-  targetType: string
-  resourceId: string
-}
-
-type ParameterFileDocument = ParameterDocument & {
-  kind: 'file'
-  resolvedPath: string
-  format: ParameterFileFormat
-  target: ParameterFileTarget
 }
 
 type ResourceDocument = ParameterDocument & {
@@ -53,6 +33,7 @@ type ConfigurationDocument = ParameterDocument & {
   kind: 'configuration'
   name: string
   configurationExposable?: boolean
+  openSections: string[][]
 }
 
 export type ParameterNodeEditorOptions = {
@@ -61,10 +42,15 @@ export type ParameterNodeEditorOptions = {
   configurationExposable?: boolean
 }
 
-let document = $state<ParameterFileDocument | ResourceDocument | ConfigurationDocument | null>(
-  null
-)
-let opening = $state(false)
+let document = $state<ResourceDocument | ConfigurationDocument | null>(null)
+
+function openSections(tree: ParameterTree, path: string[] = []): string[][] {
+  const entries = Object.entries(tree).filter(([key]) => key !== '__extra')
+  if (entries.length === 0) return [path]
+  return entries.flatMap(([key, child]) =>
+    isParameterTree(child) ? openSections(child, [...path, key]) : []
+  )
+}
 
 export const parameterNodeEditorState = {
   get document() {
@@ -73,42 +59,25 @@ export const parameterNodeEditorState = {
   get isOpen() {
     return document !== null
   },
-  get opening() {
-    return opening
-  },
   /**
-   * Reads and parses a parameter file and makes it the open document, which
-   * makes App show the editor in place of the canvas.
-   *
-   * @param target - Where the file lives.
-   * @param options - Id of the node that opened the file and its current exposures (copied).
-   * @returns Resolves once the document is open.
-   * @throws If the file cannot be read or parsed; the previous document is kept.
+   * Opens a parameter tree supplied by the backend for an existing resource.
    */
-  async open(
-    target: ParameterFileTarget | BackendParameterTarget,
-    options: ParameterNodeEditorOptions
+  async openResource(
+    { targetType, resourceId }: { targetType: string; resourceId: string },
+    { nodeId, exposures = [] }: ParameterNodeEditorOptions
   ): Promise<void> {
-    opening = true
-    try {
-      const draft = {
-        kind: 'file' as const,
-        nodeId: options.nodeId,
-        edited: false,
-        saving: false,
-        exposures: (options.exposures ?? []).map((exposure) => ({
-          ...exposure,
-          path: [...exposure.path],
-        })),
-      }
-      if (target.location === 'backend') {
-        const result = await workflowService.readParameters(target.targetType, target.resourceId)
-        document = { ...draft, kind: 'resource', writable: workflowService.operations.includes('write_parameters'), ...result }
-      } else {
-        document = { ...draft, target, ...(await loadParameterFile(target)) }
-      }
-    } finally {
-      opening = false
+    const result = await workflowService.readParameters(targetType, resourceId)
+    document = {
+      kind: 'resource',
+      nodeId,
+      edited: false,
+      saving: false,
+      exposures: exposures.map((exposure) => ({
+        ...exposure,
+        path: [...exposure.path],
+      })),
+      writable: workflowService.operations.includes('write_parameters'),
+      ...result,
     }
   },
   openConfiguration(
@@ -122,9 +91,7 @@ export const parameterNodeEditorState = {
   ): void {
     const type = getNodes().find((node) => node.id === nodeId)?.data.type
     const template =
-      configurationExposable !== false &&
-      typeof type === 'string' &&
-      isNodeInRegistry(type)
+      typeof type === 'string' && isNodeInRegistry(type)
         ? getNodeData(type).configuration
         : undefined
     document = {
@@ -132,8 +99,9 @@ export const parameterNodeEditorState = {
       name,
       nodeId,
       configurationExposable,
+      openSections: template ? openSections(template) : [],
       parameters: structuredClone(
-        template
+        configurationExposable && template
           ? restoreExposableParameterControls(template, parameters)
           : parameters
       ),
@@ -153,7 +121,9 @@ export const parameterNodeEditorState = {
     setNodeParameterExposures(
       document.nodeId,
       $state.snapshot(document.exposures),
-      document.kind === 'configuration' ? 'configuration_exposures' : 'parameter_bindings'
+      document.kind === 'configuration'
+        ? 'configuration_exposures'
+        : 'parameter_bindings'
     )
   },
   replaceParameters(parameters: ParameterTree): void {
@@ -169,11 +139,14 @@ export const parameterNodeEditorState = {
     document.saving = true
     try {
       if (document.kind === 'resource') {
-        if (!document.writable) throw new Error('These parameters are read-only')
-        const updated = await workflowService.writeParameters(document.source, { revision: document.revision }, $state.snapshot(document.parameters))
+        if (!document.writable)
+          throw new Error('These parameters are read-only')
+        const updated = await workflowService.writeParameters(
+          document.source,
+          { revision: document.revision },
+          $state.snapshot(document.parameters)
+        )
         document.revision = updated.revision
-      } else if (document.kind === 'file') {
-        await saveParameterFile(document.target, document.parameters, document.format)
       } else {
         saveNodeConfiguration(
           document.nodeId,
