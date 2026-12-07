@@ -39,20 +39,16 @@
   const locked = $derived(
     node && context?.lockedGroupPorts?.[groupPortKey(node, id)]
   )
-  const connected = $derived(
-    context?.explicitGroup &&
-      getEdges().some(
-        (edge) => edge[type] === nodeId && edgeHandle(edge, type) === id
-      )
-  )
+  const used = $derived(getEdges().filter(edge => edge[type] === nodeId && edgeHandle(edge, type) === id).length)
   const blockedByInternalEdge = $derived(
-    connected && nodeData && !isShareableGroupOutput(nodeData, id)
+    context?.explicitGroup && nodeData && (type === 'source'
+      ? !isShareableGroupOutput(nodeData, id, used) : used > 0)
   )
   const reason = $derived(
     locked !== undefined
       ? 'Already connected or exposed on the parent canvas.'
       : blockedByInternalEdge
-        ? 'A port connected inside this group cannot also be exposed.'
+        ? 'This port has no remaining capacity for an external connection.'
         : undefined
   )
   const forwarded = $derived(Boolean(node && isForwardedConfigurationInput(node, id)))

@@ -1,11 +1,12 @@
+import { explicitFilePorts, instanceFileName } from '../../../protocol/dynamicPorts.mjs'
+import { fileConnections } from '../graph/fileConnections'
 import {
   isParameterTree,
   restoreExposableParameterControls,
 } from '../parameters/parameterFileFormat'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
-  isSubGraphNodeDefinition,
-  type InstanceFilePort,
+  type DynamicPorts,
   type InstanceFilePorts,
   type NodeDefinitions,
   type ParameterExposure,
@@ -26,7 +27,7 @@ import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
 import { conditionFields, validateRunCondition } from '../parameters/runCondition'
 import { validateSelection, type SelectionValue } from '../parameters/selectionValue'
 
-import { explicitParameters, generatorFiles, inheritedParameters } from '../parameters/parameterGenerator'
+import { explicitParameters, inheritedParameters } from '../parameters/parameterGenerator'
 
 type ParameterDocument = {
   nodeId: string
@@ -52,7 +53,8 @@ type ConfigurationDocument = ParameterDocument & {
   configurationExposable?: boolean
   openSections: string[][]
   filePorts?: InstanceFilePorts
-  requiredInputs?: InstanceFilePort[]
+  dynamicPorts?: DynamicPorts
+  requiredInputs?: string[]
   editedFilePorts?: boolean
   pendingExposures?: boolean
 }
@@ -118,22 +120,17 @@ export const parameterNodeEditorState = {
   ): void {
     const node = getNodes().find((node) => node.id === nodeId)?.data as NodeDefinitions | undefined
     const type = node?.type
-    const delegated = node && isSubGraphNodeDefinition(node) && node.workflow_inputs ? node : undefined
     const registered = typeof type === 'string' && isNodeInRegistry(type) ? getNodeData(type) : undefined
     const template = registered?.configuration
-    const orderedInputs = registered && 'file_inputs' in registered ? registered.file_inputs : undefined
-    const acceptsOrderedInputs = registered?.inputs.some(index => {
-      const arg = registered.arguments[index]
-      return arg?.type === 'orchestrator::file' && (arg.port_id ?? arg.name) === 'Input files'
-    })
-    const instanceInputs = node && 'file_inputs' in node ? node.file_inputs : undefined
+    const dynamicPorts = registered?.dynamic_ports
     const generator = registered && 'parameter_file' in registered ? registered.parameter_file : undefined
-    const filePorts = generator || delegated || acceptsOrderedInputs || orderedInputs?.length
-      ? {
-          file_inputs: $state.snapshot(instanceInputs ?? orderedInputs ?? []),
-          ...(delegated && { file_outputs: $state.snapshot(delegated.file_outputs ?? []) }),
-        }
-      : undefined
+    const filePorts: InstanceFilePorts | undefined = dynamicPorts && {}
+    for (const side of ['inputs', 'outputs'] as const) {
+      if (!filePorts || !dynamicPorts?.[side]) continue
+      const field = `file_${side}` as const
+      const entries = node && field in node ? (node as InstanceFilePorts)[field] : undefined
+      filePorts[field] = $state.snapshot(entries ?? registered?.[field] ?? [])
+    }
     document = {
       kind: 'configuration',
       name,
@@ -142,7 +139,8 @@ export const parameterNodeEditorState = {
       runWhen: node && 'run_when' in node && node.run_when
         ? $state.snapshot(node.run_when) : registered?.supports_run_when ? null : undefined,
       filePorts,
-      requiredInputs: delegated ? undefined : orderedInputs,
+      dynamicPorts,
+      requiredInputs: registered?.file_inputs?.map(instanceFileName),
       openSections: template ? openSections(template) : [],
       parameters: structuredClone(
         configurationExposable && template
@@ -154,28 +152,30 @@ export const parameterNodeEditorState = {
       saving: false,
     }
     if (generator && node) {
-      const { template: source, destination } = generatorFiles(nodeId, generator)
+      const connections = fileConnections(nodeId, node, {
+        inputs: [generator.template_port], outputs: [generator.output_port],
+      })
+      const hasTemplate = connections.inputs[generator.template_port].length > 0
       const overrides = parameters.parameters
-      const defaults = source ? {} : $state.snapshot(generator.defaults)
+      const defaults = hasTemplate ? {} : $state.snapshot(generator.defaults)
       const view = document
-      view.generator = { destination, defaults, overrides: isParameterTree(overrides) ? overrides : {},
-        notice: '', loading: false }
-      const apply = (tree: ParameterTree) => {
-        if (document !== view || !view.generator) return
-        view.generator.defaults = tree
-        view.parameters.parameters = inheritedParameters(tree, view.generator.overrides)
+      const canResolve = workflowService.operations.includes('resolve_files')
+      view.generator = {
+        defaults, overrides: isParameterTree(overrides) ? overrides : {},
+        destination: '', loading: canResolve,
+        notice: !canResolve && hasTemplate ? 'Template preview unavailable. Edit explicit overrides here.' : '',
       }
-      apply(defaults)
-      if (source) {
-        if (source.resource && !source.produced && (!source.target || source.target === 'auto' || source.target === node.type.split('::').at(-1))
-            && workflowService.operations.includes('read_parameters')) {
-          view.generator.loading = true
-          void workflowService.readParameters(node.type, source.resource).then(reply => apply(reply.parameters))
-            .catch(error => { if (view.generator) view.generator.notice = String(error) })
-            .finally(() => { if (view.generator) view.generator.loading = false })
-        } else {
-          view.generator.notice = 'Template resolved by the backend at execution. Edit explicit overrides here.'
-        }
+      view.parameters.parameters = inheritedParameters(defaults, view.generator.overrides)
+      if (canResolve) {
+        void workflowService.resolveFiles(node.type, connections).then(result => {
+          if (document !== view || !view.generator || !result) return
+          view.generator.destination = result.destination ?? ''
+          if (result.template && 'parameters' in result.template) {
+            view.generator.defaults = result.template.parameters
+            view.parameters.parameters = inheritedParameters(result.template.parameters, view.generator.overrides)
+          } else if (result.template) view.generator.notice = result.template.notice
+        }).catch(error => { if (document === view && view.generator) view.generator.notice = String(error) })
+          .finally(() => { if (document === view && view.generator) view.generator.loading = false })
       }
     }
   },
@@ -205,37 +205,49 @@ export const parameterNodeEditorState = {
     if (document?.kind !== 'configuration' || !document.filePorts) return
     const ports = document.filePorts[field]
     if (!ports) return
-    const alias = document.generator !== undefined || document.filePorts.file_outputs !== undefined
-    if (!id.trim()) throw new Error('Enter a file name.')
-    if (alias && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) {
+    const side = field === 'file_inputs' ? 'inputs' : 'outputs'
+    const family = document.dynamicPorts?.[side]
+    if (!family || (family.actions && !family.actions.includes('add'))) return
+    const binding = family.binding
+    if (!id.trim()) throw new Error('Enter a port name.')
+    if (binding === 'alias' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) {
       throw new Error('Use letters, digits or underscores, starting with a letter or underscore.')
     }
-    if (!alias && (id.split('/').some(part => !part || part === '.' || part === '..') ||
+    if (binding === 'path' && (id.split('/').some(part => !part || part === '.' || part === '..') ||
         ['{', '}', '\\', '\0', '\r', '\n'].some(ch => id.includes(ch)))) {
       throw new Error('Enter a relative file path, such as output/terminals.csv.')
     }
-    if (ports.some((port) => (typeof port === 'string' ? port : port.id) === id)) {
-      throw new Error('A port with this name already exists.')
-    }
-    ports.push(alias ? { id } : id)
+    if (binding !== 'name' && ports.some(port => instanceFileName(port) === id)) throw new Error('A port with this name already exists.')
+    // Never reuse an ID removed in the same gear session: its wires still exist until Save.
+    const port_id = crypto.randomUUID()
+    document.filePorts[field] = [...explicitFilePorts(ports, side), binding === 'path' ? { path: id, port_id } : { id, port_id }]
     document.editedFilePorts = true
     document.edited = true
   },
-  moveFileInput(index: number, offset: -1 | 1): void {
-    if (document?.kind !== 'configuration') return
-    const inputs = document.filePorts?.file_inputs
+  moveFilePort(field: FilePortField, index: number, offset: -1 | 1): void {
+    if (document?.kind !== 'configuration' || !document.filePorts) return
+    const side = field === 'file_inputs' ? 'inputs' : 'outputs'
+    const actions = document.dynamicPorts?.[side]?.actions
+    if (actions && !actions.includes('reorder')) return
+    const ports = document.filePorts[field]
     const next = index + offset
-    if (!inputs || index < 0 || index >= inputs.length || next < 0 || next >= inputs.length) return
-    if (document.requiredInputs?.includes(inputs[index]) && document.requiredInputs.includes(inputs[next])) return
-    inputs.splice(next, 0, ...inputs.splice(index, 1))
+    if (!ports || index < 0 || index >= ports.length || next < 0 || next >= ports.length) return
+    const required = field === 'file_inputs' ? document.requiredInputs : undefined
+    if (required?.includes(instanceFileName(ports[index])) && required.includes(instanceFileName(ports[next]))) return
+    const pinned = explicitFilePorts(ports, field === 'file_inputs' ? 'inputs' : 'outputs')
+    pinned.splice(next, 0, ...pinned.splice(index, 1))
+    document.filePorts[field] = pinned
     document.editedFilePorts = true
     document.edited = true
   },
   removeFilePort(field: FilePortField, index: number): void {
     if (document?.kind !== 'configuration' || !document.filePorts) return
+    const side = field === 'file_inputs' ? 'inputs' : 'outputs'
+    const actions = document.dynamicPorts?.[side]?.actions
+    if (actions && !actions.includes('remove')) return
     const ports = document.filePorts[field]
-    if (!ports || (field === 'file_inputs' && document.requiredInputs?.includes(ports[index]))) return
-    ports.splice(index, 1)
+    if (!ports || (field === 'file_inputs' && document.requiredInputs?.includes(instanceFileName(ports[index])))) return
+    document.filePorts[field] = explicitFilePorts(ports, field === 'file_inputs' ? 'inputs' : 'outputs').filter((_, i) => i !== index)
     document.editedFilePorts = true
     document.edited = true
   },

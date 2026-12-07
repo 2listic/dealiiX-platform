@@ -55,6 +55,7 @@
 </script>
 
 <script lang="ts">
+  import { outcomeLabels } from "../../types/executionService"
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
   import DualisticActivity from '../layout/DualisticActivity.svelte'
   import {
@@ -157,11 +158,13 @@
   // An overload family node has no `value`.
   const valueForNode = (): string | undefined =>
     'value' in data && data.value != null ? String(data.value) : undefined
+  let scalar = $derived('scalar' in data ? data.scalar : undefined)
   let isLiteral = $derived(
-    data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
+    Boolean(scalar) || data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
       data.node_type === NodeType.PRIMITIVE
   )
-  let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
+  let literalType = $derived(scalar ? { boolean: Type.BOOLEAN, integer: Type.INT, number: Type.DOUBLE, string: Type.STRING }[scalar] : data.type)
+  let isBooleanLiteral = $derived(isLiteral && literalType === Type.BOOLEAN)
   let primitive = $derived(primitiveConfiguration(data))
   let elementary = $derived(elementaryValueConfiguration(data))
   let connectedPrimitive = $derived(Boolean(elementary && primitiveInputReadOnly(id)))
@@ -326,6 +329,7 @@
   let groupInputLabels = $derived(groupPortLabels(data, 'inputs'))
   let groupOutputLabels = $derived(groupPortLabels(data, 'outputs'))
   const stateLabels = {
+    skipped: 'Skipped',
     queued: 'Waiting',
     running: 'Running',
     succeeded: 'Succeeded',
@@ -335,7 +339,7 @@
   const runStatus = $derived(
     canvasRunState.node(
       graphStackState.generation,
-      graphStackState.qualifiedId(id),
+      graphStackState.nodePath(id, data.stable_id),
       workflowService.getRun,
       workflowService.isRunPending
     )
@@ -344,7 +348,7 @@
     primitive || data.arguments.some((arg) => arg.runtime_value)
       ? canvasRunState.values(
           graphStackState.generation,
-          graphStackState.qualifiedId(id),
+          graphStackState.nodePath(id, data.stable_id),
           workflowService.getRun,
           workflowService.isRunPending
         )
@@ -353,10 +357,10 @@
   const runStatusLabel = $derived(
     runStatus &&
       (runStatus.error
-        ? (runStatus.error.code === 'not_produced' ? runStatus.error.message : `${stateLabels[runStatus.state]}. ${runStatus.error.message}`)
+        ? `${runStatus.outcome ? outcomeLabels[runStatus.outcome] : stateLabels[runStatus.state]}. ${runStatus.error.message}`
         : runStatus.reused
           ? 'Succeeded (reused existing outputs)'
-          : stateLabels[runStatus.state])
+          : runStatus.outcome ? outcomeLabels[runStatus.outcome] : stateLabels[runStatus.state])
   )
 
   const { updateNodeData } = useSvelteFlow()
@@ -364,6 +368,7 @@
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
     elementary?.configuration ??
+      ('dynamic_ports' in data && data.dynamic_ports ? data.configuration ?? {} : undefined) ??
       (!isBooleanLiteral && !(isLiteral && hasLegacyParameterResource) &&
       'configuration' in data && (
         hasNodeConfiguration(data.type) ||
@@ -381,7 +386,7 @@
     const path = configuration?.path
     const fileName = isParameterLeaf(path)
       ? path.value
-      : isLiteral && [Type.STRING, Type.STR].includes(data.type as Type)
+      : isLiteral && [Type.STRING, Type.STR].includes(literalType as Type)
         ? primitive
           ? primitiveValues?.output_value ??
             (!connectedPrimitive && primitive.output_value.value === '{value}'
@@ -422,12 +427,26 @@
 
   const literalInputValue = () => elementary?.configuration.value.value ?? valueForNode()
 
-  const fileReferences = $derived(
-    isLiteral && [Type.STRING, Type.STR, 'string'].includes(data.type) &&
-      !connectedPrimitive && !hasLegacyParameterResource ? delegatedFileReferences() : undefined
+  const referenceRequest = $derived(
+    isLiteral && [Type.STRING, Type.STR, 'string'].includes(literalType) &&
+      !connectedPrimitive && !hasLegacyParameterResource && workflowService.operations.includes('resolve_files')
+      ? delegatedFileReferences() : undefined
   )
-  const unresolved = $derived(fileReferences
-    ? unresolvedFileReferences(literalInputValue() ?? '', fileReferences.templates, fileReferences.valid)
+  let fileReferences = $state<{ choices: { token: string; label: string }[]; valid: Set<string> }>()
+  let referenceError = $state('')
+  $effect(() => {
+    const request = referenceRequest
+    fileReferences = undefined
+    referenceError = ''
+    if (!request) return
+    let current = true
+    void workflowService.resolveFiles(request.type, request.connections).then(reply => {
+      if (current && reply) fileReferences = { choices: reply.choices ?? [], valid: new Set(reply.valid) }
+    }).catch(error => { if (current) referenceError = String(error) })
+    return () => { current = false }
+  })
+  const unresolved = $derived(fileReferences && referenceRequest
+    ? unresolvedFileReferences(literalInputValue() ?? '', referenceRequest.templates, fileReferences.valid)
     : [])
 
   const updateLiteralInput = (value: string) => {
@@ -472,7 +491,7 @@
     // Primitive/elementary nodes may start with a null value; coerce so `.trim()` is always safe.
     const safeValue = value ?? ''
     const numValue = Number(safeValue)
-    switch (data.type) {
+    switch (literalType) {
       case Type.UNSIGNED_INT:
       case Type.UNSIGNED:
         return (
@@ -498,7 +517,7 @@
    * Also clear connection cache when is_valid changes
    */
   $effect(() => {
-    if (isNumericType(data.type)) {
+    if (isNumericType(literalType)) {
       const expectedIsValid = connectedPrimitive || isValidNum(literalInputValue())
 
       // Only update if validation state differs from current state
@@ -583,6 +602,9 @@
   {/if}
   {#if runStatus?.state === 'running'}
     <span class="run-status-spinner"><DualisticActivity /></span>
+  {/if}
+  {#if runStatus?.outcome}
+    <small class="node-outcome">{outcomeLabels[runStatus.outcome]}</small>
   {/if}
   <!-- Headers -->
   <div class="node-header">
@@ -871,7 +893,7 @@
         />
       {/if}
     </div>
-    {#if fileReferences?.choices.size}
+    {#if fileReferences?.choices.length}
       <select class="nodrag" aria-label="Insert connected File"
         onchange={(event) => {
           graphHistoryState.checkpoint()
@@ -879,11 +901,12 @@
           event.currentTarget.selectedIndex = 0
         }}>
         <option value="" selected disabled>Use connected File…</option>
-        {#each fileReferences.choices as [token, label] (token)}
+        {#each fileReferences.choices as {token, label} (token)}
           <option value={token}>{label}</option>
         {/each}
       </select>
     {/if}
+    {#if referenceError}<small>{referenceError}</small>{/if}
     {#if unresolved.length}
       <small id={'file-warning-' + id}>Unresolved File reference: {unresolved.join(', ')}. Check the stage’s File connections.</small>
     {/if}

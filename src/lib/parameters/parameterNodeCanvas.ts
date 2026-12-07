@@ -1,3 +1,4 @@
+import { instanceFileName } from '../../../protocol/dynamicPorts.mjs'
 /**
  * Canvas edits for a node's configuration values and parameter ports.
  *
@@ -12,7 +13,7 @@ import { graphHistoryState, graphStackState } from '../stores/graphStack.svelte'
 import type { SelectionValue } from './selectionValue'
 import { acceptsSelection, createCustomEdge, selectionDomain } from '../graph/canvasNodeUtils'
 import { clearConnectionCache } from '../graph/connectionsValidation'
-import { getGroupExposure, groupPortKey, instanceFilePortKey, setGroupExposure } from '../graph/groupExposure'
+import { getGroupExposure, groupPortKey, instanceFilePort, instanceFilePortKey, setGroupExposure } from '../graph/groupExposure'
 import { edgeHandle, parameterHandle, parameterHandlePath } from '../graph/handleIds'
 import { portId } from '../graph/networkNode'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
@@ -120,13 +121,17 @@ type FilePortUpdate = Pick<StandardNodeDefinition, 'file_inputs' | 'file_outputs
 const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
   new Map(data[direction].map((_, index) => {
     const handle = `${direction.slice(0, -1)}-${index}`
-    const id = instanceFilePortKey(data, direction, handle)
-    return [id ?? portId(data, direction, handle), handle] as const
+    return [portId(data, direction, handle), handle] as const
   }))
 
 export function filePortRemovalImpact(nodeId: string, direction: GroupPortDirection, file: InstanceFilePort) {
   const node = getNodes().find((item) => item.id === nodeId)
-  const handle = node && fileHandles(node.data as NodeDefinitions, direction).get(JSON.stringify(file))
+  const data = node?.data as NodeDefinitions | undefined
+  const handle = data && [...fileHandles(data, direction)].find(([id]) => {
+    const entry = instanceFilePort(data, direction, id)
+    return entry !== undefined && (typeof entry !== 'string' && entry.port_id && typeof file !== 'string' && file.port_id
+      ? entry.port_id === file.port_id : instanceFileName(entry) === instanceFileName(file))
+  })?.[1]
   if (!node || !handle) return { locked: false, connections: 0 }
   const side = direction === 'inputs' ? 'target' : 'source'
   return {
@@ -154,7 +159,16 @@ export const saveNodeConfiguration = (
     for (const direction of ['inputs', 'outputs'] as const) {
       const remaining = fileHandles(updated, direction)
       for (const [id, handle] of fileHandles(previous.data as NodeDefinitions, direction)) {
-        const replacement = remaining.get(id)
+        let replacement = remaining.get(id)
+        // Older documents assigned ordinal IDs. When such entries are edited
+        // without explicit IDs, use their roles to retain the original wires.
+        const old = instanceFilePort(previous.data as NodeDefinitions, direction, id)
+        if (old !== undefined && (typeof old === 'string' || !old.port_id)) {
+          replacement = [...remaining].find(([newId]) => {
+            const entry = instanceFilePort(updated, direction, newId)
+            return entry !== undefined && instanceFileName(entry) === instanceFileName(old)
+          })?.[1]
+        }
         if (!replacement && !instanceFilePortKey(previous.data as NodeDefinitions, direction, handle)) {
           const side = direction === 'inputs' ? 'target' : 'source'
           if (getGroupExposure(next, handle) !== undefined ||

@@ -338,7 +338,7 @@ export const findCompatibleTargetNodesAsOptions = (
       if (!argument && !inputTypes.length) continue
       if (
         !sourceTypes.some((source) =>
-          inputTypes.some((target) => isTypeCompatible(source, target))
+          inputTypes.some((target) => isTypeCompatible(source, target, nodeDefinition.type_matching))
         )
       )
         continue
@@ -501,7 +501,7 @@ export const findCompatibleSourceNodesAsOptions = (
           expectedTypes.some((expected) =>
             requireExactType
               ? output === expected
-              : isTypeCompatible(output, expected)
+              : isTypeCompatible(output, expected, nodeDefinition.type_matching)
           )
         )
       )

@@ -20,7 +20,7 @@ import {
 } from '../types/nodeTypes'
 import { parseGraphToProtocol } from './graphParser'
 import { getRegistryBackend } from '../stores/registryStore.svelte'
-import { handleIdToIndex, parameterHandle } from './handleIds'
+import { edgeHandle, handleIdToIndex, parameterHandle } from './handleIds'
 import {
   parameterExposureArgument,
   parameterInputExposures,
@@ -63,12 +63,12 @@ export type BoundaryAnalysis = HandleMaps & {
 
 export type GroupExposure = Map<string, string>
 
-export function isShareableGroupOutput(data: NodeDefinitions, handle: string): boolean {
-  if (getRegistryBackend()?.id !== 'orchestrator') return false
+export function isShareableGroupOutput(data: NodeDefinitions, handle: string, used: number): boolean {
   if (handle.startsWith('parameter-output-')) return true
   if (!handle.startsWith('output-')) return false
   const argument = data.outputs[handleIdToIndex(handle)]
-  return argument !== undefined && data.arguments[argument]?.max_connections == null
+  const limit = data.arguments[argument]?.max_connections
+  return argument !== undefined && (limit == null || used < limit)
 }
 
 export function portId(data: NodeDefinitions, direction: GroupPortDirection, handle: string): string | undefined {
@@ -119,6 +119,7 @@ export const createNetworkNodeDefinition = (
   if (backendId) value.backend = { id: backendId }
   const definition: SubGraphNodeDefinition = {
     type: TypeField.CORAL_NETWORK,
+    type_matching: currentNodes.find(node => node.data.type_matching)?.data.type_matching as StandardNodeDefinition['type_matching'],
     node_type: NodeType.NETWORK,
     name,
     arguments: boundary.argumentsArray,
@@ -184,6 +185,7 @@ export const analyzeNetworkBoundary = (
       ...(argument.runtime_input && { runtime_input: true }),
       name: argument.name,
       type: argument.type,
+      ...(argument.min_connections !== undefined && { min_connections: argument.min_connections }),
       ...(argument.max_connections !== undefined && { max_connections: argument.max_connections }),
       ...(bases.length && { bases }),
     }
@@ -195,7 +197,7 @@ export const analyzeNetworkBoundary = (
     handle: string,
     direction: 'input' | 'output'
   ) => {
-    const key = `${nodeId}-${argument.name}-${argument.type}-${getBaseTypes(argument).join('|')}-${JSON.stringify(argument.choices)}`
+    const key = `${nodeId}:parameter:${handle.slice(('parameter-' + direction + '-').length)}`
     const existing = freeConnectionsMap[key]
     if (existing) {
       if (direction === 'input') existing.isFreeInput = true
@@ -223,7 +225,7 @@ export const analyzeNetworkBoundary = (
   for (const node of sortedNodes) {
     const nodeData = node.data as NodeDefinitions
     const visible = (handle: string) => !exposed || exposed.has(`${node.id}::${handle}`)
-    const allowsSharedOutput = (handle: string) => Boolean(exposed) && isShareableGroupOutput(nodeData, handle)
+
 
     // Check for free inputs
     if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
@@ -240,7 +242,7 @@ export const analyzeNetworkBoundary = (
           nodeData.arguments[argIndex]
         ) {
           const arg = nodeData.arguments[argIndex]
-          const key = `${node.id}-${arg.name}-${arg.type}-${getBaseTypes(arg).join('|')}`
+          const key = `${node.id}:argument:${argIndex}`
 
           const existing = freeConnectionsMap[key]
           if (existing) {
@@ -264,12 +266,8 @@ export const analyzeNetworkBoundary = (
     if (nodeData.outputs && Array.isArray(nodeData.outputs)) {
       nodeData.outputs.forEach((argIndex, outputIndex) => {
         const sourceHandle = `output-${outputIndex}`
-        const isConnected = currentEdges.some(
-          (edge) =>
-            edge.source === node.id && edge.sourceHandle === sourceHandle
-        )
-
-        if (visible(sourceHandle) && (!isConnected || allowsSharedOutput(sourceHandle))) {
+        const used = currentEdges.filter(edge => edge.source === node.id && edgeHandle(edge, 'source') === sourceHandle).length
+        if (visible(sourceHandle) && (!used || exposed) && isShareableGroupOutput(nodeData, sourceHandle, used)) {
           // Handle SELF outputs (argIndex === -1)
           if (argIndex === -1) {
             const data = nodeData as StandardNodeDefinition
@@ -294,7 +292,8 @@ export const analyzeNetworkBoundary = (
             const declared = nodeData.arguments[argIndex]
             const arg = 'selection_source' in nodeData && nodeData.selection_source && nodeData.choices
               ? { ...declared, choices: nodeData.choices } : declared
-            const key = `${node.id}-${arg.name}-${arg.type}-${getBaseTypes(arg).join('|')}`
+            const reduced = used > 0 && declared.max_connections != null
+            const key = `${node.id}:argument:${argIndex}${reduced ? ':output' : ''}`
 
             const existing = freeConnectionsMap[key]
             if (existing) {
@@ -302,7 +301,7 @@ export const analyzeNetworkBoundary = (
             } else {
               freeConnectionsMap[key] = {
                 nodeId: node.id,
-                argument: copyBoundaryArgument(arg),
+                argument: copyBoundaryArgument(reduced ? {...arg, max_connections: declared.max_connections! - used} : arg),
                 isFreeInput: false,
                 isFreeOutput: true,
                 inputHandles: [],
@@ -338,7 +337,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.source === node.id && edge.sourceHandle === handle
       )
-      if (visible(handle) && (!isConnected || allowsSharedOutput(handle))) {
+      if (visible(handle) && (!isConnected || exposed)) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),

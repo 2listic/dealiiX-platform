@@ -102,7 +102,7 @@ const protoEdgeToCanvas = (edge: {
 const STEP1_SUBGRAPH_IDS = new Set(['3', '5', '8', '10', '11'])
 
 describe('networkNode utilities', () => {
-  it('clears only the connected direction when a group port is wired internally', () => {
+  it('keeps an explicitly exposed shareable output when a CORAL group is wired internally', () => {
     const data = defaultRegistry[
       'Triangulation<2>::refine_global'
     ] as unknown as StandardNodeDefinition
@@ -121,12 +121,12 @@ describe('networkNode utilities', () => {
     const exposed = explicitGroupExposure(nodes, [])
 
     // Disconnecting later does not resurrect the previous exposure.
-    expect([...exposed]).toEqual([['5::input-0', 'in']])
+    expect([...exposed]).toEqual([['5::input-0', 'in'], ['5::output-0', 'out']])
     const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
-    expect(group.group_ports).toEqual({ inputs: ['in'], outputs: [] })
+    expect(group.group_ports).toEqual({ inputs: ['in'], outputs: ['out'] })
     expect(group.group_bindings).toEqual({
       inputs: [{ node: '5', port: 'triangulation' }],
-      outputs: [],
+      outputs: [{ node: '5', port: 'triangulation' }],
     })
   })
 
@@ -460,4 +460,19 @@ describe('networkNode utilities', () => {
       '11::output-0': 0, // output_file  → write_vtk output-0
     })
   })
+})
+
+it('keeps only the remaining output capacity on a collapsed pass-through', () => {
+  const data = structuredClone(defaultRegistry['Triangulation<2>::refine_global']) as unknown as StandardNodeDefinition
+  const output = data.outputs[0]
+  data.arguments[output].max_connections = 2
+  const source = setGroupExposure(makeCanvasNode('5', data), 'output-0', 'mesh')
+  const inside = makeEdge('5','output-0','6','input-0')
+  const targets = ['6','7'].map(id => makeCanvasNode(id,data))
+  const nodes = [source, ...targets]
+  const exposure = explicitGroupExposure(nodes,[inside])
+  const group = createNetworkNodeDefinition('Mesh', nodes, [inside], exposure)
+  expect(group.arguments[group.outputs[0]].max_connections).toBe(1)
+  const third = makeEdge('5','output-0','7','input-0')
+  expect(explicitGroupExposure(clearConnectedExposures(nodes,third,[inside,third]),[inside,third]).size).toBe(0)
 })

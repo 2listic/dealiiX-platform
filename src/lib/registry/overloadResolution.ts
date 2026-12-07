@@ -776,7 +776,7 @@ const compatibleCandidatePairs = (
       if (
         sourceTypes.some((sourceType) =>
           targetTypes.some((targetType) =>
-            isTypeCompatible(sourceType, targetType)
+            isTypeCompatible(sourceType, targetType, targetCandidate.type_matching)
           )
         )
       ) {

@@ -5,12 +5,13 @@ import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
 /** Match function literals advertised by the active workflow backend. */
 export function primitiveConfiguration(node: {
   type: string
+  scalar?: string
   configuration?: ParameterTree
   parameter_bindings?: unknown
 }): (ParameterTree & { value: ParameterLeaf; output_value: ParameterLeaf }) | undefined {
   if (
     node.parameter_bindings ||
-    ![Type.INT, Type.DOUBLE, Type.BOOLEAN, Type.STRING].includes(node.type as Type)
+    (!node.scalar && ![Type.INT, Type.DOUBLE, Type.BOOLEAN, Type.STRING].includes(node.type as Type))
   ) return
   const tree = node.configuration
   if (tree && isParameterLeaf(tree.value) && isParameterLeaf(tree.output_value)) {
@@ -22,13 +23,14 @@ export function primitiveConfiguration(node: {
 export function elementaryValueConfiguration(node: {
   node_type: NodeType
   type: string
+  scalar?: string
   value?: unknown
   configuration?: ParameterTree
   parameter_bindings?: unknown
 }): { type: ParameterPortType; configuration: ParameterTree & { value: ParameterLeaf } } | undefined {
   if (
     node.parameter_bindings ||
-    ![NodeType.ELEMENTARY_CONSTRUCTOR, NodeType.PRIMITIVE].includes(node.node_type) ||
+    (!node.scalar && ![NodeType.ELEMENTARY_CONSTRUCTOR, NodeType.PRIMITIVE].includes(node.node_type)) ||
     node.type === Type.SELECTION
   ) return
 

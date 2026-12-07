@@ -19,11 +19,10 @@ export const openLegacyParameterResource = async (
   try {
     const reason = legacyParameterResourceUnavailable()
     if (reason) throw new Error(reason)
-    const targetType = data.parameter_resource
-      ? data.type
-      : (graphStackState.getExecutionNodeType() ?? data.type)
+    const targetType = data.parameter_resource?.target_type ?? graphStackState.getExecutionNodeType()
+    if (!targetType) throw new Error('No owning stage for this parameter resource')
     await parameterNodeEditorState.openResource(
-      { targetType, resourceId: data.parameter_resource ?? data.value },
+      { targetType, resourceId: data.parameter_resource?.resource_id ?? data.value },
       { nodeId, exposures: data.parameter_bindings?.exposures }
     )
   } catch (error) {

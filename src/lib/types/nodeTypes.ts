@@ -51,6 +51,8 @@ export type ParameterExposure = {
   output: boolean
 }
 
+export type ParameterResource = { target_type: string; resource_id: string }
+
 /** Metadata persisted in the frontend graph, never written into the parameter file. */
 export type ParameterFileMetadata = {
   exposures: ParameterExposure[]
@@ -62,10 +64,20 @@ export type FileReferenceTemplates = {
   inputs: string
   outputs: string
   input_directory?: string
-  declared_outputs?: Record<string, string>
 }
 /** An instance file port with a fixed path or a path supplied by a File node. */
-export type InstanceFilePort = string | { id: string }
+export type InstanceFilePort = string | { id: string; path?: never; port_id?: string } | { path: string; id?: never; port_id: string }
+export type DynamicPortFamily = {
+  type: string
+  label: string
+  binding: 'path' | 'alias' | 'name'
+  actions?: ('add' | 'remove' | 'reorder')[]
+  replace?: string[]
+  choices?: string[]
+  min_connections?: number
+  max_connections?: number | null
+}
+export type DynamicPorts = Partial<Record<GroupPortDirection, DynamicPortFamily>>
 export type InstanceFilePorts = {
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
@@ -182,8 +194,10 @@ export const isNumericType = (type: string): boolean => {
  */
 export const isTypeCompatible = (
   sourceType: string | null | undefined,
-  targetType: string | null | undefined
+  targetType: string | null | undefined,
+  matching?: TypeMatching
 ): boolean => {
+  if (matching === 'exact') return typeof sourceType === 'string' && sourceType === targetType
   if (sourceType === Type.ANY || targetType === Type.ANY) return true
   if (sourceType === targetType) return true
   if (
@@ -221,6 +235,9 @@ export type ParameterFileGenerator = {
 }
 
 export type StandardNodeDefinition = {
+  type_matching?: TypeMatching
+  scalar?: 'string' | 'integer' | 'number' | 'boolean'
+  dynamic_ports?: DynamicPorts
   parameter_file?: ParameterFileGenerator
   supports_run_when?: boolean
   file_inputs?: InstanceFilePort[]
@@ -261,7 +278,7 @@ export type StandardNodeDefinition = {
   /** Parameter document of the node: the registry's template, or the instance's own copy. */
   configuration?: ParameterTree
   configuration_exposures?: ParameterFileMetadata
-  parameter_resource?: string
+  parameter_resource?: ParameterResource
   configuration_exposable?: boolean
   file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
@@ -286,6 +303,7 @@ export type BackendOperation =
   | 'list_workflows'
   | 'read_workflow'
   | 'write_workflow'
+  | 'resolve_files'
   | 'read_parameters'
   | 'write_parameters'
 
@@ -293,7 +311,10 @@ export type BackendOperation =
  * Backend identity from a registry's `__backend` key. A network's `backend`
  * header carries the same fields except `operations`.
  */
+export type TypeMatching = 'exact' | 'coral-cpp'
+
 export type BackendIdentity = {
+  type_matching?: TypeMatching
   id: string
   plugin?: string
   version?: string
@@ -327,6 +348,7 @@ export type RegisteredNodes = {
  * serialized or executed.
  */
 export type OverloadNodeDefinition = {
+  type_matching?: TypeMatching
   stable_id?: string
   type: string
   arguments: Argument[]
@@ -395,6 +417,9 @@ export type LeanStandardNode = {
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
+  type_matching?: TypeMatching
+  scalar?: 'string' | 'integer' | 'number' | 'boolean'
+  dynamic_ports?: DynamicPorts
   supports_run_when?: boolean
   run_when?: RunCondition
   file_inputs?: InstanceFilePort[]
@@ -405,7 +430,7 @@ export type SubGraphNodeDefinition = {
   type: string
   node_type: NodeType.NETWORK
   configuration?: ParameterTree
-  parameter_resource?: string
+  parameter_resource?: ParameterResource
   configuration_exposable?: boolean
   file_references?: FileReferenceTemplates
   workflow_inputs?: boolean

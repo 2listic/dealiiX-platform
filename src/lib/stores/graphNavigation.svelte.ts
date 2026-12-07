@@ -14,7 +14,7 @@ import {
   removeNetworkNode,
 } from './registryStore.svelte'
 import { createNetworkNodeDefinition, internalGroupHandles } from '../graph/networkNode'
-import { explicitGroupExposure, getGroupExposure, groupPortKey, setGroupExposure } from '../graph/groupExposure'
+import { explicitGroupExposure, getGroupExposure, groupPortKey, groupPortUses, setGroupExposure } from '../graph/groupExposure'
 import { isNetworkCanvasNode } from '../graph/networkNodeCanvas'
 import {
   edgesFromProtocolToFlow,
@@ -99,21 +99,22 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
     const lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
     if (explicitGroup) {
       const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
-      for (const [direction, handles, side, prefix] of [
-        ['inputs', inputs, 'target', 'input'],
-        ['outputs', outputs, 'source', 'output'],
+      for (const [direction, handles, prefix] of [
+        ['inputs', inputs, 'input'],
+        ['outputs', outputs, 'output'],
       ] as const) {
         for (const [index, endpoint] of Object.entries(handles)) {
           const port = networkNodeData.group_ports![direction][Number(index)]
           const outerHandle = `${prefix}-${index}`
           nextNodes = nextNodes.map((node) => {
             if (node.id !== endpoint.nodeId) return node
-            if (
-              graphStackState.getTopContext()?.current.edges.some(
-                (edge) => edge[side] === nodeId && edgeHandle(edge, side) === outerHandle
-              ) || getGroupExposure(targetNode, outerHandle) !== undefined
-            ) {
-              lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = { direction, port }
+            const parent = graphStackState.getTopContext()
+            const direct = groupPortUses(parent?.current.edges ?? [], nodeId, outerHandle)
+            const inherited = parent?.lockedGroupPorts?.[groupPortKey(targetNode, outerHandle)]?.reserved ?? 0
+            if (direct || inherited || getGroupExposure(targetNode, outerHandle) !== undefined) {
+              lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = {
+                direction, port, reserved: Math.max(1, direct + inherited),
+              }
             }
             return setGroupExposure(node, endpoint.handleId, port)
           })
@@ -565,7 +566,7 @@ const filterStaleParentEdges = (
             handleIdToIndex(edge.sourceHandle as string)
           )
         : []
-      if (!actualTypes.some((type) => isTypeCompatible(type, expectedType))) {
+      if (!actualTypes.some((type) => isTypeCompatible(type, expectedType, updatedNetworkNode.type_matching))) {
         removedCount++
         return false
       }
@@ -591,7 +592,7 @@ const filterStaleParentEdges = (
         : []
       if (
         !outputTypes.some((type) =>
-          targetTypes.some((targetType) => isTypeCompatible(type, targetType))
+          targetTypes.some((targetType) => isTypeCompatible(type, targetType, (targetNode?.data as NodeDefinitions)?.type_matching))
         )
       ) {
         removedCount++

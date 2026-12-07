@@ -490,7 +490,7 @@ export const validateGraphData = (
       !(offered && ['std::string', 'str'].includes(targetInputArg.type)) && !sourceOutputTypes.some((type) =>
         exact
           ? type === targetInputArg.type
-          : isTypeCompatible(type, targetInputArg.type)
+          : isTypeCompatible(type, targetInputArg.type, targetNodeData.type_matching)
       )
     ) {
       const errorMessage = `Edge id: ${edgeId} - Type mismatch - source output type '${sourceOutputType}' does not match target input '${targetInputArg.type}'`
@@ -582,6 +582,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         position: obj.position,
       }
       if ('file_inputs' in data && data.file_inputs) node.file_inputs = [...data.file_inputs]
+      if ('file_outputs' in data && data.file_outputs) node.file_outputs = [...data.file_outputs]
       if ('run_when' in data && data.run_when) node.run_when = data.run_when
       const bases = getBaseTypes(data as StandardNodeDefinition)
       if (bases.length) node.bases = bases

@@ -28,7 +28,7 @@ export type GraphContext = {
   /** Transparent groups expose only the child ports chosen on this canvas. */
   explicitGroup?: boolean
   /** Child handles whose group ports already participate in the parent graph. */
-  lockedGroupPorts?: Record<string, { direction: GroupPortDirection; port: string }>
+  lockedGroupPorts?: Record<string, { direction: GroupPortDirection; port: string; reserved: number }>
   registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
@@ -127,19 +127,20 @@ export const graphStackState = {
     return graphGeneration
   },
 
-  qualifiedId(nodeId: string): string {
-    return [
-      ...graphStack.slice(1).map((context) => context.parentNodeId),
-      nodeId,
-    ].join('_')
+  nodePath(nodeId: string, stableId: unknown): string[] {
+    const parents = graphStack.slice(1).map(({ parentNodeId }, depth) => {
+      const parent = graphStack[depth].current.nodes.find(({ id }) => id === parentNodeId)
+      return String(parent?.data.stable_id ?? parentNodeId)
+    })
+    return [...parents, String(stableId ?? nodeId)]
   },
 
-  // Files inside any depth of a CORAL graph belong to its root execution node.
+  /** Older bound literals belong to their closest delegated execution scope. */
   getExecutionNodeType(): string | undefined {
-    const stageId = graphStack[1]?.parentNodeId
-    const type = graphStack[0]?.current.nodes.find(({ id }) => id === stageId)
-      ?.data.type
-    return typeof type === 'string' ? type : undefined
+    const index = graphStack.findLastIndex(context => context.usesRegistryPorts === true)
+    if (index < 1) return
+    const owner = graphStack[index - 1].current.nodes.find(n => n.id === graphStack[index].parentNodeId)
+    return typeof owner?.data.type === 'string' ? owner.data.type : undefined
   },
 
   // ---- Read accessors ----

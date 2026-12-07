@@ -1,3 +1,4 @@
+import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import type { Connection, Edge, Node } from '@xyflow/svelte'
 import type { GroupPortDirection, NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle } from './handleIds'
@@ -13,22 +14,21 @@ export const directionFor = (handle: string): GroupPortDirection =>
 
 /** An instance file keeps its identity when another declared file is removed. */
 export function instanceFilePort(data: NodeDefinitions, direction: GroupPortDirection, port?: string) {
-  const prefix = direction.slice(0, -1) + '-file-'
-  if (!port?.startsWith(prefix)) return
+  if (!port) return
   const files = direction === 'inputs'
     ? ('file_inputs' in data ? data.file_inputs : undefined)
     : ('file_outputs' in data ? data.file_outputs : undefined)
-  return files?.[Number(port.slice(prefix.length)) - 1]
+  return files?.find((entry, i) => instancePortId(entry, direction, i) === port)
 }
 
 export function instanceFilePortKey(data: NodeDefinitions, direction: GroupPortDirection, handle: string) {
-  return JSON.stringify(instanceFilePort(data, direction, portId(data, direction, handle)))
+  const id = portId(data, direction, handle)
+  return instanceFilePort(data, direction, id) === undefined ? undefined : id
 }
 
 const exposureKey = (data: NodeDefinitions, handle: string) => {
   const direction = directionFor(handle)
-  const file = instanceFilePortKey(data, direction, handle)
-  return JSON.stringify([direction, file ?? portId(data, direction, handle)])
+  return JSON.stringify([direction, portId(data, direction, handle)])
 }
 
 export const groupPortKey = (node: Node, handle: string) =>
@@ -58,13 +58,15 @@ export const connectionPorts = (connection: Connection | Edge) =>
     [connection.target, edgeHandle(connection, 'target')],
   ] as const
 
+export function groupPortUses(edges: Edge[], nodeId: string, handle: string) {
+  const side = directionFor(handle) === 'outputs' ? 'source' : 'target'
+  return edges.filter(edge => edge[side] === nodeId && edgeHandle(edge, side) === handle).length
+}
+
 export function explicitGroupExposure(
   nodes: Node[],
   edges: Edge[]
 ): GroupExposure {
-  const connected = new Set(
-    edges.flatMap(connectionPorts).map(([id, handle]) => `${id}::${handle}`)
-  )
   const exposed: GroupExposure = new Map()
   for (const node of nodes) {
     const data = node.data as NodeDefinitions
@@ -80,7 +82,9 @@ export function explicitGroupExposure(
         : data[direction]
             .map((_, i) => `${prefix}-${i}`)
             .find((candidate) => exposureKey(data, candidate) === encoded)
-      if (handle && (!connected.has(`${node.id}::${handle}`) || isShareableGroupOutput(data, handle)))
+      if (!handle) continue
+      const used = groupPortUses(edges, node.id, handle)
+      if (direction === 'outputs' ? isShareableGroupOutput(data, handle, used) : !used)
         exposed.set(`${node.id}::${handle}`, id)
     }
   }
@@ -89,13 +93,18 @@ export function explicitGroupExposure(
 
 export function clearConnectedExposures(
   nodes: Node[],
-  connection: Connection | Edge
+  connection: Connection | Edge,
+  edges: Edge[] = []
 ): Node[] {
+  // The flow widget can invoke this callback before or after inserting the edge.
+  const others = edges.filter(edge => !(edge.source === connection.source && edge.target === connection.target &&
+    edgeHandle(edge, 'source') === edgeHandle(connection, 'source') &&
+    edgeHandle(edge, 'target') === edgeHandle(connection, 'target')))
   return nodes.map((node) =>
     connectionPorts(connection).reduce(
       (current, [id, handle]) =>
         id === current.id && getGroupExposure(current, handle) !== undefined &&
-          !isShareableGroupOutput(current.data as NodeDefinitions, handle)
+          !isShareableGroupOutput(current.data as NodeDefinitions, handle, 1 + groupPortUses(others, id, handle))
           ? setGroupExposure(current, handle, undefined)
           : current,
       node

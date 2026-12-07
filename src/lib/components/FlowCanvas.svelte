@@ -31,7 +31,7 @@
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
-  import { clearConnectedExposures, groupPortKey } from '../graph/groupExposure'
+  import { clearConnectedExposures, groupPortKey, groupPortUses } from '../graph/groupExposure'
   import { createNetworkNodeDefinition, isShareableGroupOutput } from '../graph/networkNode'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
@@ -266,16 +266,15 @@
       connectStartParams = null
       return
     }
-    if (
-      connectStartParams.handleId &&
-      !isShareableGroupOutput(node.data as NodeDefinitions, connectStartParams.handleId) &&
-      Object.hasOwn(
-        graphStackState.getTopContext()?.lockedGroupPorts ?? {},
-        groupPortKey(node, connectStartParams.handleId)
-      )
-    ) {
-      connectStartParams = null
-      return
+    const handle = connectStartParams.handleId
+    if (handle) {
+      const locked = graphStackState.getTopContext()?.lockedGroupPorts?.[groupPortKey(node, handle)]
+      const used = groupPortUses(getEdgesSnapshot(), node.id, handle) + (locked?.reserved ?? 0)
+      if ((locked || connectStartParams.handleType === 'source') &&
+          !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)) {
+        connectStartParams = null
+        return
+      }
     }
 
     // Guard: target handles only accept one incoming edge.
@@ -375,7 +374,7 @@
       )
       addEdge(edge)
       if (graphStackState.getTopContext()?.explicitGroup)
-        setNodes(clearConnectedExposures(getNodes(), edge))
+        setNodes(clearConnectedExposures(getNodes(), edge, getEdges()))
       clearConnectionCache()
 
       connectedNodeDraft = null
@@ -435,7 +434,7 @@
     }}
     onconnect={(connection) => {
       if (graphStackState.getTopContext()?.explicitGroup)
-        setNodes(clearConnectedExposures(getNodes(), connection))
+        setNodes(clearConnectedExposures(getNodes(), connection, getEdges()))
       clearConnectionCache()
       connectStartParams = null
     }}

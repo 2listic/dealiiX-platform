@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import type { Node } from '@xyflow/svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import { setEdges, setNodes } from '../stores/nodes.svelte'
-import { generatorFiles } from './parameterGenerator'
+import { fileConnections } from '../graph/fileConnections'
+import type { NodeDefinitions } from '../types/nodeTypes'
 
 it('resolves a parameter destination across the boundaries of two sibling groups', () => {
   const box = (id: string, data: Node['data']): Node => ({
@@ -60,13 +61,8 @@ it('resolves a parameter destination across the boundaries of two sibling groups
     setNodes([generator])
     setEdges([])
     expect(
-      generatorFiles('1', {
-        template_port: 'template',
-        output_port: 'out',
-        default_filename: 'parameters.json',
-        defaults: {},
-      }).destination
-    ).toBe('{workdir}/case.prm')
+      fileConnections('1', generator.data as NodeDefinitions, { inputs: ['template'], outputs: ['out'] })
+    ).toEqual({ inputs: { template: [] }, outputs: { out: [{ type: 'File', configuration: file.configuration }] } })
   } finally {
     graphStackState.reset()
     setNodes([])

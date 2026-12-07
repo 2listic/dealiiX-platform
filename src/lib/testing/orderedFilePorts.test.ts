@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
+import { editorDefinitions, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
 import type { SavedWorkflow } from '../types/executionService'
 import { isSubGraphNodeDefinition } from '../types/nodeTypes'
 
@@ -20,7 +20,7 @@ it('round-trips numbered Python file ports through a group boundary', () => {
   const registry = {
     __backend: { id: 'orchestrator' },
     [file]: { type: file, ...ports[file] },
-    [stage]: { type: stage, ...ports[stage] },
+    [stage]: { type: stage, ...ports[stage], dynamic_ports: { inputs: { type: fileType, label: 'Input file', binding: 'path', replace: ['Input files'] } } },
   }
   const bindings = {
     first: { node: '0', port: 'input-file-1' },
@@ -76,6 +76,7 @@ it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
     __backend: { id: 'orchestrator' },
     [stage]: {
       ...ports[stage], type: stage, node_type: 'network',
+      dynamic_ports: { inputs: { type: fileType, label: 'Input file', binding: 'path', replace: ['Input files'] } },
       value: { registry: { __backend: { id: 'coral', plugin: 'immersx' } } },
     },
     [file]: { type: file, ...ports[file] },
@@ -105,4 +106,67 @@ it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
     'Input file 1 · bulk-grid.vtk',
   ])
   expect(saveWorkflow(network, registry).workflow).toMatchObject(document.workflow)
+})
+
+it('resolves named scalar slots by stable ID across relabeling, reordering and offline saving', () => {
+  const receive = 'signals::sample'
+  const send = 'signals::source'
+  const family = { type: 'double', label: 'Measurement', binding: 'name' }
+  const staticPort = { name: 'Calibration', type: 'double' }
+  const signatures = {
+    [send]: { inputs: {}, outputs: { reading: staticPort } },
+    [receive]: { inputs: { calibration: staticPort }, outputs: {}, dynamic_ports: { inputs: family } },
+  }
+  const registry = {
+    __backend: { id: 'signals' },
+    [send]: { type: send, ...signatures[send] },
+    [receive]: { type: receive, ...signatures[receive] },
+  }
+  const first = { port_id: 'p7', name: 'First reading', type: 'double' }
+  const second = { port_id: 'p3', name: 'Outlet pressure', type: 'double' }
+  const document = {
+    version: 1 as const, registry: 'signals', registries: { signals: signatures },
+    workflow: {
+      nodes: {
+        '0': { kind: 'registered', type: send },
+        '1': { kind: 'registered', type: receive, instance_ports: { inputs: [first, second] } },
+      },
+      edges: { '0': { source: { node: '0', port: 'reading' }, target: { node: '1', port: 'p3' } } },
+    },
+  }
+  expect(openWorkflow(document, registry).network.workflow.edges['0'].target_input).toBe(2)
+  second.name = 'Downstream reading'
+  document.workflow.nodes['1'].instance_ports.inputs.reverse()
+  const offline = editorDefinitions(document, { __backend: { id: 'signals' } })
+  const { network } = openWorkflow(document, offline, true)
+  expect(network.workflow.edges['0'].target_input).toBe(1)
+  expect(saveWorkflow(network, offline).workflow).toEqual(document.workflow)
+  expect(() => openWorkflow(document, {
+    ...registry, [receive]: { ...registry[receive], dynamic_ports: { outputs: family } },
+  })).toThrow(/Incompatible instance inputs/)
+  first.port_id = 'calibration'
+  expect(() => openWorkflow(document, registry)).toThrow(/Duplicate instance input/)
+})
+
+it('carries finite output capacity through two group boundaries', async () => {
+  const {default: fixture} = await import('../../../test_files/group-output-capacity.json')
+  const document = structuredClone(fixture) as SavedWorkflow
+  const registry = {
+    __backend: {id: 'test'},
+    Emit: {type: 'Emit', inputs: {}, outputs: {out: {name: 'out', type: 'double', max_connections: 2}}},
+    Sink: {type: 'Sink', inputs: {in: {name: 'in', type: 'double'}}, outputs: {}},
+  }
+  for (const editor of [false, true]) {
+    const {network} = openWorkflow(document, registry, editor)
+    const outer = network.workflow.nodes['0']
+    if (!isSubGraphNodeDefinition(outer)) throw Error('Missing group')
+    expect(outer.arguments[outer.outputs[0]].max_connections).toBe(1)
+    if (editor) {
+      expect(saveWorkflow(network, registry).workflow.edges).toEqual(document.workflow.edges)
+      network.workflow.edges['1'] = {...network.workflow.edges['0'], target:2}
+      expect(() => saveWorkflow(network, registry)).toThrow(/connection limit/)
+    }
+  }
+  document.workflow.edges['1'] = {source: {node:'0',port:'flow'}, target:{node:'2',port:'in'}}
+  expect(() => openWorkflow(document, registry, true)).toThrow(/connection limit/)
 })

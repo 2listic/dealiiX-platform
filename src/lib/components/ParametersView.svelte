@@ -90,10 +90,11 @@
     const updated: ParameterExposure = {
       path: [...path],
       ...(choices && { choices }),
-      type: choices ? 'selection' : primitiveValue?.type ?? current?.type ??
+      type: leaf.editor?.port_type ?? (choices ? 'selection' : primitiveValue?.type ?? current?.type ??
         (isBooleanParameter(leaf)
           ? 'bool'
-          : parameterPortType(leaf.pattern_description)),
+          : leaf.editor ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ?? 'string')
+            : parameterPortType(leaf.pattern_description))),
       input: current?.input ?? false,
       output: current?.output ?? false,
     }
@@ -294,7 +295,9 @@
     toastState.add({ message: `${key} removed`, type: 'success' })
   }
 
-  function parsePatternType(desc: string): 'number' | 'text' {
+  function parsePatternType(leaf: ParameterLeaf): 'number' | 'text' {
+    if (leaf.editor) return ['integer', 'number'].includes(leaf.editor.kind) ? 'number' : 'text'
+    const desc = leaf.pattern_description ?? ''
     if (desc.startsWith('[Integer') || desc.startsWith('[Double'))
       return 'number'
     return 'text'
@@ -335,7 +338,7 @@
             ? 'selection'
             : isBooleanParameter(val) || exposure?.type === 'bool'
               ? 'bool'
-              : parsePatternType(val.pattern_description)}
+              : parsePatternType(val)}
           <!-- Column headers before a level's first leaf. Inside a section the
                leaves can form two grid columns (≥900px), each needing its own. -->
           {#if onExposureChange && key === leafKeys[0]}
@@ -402,7 +405,9 @@
                     type="number"
                     value={val.value}
                     disabled={inputLocked}
-                    step={val.pattern_description.startsWith('[Integer')
+                    min={val.editor?.minimum}
+                    max={val.editor?.maximum}
+                    step={(val.editor ? val.editor.kind === 'integer' : val.pattern_description?.startsWith('[Integer'))
                       ? '1'
                       : 'any'}
                     onchange={(e) => {

@@ -33,7 +33,7 @@ import { resolveOverloadGraph } from '../registry/overloadResolution'
 import { isConfigurationInput } from '../parameters/parameterPorts'
 import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { graphStackState } from '../stores/graphStack.svelte'
-import { connectionPorts, groupPortKey } from './groupExposure'
+import { connectionPorts, groupPortKey, groupPortUses } from './groupExposure'
 import { isShareableGroupOutput } from './networkNode'
 
 let connectionCache = new Map<string, boolean>()
@@ -44,8 +44,10 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     locked &&
     connectionPorts(connection).some(([id, handle]) => {
       const node = getNodes().find((item) => item.id === id)
-      return node && Object.hasOwn(locked, groupPortKey(node, handle)) &&
-        !isShareableGroupOutput(node.data as NodeDefinitions, handle)
+      const reservation = node && locked[groupPortKey(node, handle)]
+      return node && reservation && !isShareableGroupOutput(
+        node.data as NodeDefinitions, handle, reservation.reserved + groupPortUses(getEdgesSnapshot(), id, handle)
+      )
     })
   )
     return false
@@ -182,7 +184,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   const isValid = Boolean(accepted && offered) || (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) || sourceTypes.some((type) =>
     exact
       ? type === expectedInputType
-      : isTypeCompatible(type, expectedInputType)
+      : isTypeCompatible(type, expectedInputType, targetNode.data.type_matching)
   )
   console.log('connection is valid?', isValid)
   connectionCache.set(cacheKey, isValid) // Cache the result

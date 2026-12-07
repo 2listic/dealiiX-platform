@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { instanceFileName, instancePortId } from '../../../protocol/dynamicPorts.mjs'
   import Button from './layout/Button.svelte'
   import RunConditionFields from './RunConditionFields.svelte'
   import SelectionFields from './SelectionFields.svelte'
@@ -26,7 +27,7 @@
   )
   let evaluated = $derived(elementary && node ? canvasRunState.values(
     graphStackState.generation,
-    graphStackState.qualifiedId(node.id),
+    graphStackState.nodePath(node.id, node.data.stable_id),
     workflowService.getRun,
     workflowService.isRunPending
   ) : undefined)
@@ -133,58 +134,62 @@
     {#if document.kind === 'configuration' && document.generator}
       <section class="file-ports" aria-label="Parameter file destination">
         <h3>Parameter file destination</h3>
-        <code>{document.generator.destination}</code>
-        {#if document.generator.loading}<p>Reading template…</p>{/if}
+        {#if document.generator.destination}<code>{document.generator.destination}</code>{/if}
+        {#if document.generator.loading}<p>Resolving connected files…</p>{/if}
         {#if document.generator.notice}<p>{document.generator.notice}</p>{/if}
       </section>
     {/if}
     {#if document.kind === 'configuration' && document.filePorts}
-      <section class="file-ports" aria-label="File ports">
-        <h3>File ports</h3>
-        <p>{(document.filePorts.file_outputs || document.generator)
-          ? 'Connect each port to a File node on the canvas to set its path.'
-          : 'Add file paths in argument order, then connect a File node to each input.'}</p>
+      {@const heading = Object.values(document.dynamicPorts ?? {}).some(family => family.binding === 'name') ? 'Instance ports' : 'File ports'}
+      <section class="file-ports" aria-label={heading}>
+        <h3>{heading}</h3>
         <div class="file-port-lists">
           {#each fileDirections.filter(direction => document?.kind === 'configuration' && document.filePorts?.[direction.field] !== undefined) as direction (direction.field)}
+            {@const family = document.dynamicPorts?.[direction.field === 'file_inputs' ? 'inputs' : 'outputs']}
+            {@const noun = family?.binding === 'name' ? 'port' : 'file'}
             <div class="file-port-list">
-              <h4>{direction.label} files</h4>
+              <h4>{family?.label} <small>{family?.type}</small></h4>
               <ul>
                 {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
-                  {@const name = typeof entry === 'string' ? entry : entry.id}
+                  {@const name = instanceFileName(entry)}
                   <li>
-                    <code>{`{${direction.reference}:${name}}`}</code>
-                    {#if direction.field === 'file_inputs' && !document.filePorts.file_outputs}
+                    <code title={instancePortId(entry, direction.field === 'file_inputs' ? 'inputs' : 'outputs', index)}>{name}</code>
+                    {#if (!family?.actions || family.actions.includes('reorder')) && (document.filePorts[direction.field]?.length ?? 0) > 1}
                       {#each [-1, 1] as offset (offset)}
-                        {@const neighbor = document.filePorts.file_inputs?.[index + offset]}
+                        {@const neighbor = document.filePorts[direction.field]?.[index + offset]}
                         <button
                           type="button"
                           aria-label={`Move ${name} ${offset < 0 ? 'up' : 'down'}`}
-                          disabled={neighbor === undefined || (document.requiredInputs?.includes(entry) && document.requiredInputs.includes(neighbor))}
-                          onclick={() => parameterNodeEditorState.moveFileInput(index, offset < 0 ? -1 : 1)}
+                          disabled={neighbor === undefined || (direction.field === 'file_inputs' && document.requiredInputs?.includes(name) && document.requiredInputs.includes(instanceFileName(neighbor)))}
+                          onclick={() => parameterNodeEditorState.moveFilePort(direction.field, index, offset < 0 ? -1 : 1)}
                         >{offset < 0 ? '↑' : '↓'}</button>
                       {/each}
                     {/if}
+                    {#if !family?.actions || family.actions.includes('remove')}
                     <button
                       type="button"
-                      aria-label={`Remove file ${direction.label.toLowerCase()} ${name}`}
-                      disabled={direction.field === 'file_inputs' && document.requiredInputs?.includes(entry)}
-                      title={direction.field === 'file_inputs' && document.requiredInputs?.includes(entry) ? 'Required by the executable arguments' : undefined}
+                      aria-label={`Remove ${noun} ${direction.label.toLowerCase()} ${name}`}
+                      disabled={direction.field === 'file_inputs' && document.requiredInputs?.includes(name)}
+                      title={direction.field === 'file_inputs' && document.requiredInputs?.includes(name) ? 'Required by the executable arguments' : undefined}
                       onclick={() => removeFilePort(direction.field, index)}
                     >Remove</button>
+                    {/if}
                   </li>
                 {/each}
               </ul>
+              {#if !family?.actions || family.actions.includes('add')}
               <form onsubmit={(event) => {
                 event.preventDefault()
                 addFilePort(direction.field)
               }}>
                 <input
-                  aria-label={`New file ${direction.label.toLowerCase()} name`}
-                  placeholder={document.filePorts.file_outputs ? 'mesh' : 'mox.json'}
+                  aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
+                  placeholder={family?.binding === 'path' ? 'mox.json' : family?.label}
                   bind:value={portNames[direction.field]}
                 />
-                <Button type="submit" size="small">Add file {direction.label.toLowerCase()}</Button>
+                <Button type="submit" size="small">Add {noun} {direction.label.toLowerCase()}</Button>
               </form>
+              {/if}
               {#if portErrors[direction.field]}
                 <div role="alert">{portErrors[direction.field]}</div>
               {/if}
