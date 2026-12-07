@@ -40,12 +40,13 @@ Build the desktop and launch it with an absolute backend command and profile:
 ```sh
 export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
 export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/tools/orchestrator/orchestrator"]'
+npm run build
 npm start
 ```
 
 The **Settings** menu offers **Frontend Settings** and **Backend Settings**.
 **Frontend Settings** uses the existing parameter editor for the backend command,
-backend profile, theme, visualizer URL, and project server URL. The desktop saves
+profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
 this private document as `frontend.config.json` in its Electron user-data
 directory, using the [frontend settings schema](schemas/desktop/frontend-settings.schema.json).
 Variables in the launch example initialize profiles that do not yet have saved
@@ -56,12 +57,20 @@ settings. On save the desktop validates and loads the selected root backend.
 for review. Both settings dialogs also offer **Import from file**.
 Backend imports require a [settings document](schemas/backend-settings.schema.json)
 with an identity compatible with the active backend and its plugin.
-Saving either settings form automatically refreshes the registry. **Import Graph**
-opens next to the backend profile, and **Run** shows the backend's available
-workflow actions. The existing job table displays the backend status. Use a
-node's gear to edit or expose a configuration entry, and open a node with an
-embedded registry to edit its subnetwork. Toolbar actions that still require the
-old execution path show a `[TODO]` warning.
+Saving either settings form refreshes the registry. **Import Graph** starts in
+the configured workflow directory, with the backend profile's directory as the
+default. Backends that publish workflow collections can open and save graphs from
+the same menu.
+
+- **Run** offers the active backend's actions. **Validate** marks verified
+  inputs and reusable stages in green. **Run new job** submits the open graph.
+  **Replay** uses the saved graph from the original run. The job table shows
+  state, logs and per-node status.
+- Use a node's gear to edit or expose a configuration entry. Open a CORAL
+  subnetwork to edit its parameter files. Free exposed inputs appear on the
+  parent stage and can be connected from the orchestrator graph.
+- On a VTK File or string node, the cube button opens the dataset in the
+  configured visualizer using a path relative to its shared data directory.
 
 ## Linting and Formatting
 

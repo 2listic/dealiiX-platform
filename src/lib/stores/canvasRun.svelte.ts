@@ -3,11 +3,14 @@ import {
   type ExecutionDiagnostic,
   type NodeRunStatus,
   type RunStatus,
+  type ValidationResult,
 } from '../types/executionService'
 
 type Activity = {
   graph: number
+  workflow: string
   runId?: string
+  validated?: ValidationResult['nodes']
   diagnostic?: ExecutionDiagnostic
 }
 
@@ -17,50 +20,75 @@ let lastAttempt = 0
 export const canvasRunState = {
   async track(
     graph: number,
+    workflow: string,
     operation: 'submit' | 'validate',
-    request: () => Promise<RunStatus | void>
+    request: () => Promise<RunStatus | ValidationResult>
   ): Promise<void> {
     const attempt = ++lastAttempt
-    const previousRun =
-      operation === 'validate' && activity?.graph === graph
-        ? activity.runId
+    const previous =
+      activity?.graph === graph && activity.workflow === workflow
+        ? activity
         : undefined
-    if (operation === 'submit') activity = undefined
+    const previousRun = operation === 'validate' ? previous?.runId : undefined
+    if (operation === 'submit') {
+      activity = previous?.validated
+        ? { graph, workflow, validated: previous.validated }
+        : undefined
+    }
     try {
-      const run = await request()
+      const result = await request()
       if (attempt !== lastAttempt) return
-      const runId = run?.run_id ?? previousRun
-      activity = runId ? { graph, runId } : undefined
+      const runId = 'run_id' in result ? result.run_id : previousRun
+      const validated = 'valid' in result ? result.nodes : undefined
+      activity =
+        runId || validated ? { graph, workflow, runId, validated } : undefined
     } catch (error) {
       if (attempt === lastAttempt) {
         const diagnostic =
           error instanceof WorkflowRequestError ? error.diagnostic : undefined
         activity =
           previousRun || diagnostic?.qualified_id
-            ? { graph, runId: previousRun, diagnostic }
+            ? { graph, workflow, runId: previousRun, diagnostic }
             : undefined
       }
       throw error
     }
   },
 
-  adoptReplay(graph: number, source: string, runId: string) {
-    if (activity?.graph === graph && activity.runId === source)
-      activity = { graph, runId }
+  adoptReplay(
+    graph: number,
+    workflow: string | undefined,
+    source: string,
+    runId: string
+  ) {
+    if (activity?.graph !== graph || activity.runId !== source) return false
+    if (activity.workflow !== workflow) {
+      if (workflow !== undefined) activity = undefined
+      return false
+    }
+    activity = { graph, workflow, runId }
+    return true
+  },
+
+  runId(graph: number) {
+    return activity?.graph === graph ? activity.runId : undefined
   },
 
   node(
     graph: number,
     qualifiedId: string,
-    getRun: (_runId: string) => RunStatus | undefined
+    getRun: (_runId: string) => RunStatus | undefined,
+    isRunPending: (_runId: string) => boolean
   ): NodeRunStatus | undefined {
     if (activity?.graph !== graph) return
     const error = activity.diagnostic
     if (error?.qualified_id === qualifiedId)
       return { qualified_id: qualifiedId, state: 'failed', error }
-    return activity.runId
-      ? getRun(activity.runId)?.nodes[qualifiedId]
-      : undefined
+    const run = activity.runId ? getRun(activity.runId) : undefined
+    if (run && isRunPending(run.run_id)) {
+      return run.nodes[qualifiedId]
+    }
+    return (activity.validated ?? run?.nodes)?.[qualifiedId]
   },
 
   clear() {

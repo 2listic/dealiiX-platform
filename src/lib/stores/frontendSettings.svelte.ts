@@ -35,6 +35,9 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
 }
 
 export const frontendSettingsState = {
+  get activityAnimation() {
+    return configuration?.['Activity animation']?.value ?? 'pulse'
+  },
   get theme() {
     return configuration?.Theme.value ?? browserTheme
   },

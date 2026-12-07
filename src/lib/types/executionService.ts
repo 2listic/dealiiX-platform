@@ -1,17 +1,47 @@
 import type { BackendIdentity, Network } from './nodeTypes'
 import type { ParameterTree } from './parameterTypes'
+import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
 export const executionVersion = 1 as const
 
 export type WorkflowDocument = Pick<Network, 'backend' | 'workflow'> &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
+export type WorkflowLocation = { id: string; label: string; writable: boolean }
+export type WorkflowEntry = { name: string; revision: string }
+export type WorkflowSource = WorkflowEntry & {
+  location_id: string
+  configuration_digest: string
+}
+type ArchiveRequest = Pick<
+  WorkflowSource,
+  'location_id' | 'configuration_digest'
+>
+
 export type RegistryDocument = Record<string, unknown> & {
   __backend: BackendIdentity & {
     configuration?: ParameterTree
+    features?: string[]
+    configuration_section_renames?: ConfigurationSectionRename[]
     configuration_digest?: string
     registry_digest: string
+    workflow_locations?: WorkflowLocation[]
   }
+}
+
+export type ParameterSource = {
+  target_type: string
+  resource_id: string
+  configuration_digest: string
+}
+export type ParameterRevision = { revision: string }
+
+export type RegistryProgress = {
+  version: typeof executionVersion
+  backend: BackendIdentity
+  completed: number
+  total: number
+  nodes: Record<string, unknown>
 }
 
 export type ExecutionDiagnostic = {
@@ -35,6 +65,11 @@ export type NodeRunStatus = {
   error?: ExecutionDiagnostic
 }
 
+export type ValidationResult = {
+  valid: true
+  nodes?: Record<string, NodeRunStatus>
+}
+
 export type RunStatus = {
   run_id: string
   state: Phase
@@ -50,7 +85,21 @@ export type RunStatus = {
 
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
+  | (ParameterSource & { operation: 'read_parameters' })
+  | (ParameterSource & {
+      operation: 'write_parameters'
+      parameters: ParameterTree
+      expected_revision: string
+    })
   | { operation: 'migrate'; document: Record<string, unknown> }
+  | (ArchiveRequest & { operation: 'list_workflows' })
+  | (ArchiveRequest & { operation: 'read_workflow'; workflow_name: string })
+  | (ArchiveRequest & {
+      operation: 'write_workflow'
+      workflow_name: string
+      expected_revision: string | null
+      network: WorkflowDocument
+    })
   | {
       operation: 'artifact'
       run_id: string
@@ -85,7 +134,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
 type ExecutionResults = {
   describe: RegistryDocument
   configure: RegistryDocument
-  validate: { valid: true }
+  validate: ValidationResult
   submit: RunStatus
   status: RunStatus
   cancel: RunStatus
@@ -93,6 +142,11 @@ type ExecutionResults = {
   resume: RunStatus
   replay: RunStatus
   migrate: { network: WorkflowDocument; changes: string[] }
+  list_workflows: { entries: WorkflowEntry[] }
+  read_workflow: WorkflowEntry & { network: WorkflowDocument }
+  write_workflow: WorkflowEntry
+  read_parameters: ParameterRevision & { parameters: ParameterTree }
+  write_parameters: ParameterRevision
   artifact: {
     name: string
     media_type: string

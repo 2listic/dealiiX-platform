@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
@@ -10,12 +11,24 @@
   import ButtonToggleMenu from './lib/components/layout/ButtonToggleMenu.svelte'
   import ToastsWrapper from './lib/components/ToastsWrapper.svelte'
   import ConfirmationModal from './lib/components/layout/ConfirmationModal.svelte'
-  import { graphHistoryState } from './lib/stores/graphStack.svelte'
+  import {
+    graphHistoryState,
+    graphStackState,
+  } from './lib/stores/graphStack.svelte'
+  import { canvasActivityState } from './lib/stores/canvasActivity.svelte'
+  import { canvasRunState } from './lib/stores/canvasRun.svelte'
   import FileParametersView from './lib/components/FileParametersView.svelte'
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
   import { workflowService } from './lib/stores/workflowService.svelte'
 
   let isParameterEditorOpen = $derived(parameterNodeEditorState.isOpen)
+  const runId = $derived(canvasRunState.runId(graphStackState.generation))
+  const activity = $derived(
+    canvasActivityState.label ??
+      (runId && workflowService.isRunPending(runId)
+        ? 'Running workflow'
+        : undefined)
+  )
 
   onMount(() => {
     let closed = false
@@ -88,9 +101,7 @@
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <div class="top-left-overlay">
-          <JobsTable />
-        </div>
+        <JobsTable />
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
         </div>
@@ -99,6 +110,11 @@
             <FileParametersView />
           {:else}
             <FlowCanvas />
+          {/if}
+          {#if activity}
+            <div class="canvas-activity" role="status" aria-label={activity}>
+              <img src={coralLogo} alt="" />
+            </div>
           {/if}
         </div>
       </div>
@@ -154,14 +170,6 @@
     overflow: hidden;
   }
 
-  .top-left-overlay {
-    position: absolute;
-    top: 1rem;
-    left: 1rem;
-    z-index: 10;
-    pointer-events: auto;
-  }
-
   .top-right-overlay {
     position: absolute;
     top: 1rem;
@@ -178,5 +186,32 @@
     width: 100%;
     height: 100%;
     position: relative;
+  }
+
+  .canvas-activity {
+    position: absolute;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .canvas-activity img {
+    width: clamp(4rem, 10%, 7rem);
+    animation: coral-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes coral-pulse {
+    50% {
+      transform: scale(0.78);
+      opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .canvas-activity img {
+      animation: none;
+    }
   }
 </style>

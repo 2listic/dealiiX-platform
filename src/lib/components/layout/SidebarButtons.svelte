@@ -8,9 +8,12 @@
   } from '../../stores/nodes.svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
+  import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/sshMessages'
   import Modal, { getModal } from './Modal.svelte'
   import TextModal from './TextModal.svelte'
+  import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
+  import type { WorkflowSource } from '../../types/executionService'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
@@ -51,6 +54,19 @@
   let outputsTitle = $state('')
   let outputsText = $state('')
   let runActionPending = $state(false)
+  let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
+  let archivedGraph = $state<{ source: WorkflowSource; generation: number }>()
+  const canOpenArchive = $derived(
+    workflowService.operations.includes('list_workflows') &&
+      workflowService.operations.includes('read_workflow') &&
+      Boolean(workflowService.archive)
+  )
+  const canSaveArchive = $derived(
+    workflowService.operations.includes('write_workflow') &&
+      Boolean(
+        workflowService.archive?.locations.some(({ writable }) => writable)
+      )
+  )
   const latestRun = $derived(workflowService.runs[0])
   const canCancelLatestRun = $derived(
     (latestRun?.state === 'queued' || latestRun?.state === 'running') &&
@@ -118,21 +134,16 @@
         })
         return
       }
-      const network = {
-        ...parseGraphWithQualifiedIds(
-          getNodesSnapshot(),
-          getEdgesSnapshot(),
-          getRegistryBackend()
-        ),
-        version: 1 as const,
-      }
+      const network = snapshotWorkflow()
+      const graph = graphStackState.generation
+      const workflow = workflowExecutionKey(network)
       if (operation === 'validate') {
-        await canvasRunState.track(graphStackState.generation, operation, () =>
+        await canvasRunState.track(graph, workflow, operation, () =>
           workflowService.validate(network)
         )
         toastState.add({ message: 'Workflow is valid', type: 'success' })
       } else {
-        await canvasRunState.track(graphStackState.generation, operation, () =>
+        await canvasRunState.track(graph, workflow, operation, () =>
           workflowService.submit(network)
         )
       }
@@ -195,7 +206,21 @@
       const graph = graphStackState.generation
       const source = latestRun.run_id
       const result = await workflowService.updateRun('replay', source)
-      canvasRunState.adoptReplay(graph, source, result.run_id)
+      let workflow: string | undefined
+      if (!graphStackState.canGoBack) {
+        try {
+          workflow = workflowExecutionKey(snapshotWorkflow())
+        } catch {
+          // An unresolved canvas can still replay a saved run.
+        }
+      }
+      if (!canvasRunState.adoptReplay(graph, workflow, source, result.run_id)) {
+        toastState.add({
+          message:
+            'Replaying the saved workflow. Choose Run new job to run the current graph.',
+          type: 'info',
+        })
+      }
     })
 
   /**
@@ -235,8 +260,10 @@
       return
     }
     try {
-      const importedGraphAsText = await readFileAsText(files[0])
-      await importGraphData(JSON.parse(importedGraphAsText))
+      await canvasActivityState.track('Loading network', async () => {
+        const importedGraphAsText = await readFileAsText(files[0])
+        await importGraphData(JSON.parse(importedGraphAsText))
+      })
     } catch (error) {
       console.error('Failed to load graph:', error)
       toastState.add({
@@ -250,9 +277,11 @@
   const openGraph = async () => {
     if (!workflowService.enabled) return importGraphInput?.click()
     try {
-      const graph = await workflowService.openGraph()
-      if (graph)
-        await importGraphData(graph as Parameters<typeof importGraphData>[0])
+      await canvasActivityState.track('Loading network', async () => {
+        const graph = await workflowService.openGraph()
+        if (graph)
+          await importGraphData(graph as Parameters<typeof importGraphData>[0])
+      })
     } catch (error) {
       toastState.add({
         message: error instanceof Error ? error.message : String(error),
@@ -271,7 +300,9 @@
 
   const importSettingsFile = async () => {
     try {
-      const draft = await window.electron.importSettingsFile()
+      const draft = await canvasActivityState.track('Importing settings', () =>
+        window.electron.importSettingsFile()
+      )
       if (draft)
         await (
           draft.scope === 'backend' ? backendSettings : frontendSettings
@@ -373,6 +404,47 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
+  const snapshotWorkflow = () => ({
+    ...parseGraphWithQualifiedIds(
+      getNodesSnapshot(),
+      getEdgesSnapshot(),
+      getRegistryBackend()
+    ),
+    version: 1 as const,
+  })
+
+  const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
+    JSON.stringify(network.workflow, function (key, value: unknown) {
+      // Canvas labels, placement and serialization timestamps do not affect the run.
+      if (
+        typeof this.type === 'string' &&
+        (key === 'position' || key === 'name')
+      )
+        return undefined
+      if (this.workflow && key === 'date_time_utc') return undefined
+      return value
+    })
+
+  const showWorkflowArchive = (mode: 'open' | 'save') => {
+    if (mode === 'save' && graphStackState.canGoBack) {
+      warnSavingFromSubnetwork()
+      return
+    }
+    const source =
+      archivedGraph?.generation === graphStackState.generation
+        ? archivedGraph.source
+        : undefined
+    archiveModal?.open(
+      mode,
+      `${currentProjectState.name || 'graph'}.json`,
+      source
+    )
+  }
+
+  const rememberArchiveSource = (source: WorkflowSource) => {
+    archivedGraph = { source, generation: graphStackState.generation }
+  }
+
   const handleGraphDownload = async () => {
     // Continue only if we are at the root level of the graph
     if (graphStackState.canGoBack) {
@@ -380,21 +452,25 @@
       return
     }
     try {
-      const picked = await window.electron.invoke('pick-save-path', {
-        defaultPath: `${currentProjectState.name || 'graph'}.json`,
+      await canvasActivityState.track('Saving workflow', async () => {
+        const name = `${currentProjectState.name || 'graph'}.json`
+        const defaultPath = await window.electron.workflow.saveDefault(name)
+        const picked = await window.electron.invoke('pick-save-path', {
+          defaultPath,
+        })
+        if (!picked) return
+        const graphData = parseGraphWithQualifiedIds(
+          getNodesSnapshot(),
+          getEdgesSnapshot(),
+          getRegistryBackend()
+        )
+        await window.electron.invoke('write-local-parameter-file', {
+          workingDirectory: picked.directory,
+          fileName: picked.fileName,
+          content: JSON.stringify(graphData, null, 2),
+        })
+        toastState.add({ message: `Graph saved in ${picked.directory}` })
       })
-      if (!picked) return
-      const graphData = parseGraphWithQualifiedIds(
-        getNodesSnapshot(),
-        getEdgesSnapshot(),
-        getRegistryBackend()
-      )
-      await window.electron.invoke('write-local-parameter-file', {
-        workingDirectory: picked.directory,
-        fileName: picked.fileName,
-        content: JSON.stringify(graphData, null, 2),
-      })
-      toastState.add({ message: `Graph saved in ${picked.directory}` })
     } catch (error) {
       console.error('Failed to download graph:', error)
       toastState.add({
@@ -572,6 +648,22 @@
     </SidebarGroupButton>
   {/if}
 
+  <WorkflowArchiveModal
+    bind:this={archiveModal}
+    getNetwork={snapshotWorkflow}
+    onOpen={async (network, source) => {
+      await importGraphData(network as Parameters<typeof importGraphData>[0])
+      rememberArchiveSource(source)
+    }}
+    onSave={(source) => {
+      rememberArchiveSource(source)
+      toastState.add({
+        message: `Graph saved as ${source.name}`,
+        type: 'success',
+      })
+    }}
+  />
+
   <!-- Import group -->
   {#if !isParameterEditorOpen}
     <SidebarGroupButton title="Import / Export">
@@ -582,9 +674,15 @@
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
         <SidebarGroupButtonItem
           label="Import Remote Graph"
-          onclick={() =>
-            obsolete('Remote file access is managed by the backend.')}
+          onclick={() => showWorkflowArchive('open')}
+          disabled={!canOpenArchive}
         />
+        {#if canSaveArchive}
+          <SidebarGroupButtonItem
+            label="Save Remote Graph"
+            onclick={() => showWorkflowArchive('save')}
+          />
+        {/if}
         <SidebarGroupButtonItem
           label="Download Graph"
           onclick={handleGraphDownload}

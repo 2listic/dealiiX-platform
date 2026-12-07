@@ -25,6 +25,7 @@ import {
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
 import { handleIdToIndex, parameterHandlePath } from './handleIds'
 import {
+  isConfigurationInput,
   parameterAtPath,
   parameterExposureForHandle,
   parameterPathLabel,
@@ -58,6 +59,7 @@ export type ConnectStartParams = {
 export type ConnectedNodeDraft = {
   options: CompatibleNodeOption[]
   sourceType: string
+  suggestedName?: string
   position: XYPosition
   connectStartParams: ConnectStartParams
 }
@@ -418,13 +420,16 @@ export const compatibleNodeOptionLabel = (
  * @param availableNodes - All available node definitions to search.
  * @param expectedInputType - Input type to match against.
  * @param excludedNodeType - Node type to skip (usually the target node itself).
+ * @param frontendScalarOnly - Only offer editable literals.
+ * @param requireExactType - Reject widening when binding backend configuration.
  * @returns List of `CompatibleNodeOption` entries, one per matching output handle for concrete nodes and one per overload family.
  */
 export const findCompatibleSourceNodesAsOptions = (
   availableNodes: NodeDefinitions[],
   expectedInputType: string | string[],
   excludedNodeType?: string,
-  frontendScalarOnly = false
+  frontendScalarOnly = false,
+  requireExactType = false
 ): CompatibleNodeOption[] => {
   const options: CompatibleNodeOption[] = []
   const expectedTypes = Array.isArray(expectedInputType)
@@ -450,7 +455,11 @@ export const findCompatibleSourceNodesAsOptions = (
       if (!outputTypes.length) continue
       if (
         !outputTypes.some((output) =>
-          expectedTypes.some((expected) => isTypeCompatible(output, expected))
+          expectedTypes.some((expected) =>
+            requireExactType
+              ? output === expected
+              : isTypeCompatible(output, expected)
+          )
         )
       )
         continue
@@ -469,8 +478,8 @@ export const findCompatibleSourceNodesAsOptions = (
  * @param connectStartParams - The handle that initiated the connection drag.
  * @param node - The node that owns the originating handle.
  * @param availableNodes - All available node definitions to search for compatible matches.
- * @returns `{ connectionType, connectionName, compatibleOptions }`, or `null` if the handle
- *   metadata cannot be resolved (e.g. invalid handle id).
+ * @returns The resolved connection, compatible options, and an optional
+ * default name for a forwarded workflow input, or `null` for an invalid handle.
  */
 export const resolveConnectionAndCompatibleNodes = (
   connectStartParams: ConnectStartParams,
@@ -479,6 +488,7 @@ export const resolveConnectionAndCompatibleNodes = (
 ): {
   connectionType: string
   connectionName: string
+  suggestedName?: string
   compatibleOptions: CompatibleNodeOption[]
 } | null => {
   const connectionInfo =
@@ -489,10 +499,18 @@ export const resolveConnectionAndCompatibleNodes = (
 
   const { connectionType, connectionName } = connectionInfo
   const connectionTypes = connectionInfo.connectionTypes ?? [connectionType]
-  const nodeType = (node.data as StandardNodeDefinition).type
+  const data = node.data as StandardNodeDefinition
+  const nodeType = data.type
+  const parameter = parameterHandlePath(connectStartParams.handleId)
   const targetIsParameterInput =
     connectStartParams.handleType === 'target' &&
-    parameterHandlePath(connectStartParams.handleId)?.direction === 'input'
+    parameter?.direction === 'input'
+  const suggestedName =
+    targetIsParameterInput &&
+    data.workflow_inputs &&
+    parameter.path[0] === '$workflow'
+      ? formatSuggestedNodeName(parameter.path.at(-1) ?? '')
+      : undefined
   const compatibleOptions =
     connectStartParams.handleType === 'source'
       ? findCompatibleTargetNodesAsOptions(
@@ -504,10 +522,16 @@ export const resolveConnectionAndCompatibleNodes = (
           availableNodes,
           connectionTypes,
           targetIsParameterInput ? undefined : nodeType,
-          targetIsParameterInput
+          targetIsParameterInput,
+          isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
 
-  return { connectionType, connectionName, compatibleOptions }
+  return {
+    connectionType,
+    connectionName,
+    compatibleOptions,
+    ...(suggestedName && { suggestedName }),
+  }
 }
 
 /**

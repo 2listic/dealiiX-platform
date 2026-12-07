@@ -32,6 +32,10 @@
 
   let exposures = $derived(nodeParameterExposures(data))
   let sections = $derived(groupExposuresBySection(exposures))
+  const displayPath = (path: string[]) =>
+    data.workflow_inputs && path[0] === '$workflow'
+      ? [`Child node ${path[1]}`, ...path.slice(2)]
+      : path
 </script>
 
 {#if !inlineConfiguration}
@@ -67,10 +71,10 @@
 
 {#each sections as group (JSON.stringify(group.section))}
   {#if group.section.length > 0}
-    <div class="section">{parameterPathLabel(group.section)}</div>
+    <div class="section">{parameterPathLabel(displayPath(group.section))}</div>
   {/if}
   {#each group.exposures as exposure (JSON.stringify(exposure.path))}
-    <div class="row" title={parameterPathLabel(exposure.path)}>
+    <div class="row" title={parameterPathLabel(displayPath(exposure.path))}>
       {#if exposure.input}
         <Handle
           id={parameterHandle('input', exposure.path)}

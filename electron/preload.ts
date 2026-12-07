@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('electron', {
   workflow: {
     enabled: () => ipcRenderer.invoke('workflow:enabled'),
     openWorkflow: () => ipcRenderer.invoke('workflow:open'),
+    saveDefault: (name: string) =>
+      ipcRenderer.invoke('workflow:save-default', name),
     readConfiguration: () => ipcRenderer.invoke('workflow:read-configuration'),
     importConfiguration: () =>
       ipcRenderer.invoke('workflow:import-configuration'),
@@ -33,8 +35,15 @@ contextBridge.exposeInMainWorld('electron', {
       ),
     exchange: (request: unknown, target?: unknown) =>
       ipcRenderer.invoke('workflow:exchange', request, target),
-    subscribe: (listener: (response: unknown) => void) => {
+    subscribeRegistryProgress: (listener: (response: unknown) => void) => {
       const handler = (_event: unknown, response: unknown) => listener(response)
+      ipcRenderer.on('workflow:registry-progress', handler)
+      return () =>
+        ipcRenderer.removeListener('workflow:registry-progress', handler)
+    },
+    subscribe: (listener: (response: unknown, runId: string) => void) => {
+      const handler = (_event: unknown, response: unknown, runId: string) =>
+        listener(response, runId)
       ipcRenderer.on('workflow:status', handler)
       return () => ipcRenderer.removeListener('workflow:status', handler)
     },

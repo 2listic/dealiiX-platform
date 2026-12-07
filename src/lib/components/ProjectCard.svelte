@@ -2,6 +2,7 @@
   import { deleteProject, getProject } from '../requests/projects'
   import { toastState } from '../stores/toastsStore.svelte'
   import { importGraphFromProtocol } from '../graph/graphParser'
+  import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import Button from './layout/Button.svelte'
   import { currentProjectState } from '../stores/currentProjectStore.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
@@ -76,25 +77,27 @@
    */
   const handleLoad = async () => {
     try {
-      const projectData = await getProject(project.id)
-      const { invalidEdges, registeredNetworkNodes } =
-        await importGraphFromProtocol(projectData.graph)
-      invalidEdges.forEach((invalidEdge) => {
-        toastState.add({ message: invalidEdge.error, type: 'error' })
-      })
-      registeredNetworkNodes.forEach((nodeName) => {
+      await canvasActivityState.track('Loading network', async () => {
+        const projectData = await getProject(project.id)
+        const { invalidEdges, registeredNetworkNodes } =
+          await importGraphFromProtocol(projectData.graph)
+        invalidEdges.forEach((invalidEdge) => {
+          toastState.add({ message: invalidEdge.error, type: 'error' })
+        })
+        registeredNetworkNodes.forEach((nodeName) => {
+          toastState.add({
+            message: `Sub-graph node ${nodeName} was registered`,
+            type: 'success',
+          })
+        })
+        currentProjectState.set(projectData)
+        if (onLoad) {
+          onLoad()
+        }
         toastState.add({
-          message: `Sub-graph node ${nodeName} was registered`,
+          message: `Project "${project.name}" loaded successfully`,
           type: 'success',
         })
-      })
-      currentProjectState.set(projectData)
-      if (onLoad) {
-        onLoad()
-      }
-      toastState.add({
-        message: `Project "${project.name}" loaded successfully`,
-        type: 'success',
       })
     } catch (error) {
       console.error('Error loading project:', error)

@@ -1,4 +1,7 @@
-import type { ParameterFileFormat } from '../parameters/parameterFileFormat'
+import {
+  restoreExposableParameterControls,
+  type ParameterFileFormat,
+} from '../parameters/parameterFileFormat'
 import type { ParameterTree } from '../types/parameterTypes'
 import type { ParameterExposure } from '../types/nodeTypes'
 import {
@@ -10,6 +13,13 @@ import {
   saveNodeConfiguration,
   setNodeParameterExposures,
 } from '../parameters/parameterNodeCanvas'
+import { getNodes } from './nodes.svelte'
+import { workflowService } from './workflowService.svelte'
+import type {
+  ParameterSource,
+} from '../types/executionService'
+
+import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
 
 type ParameterDocument = {
   nodeId: string
@@ -19,11 +29,24 @@ type ParameterDocument = {
   exposures: ParameterExposure[]
 }
 
+export type BackendParameterTarget = {
+  location: 'backend'
+  targetType: string
+  resourceId: string
+}
+
 type ParameterFileDocument = ParameterDocument & {
   kind: 'file'
-  target: ParameterFileTarget
   resolvedPath: string
   format: ParameterFileFormat
+  target: ParameterFileTarget
+}
+
+type ResourceDocument = ParameterDocument & {
+  kind: 'resource'
+  writable: boolean
+  source: ParameterSource
+  revision: string
 }
 
 type ConfigurationDocument = ParameterDocument & {
@@ -38,7 +61,7 @@ export type ParameterNodeEditorOptions = {
   configurationExposable?: boolean
 }
 
-let document = $state<ParameterFileDocument | ConfigurationDocument | null>(
+let document = $state<ParameterFileDocument | ResourceDocument | ConfigurationDocument | null>(
   null
 )
 let opening = $state(false)
@@ -63,25 +86,26 @@ export const parameterNodeEditorState = {
    * @throws If the file cannot be read or parsed; the previous document is kept.
    */
   async open(
-    target: ParameterFileTarget,
+    target: ParameterFileTarget | BackendParameterTarget,
     options: ParameterNodeEditorOptions
   ): Promise<void> {
     opening = true
     try {
-      const loaded = await loadParameterFile(target)
-      document = {
-        kind: 'file',
+      const draft = {
+        kind: 'file' as const,
         nodeId: options.nodeId,
-        target,
-        resolvedPath: loaded.resolvedPath,
-        format: loaded.format,
-        parameters: loaded.parameters,
         edited: false,
         saving: false,
         exposures: (options.exposures ?? []).map((exposure) => ({
           ...exposure,
           path: [...exposure.path],
         })),
+      }
+      if (target.location === 'backend') {
+        const result = await workflowService.readParameters(target.targetType, target.resourceId)
+        document = { ...draft, kind: 'resource', writable: workflowService.operations.includes('write_parameters'), ...result }
+      } else {
+        document = { ...draft, target, ...(await loadParameterFile(target)) }
       }
     } finally {
       opening = false
@@ -96,12 +120,23 @@ export const parameterNodeEditorState = {
       configurationExposable = false,
     }: ParameterNodeEditorOptions
   ): void {
+    const type = getNodes().find((node) => node.id === nodeId)?.data.type
+    const template =
+      configurationExposable !== false &&
+      typeof type === 'string' &&
+      isNodeInRegistry(type)
+        ? getNodeData(type).configuration
+        : undefined
     document = {
       kind: 'configuration',
       name,
       nodeId,
       configurationExposable,
-      parameters: structuredClone(parameters),
+      parameters: structuredClone(
+        template
+          ? restoreExposableParameterControls(template, parameters)
+          : parameters
+      ),
       exposures: structuredClone(exposures),
       edited: false,
       saving: false,
@@ -118,7 +153,7 @@ export const parameterNodeEditorState = {
     setNodeParameterExposures(
       document.nodeId,
       $state.snapshot(document.exposures),
-      document.kind === 'file' ? 'parameter_bindings' : 'configuration_exposures'
+      document.kind === 'configuration' ? 'configuration_exposures' : 'parameter_bindings'
     )
   },
   replaceParameters(parameters: ParameterTree): void {
@@ -133,12 +168,12 @@ export const parameterNodeEditorState = {
     if (!document) return
     document.saving = true
     try {
-      if (document.kind === 'file') {
-        await saveParameterFile(
-          document.target,
-          document.parameters,
-          document.format
-        )
+      if (document.kind === 'resource') {
+        if (!document.writable) throw new Error('These parameters are read-only')
+        const updated = await workflowService.writeParameters(document.source, { revision: document.revision }, $state.snapshot(document.parameters))
+        document.revision = updated.revision
+      } else if (document.kind === 'file') {
+        await saveParameterFile(document.target, document.parameters, document.format)
       } else {
         saveNodeConfiguration(
           document.nodeId,

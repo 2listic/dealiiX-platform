@@ -15,6 +15,7 @@ import {
   type ExecutionReply,
   type ExecutionRequest,
   type RegistryDocument,
+  type RegistryProgress,
 } from '../../src/lib/types/executionService.js'
 import type { ParameterTree } from '../../src/lib/types/parameterTypes.js'
 import type {
@@ -32,6 +33,8 @@ const mutations = new Set([
   'pause',
   'resume',
   'replay',
+  'write_workflow',
+  'write_parameters',
 ])
 
 export type BackendLaunch = { command: string[]; configuration: string }
@@ -102,12 +105,14 @@ type BackendControl = {
  * Registers the JSON bridge for the root workflow backend.
  * @param appPath - Application root containing the protocol schemas.
  * @param startup - Root command and configuration selected at startup.
+ * @param workflowDirectory - The current native workflow picker preference.
  * @returns The control for validating and switching the active backend.
  * @throws If the bundled schemas are invalid.
  */
 export function registerWorkflowService(
   appPath: string,
-  startup?: BackendLaunch
+  startup: BackendLaunch | undefined,
+  workflowDirectory: () => string | undefined
 ): BackendControl {
   let active = startup && newSession(startup)
   let switching = false
@@ -134,6 +139,9 @@ export function registerWorkflowService(
   )
   const responseSchema = ajv.getSchema<ExecutionReply>(
     `${serviceId}#/$defs/response`
+  )
+  const progressSchema = ajv.getSchema<RegistryProgress>(
+    `${serviceId}#/$defs/registryProgress`
   )
   const parametersSchema = ajv.getSchema<ParameterTree>(parametersId)
   const backendSettingsSchema =
@@ -195,12 +203,21 @@ export function registerWorkflowService(
     return importSettings(selected.document)
   })
 
+  const workflowPickerDirectory = () =>
+    workflowDirectory() || (active && dirname(active.launch.configuration))
+
+  ipcMain.handle('workflow:save-default', (_event, name: string) => {
+    if (typeof name !== 'string') throw new Error('Expected a workflow name')
+    const directory = workflowPickerDirectory()
+    return directory ? join(directory, basename(name)) : basename(name)
+  })
+
   ipcMain.handle('workflow:open', async (event): Promise<string | null> => {
     const session = active
     if (!session) throw new Error('No workflow backend is configured')
     const options: OpenDialogOptions = {
       title: 'Open workflow',
-      defaultPath: dirname(session.launch.configuration),
+      defaultPath: workflowPickerDirectory(),
       properties: ['openFile'],
       filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
     }
@@ -214,18 +231,44 @@ export function registerWorkflowService(
 
   const call = async (
     { command, configuration }: BackendLaunch,
-    request: ExecutionRequest
+    request: ExecutionRequest,
+    onProgress?: (_batch: RegistryProgress) => void
   ): Promise<ExecutionReply> => {
     const stdout = await new Promise<string>((resolve, reject) => {
       const child = execFile(
         command[0],
         [...command.slice(1), '--configuration', configuration, 'exchange'],
-        { timeout: 180_000, maxBuffer: 16 * 1024 * 1024 },
+        {
+          timeout: 180_000,
+          maxBuffer: 16 * 1024 * 1024,
+          env: onProgress
+            ? { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' }
+            : process.env,
+        },
         (error, stdout) => {
           if (error) reject(error)
           else resolve(stdout)
         }
       )
+      if (onProgress && progressSchema) {
+        const prefix = 'dealiix-registry-progress '
+        let pending = ''
+        child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+          const lines = (pending + chunk).split('\n')
+          pending = lines.pop() ?? ''
+          for (const line of lines) {
+            if (!line.startsWith(prefix)) continue
+            try {
+              const batch: unknown = JSON.parse(line.slice(prefix.length))
+              if (!progressSchema(batch)) continue
+              const verified = batch as RegistryProgress
+              if (verified.completed <= verified.total) onProgress(verified)
+            } catch {
+              // The final stdout response still controls the accepted registry.
+            }
+          }
+        })
+      }
       child.stdin?.on('error', reject)
       child.stdin?.end(JSON.stringify(request))
     })
@@ -350,7 +393,7 @@ export function registerWorkflowService(
         })
         if (session !== active) return
         for (const window of BrowserWindow.getAllWindows()) {
-          window.webContents.send('workflow:status', response)
+          window.webContents.send('workflow:status', response, run_id)
         }
         if (
           'error' in response ||
@@ -371,7 +414,7 @@ export function registerWorkflowService(
   ipcMain.handle(
     'workflow:exchange',
     async (
-      _event,
+      event,
       document: unknown,
       target: unknown
     ): Promise<ExecutionReply> => {
@@ -411,7 +454,14 @@ export function registerWorkflowService(
         return errorReply('backend_busy', 'Settings are updating the backend')
       if (mutation) pendingMutations++
       try {
-        const response = await call(session.launch, request)
+        const onProgress =
+          request.operation === 'describe'
+            ? (batch: RegistryProgress) => {
+                if (session === active && !event.sender.isDestroyed())
+                  event.sender.send('workflow:registry-progress', batch)
+              }
+            : undefined
+        const response = await call(session.launch, request, onProgress)
         if (session !== active)
           return errorReply('backend_changed', 'The active backend has changed')
         if (

@@ -287,7 +287,8 @@
       connectStartParams = null
       return
     }
-    const { connectionType, connectionName, compatibleOptions } = resolved
+    const { connectionType, connectionName, compatibleOptions, suggestedName } =
+      resolved
 
     if (compatibleOptions.length === 0) {
       connectStartParams = null
@@ -301,6 +302,7 @@
     connectedNodeDraft = {
       options: compatibleOptions,
       sourceType: connectionType,
+      suggestedName,
       position,
       connectStartParams,
     }
@@ -313,7 +315,7 @@
         connectedNodeDraft.connectStartParams.handleType === 'source' &&
         node.data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR
           ? returnNodeName(compatibleOptions[0].nodeDefinition)
-          : formatSuggestedNodeName(connectionName)
+          : (suggestedName ?? formatSuggestedNodeName(connectionName))
       createConnectedNode(compatibleOptions[0], autoCreateName)
       return
     }
@@ -499,6 +501,7 @@
   modalId={createConnectedNodeModalId}
   options={connectedNodeDraft?.options ?? []}
   sourceType={connectedNodeDraft?.sourceType ?? ''}
+  suggestedName={connectedNodeDraft?.suggestedName}
   onCreate={createConnectedNode}
   onCancel={() => {
     connectedNodeDraft = null
@@ -517,6 +520,7 @@
 
 <style>
   .flow-canvas {
+    position: relative;
     width: 100%;
     height: 100%;
   }

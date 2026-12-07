@@ -56,6 +56,7 @@
 
 <script lang="ts">
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
+  import DualisticActivity from '../layout/DualisticActivity.svelte'
   import {
     Handle,
     Position,
@@ -92,6 +93,7 @@
   import EditIcon from '../icons/EditIcon.svelte'
   import SettingsIcon from '../icons/SettingsIcon.svelte'
   import InfoIcon from '../icons/InfoIcon.svelte'
+  import ToggleSwitch from '../layout/ToggleSwitch.svelte'
   import RefreshIcon from '../icons/RefreshIcon.svelte'
   import SuccessIcon from '../icons/SuccessIcon.svelte'
   import TrashIcon from '../icons/TrashIcon.svelte'
@@ -116,13 +118,10 @@
     parameterSelectionOptions,
     parameterTreeAtPath,
   } from '../../parameters/parameterFileFormat'
-  import {
-    obsolete,
-    workflowService,
-  } from '../../stores/workflowService.svelte'
+  import { workflowService } from '../../stores/workflowService.svelte'
   import {
     openParameterFile,
-    parameterFileUnavailableReason,
+    parameterFileEditorUnavailableReason,
     useAsParameterFile,
   } from '../../parameters/parameterNodeActions'
   import {
@@ -163,22 +162,26 @@
     data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
       data.node_type === NodeType.PRIMITIVE
   )
+  let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
   // Only a literal's value names a file, so a marker elsewhere is ignored.
   let isParameterFile = $derived(
-    isLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings)
+    ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
+      (isLiteral && !isBooleanLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
   let suggestsParameterFile = $derived(
     isLiteral &&
       !isParameterFile &&
       [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isParameterFileName(valueForNode())
+      (workflowService.enabled ? workflowService.operations.includes('read_parameters') && Boolean(valueForNode()) : isParameterFileName(valueForNode()))
   )
   let color = $derived(
     isParameterFile
       ? PARAMETER_FILE_COLOR
       : nodeColors[type as keyof typeof nodeColors]
   )
-  let parameterFileUnavailable = $derived(parameterFileUnavailableReason())
+  let parameterFileEditorUnavailable = $derived(
+    parameterFileEditorUnavailableReason()
+  )
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -225,10 +228,6 @@
       label: labels[index],
     }))
   })
-  let isVtkFile = $derived(
-    [Type.STRING, Type.STR].includes(data.type as Type) &&
-      isVtkFileName(valueForNode())
-  )
   type ArgumentPortRows = {
     inputs: number[]
     outputs: number[]
@@ -345,7 +344,8 @@
     canvasRunState.node(
       graphStackState.generation,
       graphStackState.qualifiedId(id),
-      workflowService.getRun
+      workflowService.getRun,
+      workflowService.isRunPending
     )
   )
   const runStatusLabel = $derived(
@@ -361,10 +361,21 @@
 
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
-    'configuration' in data && hasNodeConfiguration(data.type)
+    !isBooleanLiteral &&
+      'configuration' in data &&
+      hasNodeConfiguration(data.type)
       ? data.configuration
       : undefined
   )
+  let vtkFile = $derived.by(() => {
+    const path = configuration?.path
+    const fileName = isParameterLeaf(path)
+      ? path.value
+      : isLiteral && [Type.STRING, Type.STR].includes(data.type as Type)
+        ? valueForNode()
+        : undefined
+    return isVtkFileName(fileName) ? fileName : undefined
+  })
 
   const configurationSelection = (argumentIndex: number) => {
     const path = data.arguments[argumentIndex]?.configuration_path
@@ -522,6 +533,9 @@
       {runStatusLabel}
     </span>
   {/if}
+  {#if runStatus?.state === 'running'}
+    <span class="run-status-spinner"><DualisticActivity /></span>
+  {/if}
   <!-- Headers -->
   <div class="node-header">
     <div style="font-size: x-small;">ID {id}</div>
@@ -530,7 +544,7 @@
         {nodeDisplayName}
       </div>
       {#if isParameterFile}
-        <div class="node-type">parameter_bindings</div>
+        <div class="node-type">Parameters</div>
       {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">
@@ -588,6 +602,18 @@
           <SettingsIcon width="20px" height="20px" />
         </button>
       {/if}
+        {#if isParameterFile}
+          <button
+            class="node-button"
+            title={parameterFileEditorUnavailable ?? 'Open parameters'}
+            aria-label="Open parameters"
+            disabled={Boolean(parameterFileEditorUnavailable)}
+            onclick={() =>
+              openParameterFile(id, data as StandardNodeDefinition)}
+          >
+            <OpenIcon width="20px" height="20px" />
+          </button>
+        {/if}
       {#if isNetworkNode}
         <button
           class="node-button"
@@ -606,32 +632,12 @@
           </button>
         {/if}
       {:else}
-        {#if isParameterFile}
-          <button
-            class="node-button"
-            title={workflowService.enabled
-              ? 'Open parameters'
-              : (parameterFileUnavailable ?? 'Open parameters')}
-            aria-label="Open parameters"
-            disabled={!workflowService.enabled &&
-              Boolean(parameterFileUnavailable)}
-            onclick={() =>
-              workflowService.enabled
-                ? obsolete(
-                    'Parameter file editing needs a backend file operation.'
-                  )
-                : openParameterFile(id, data as StandardNodeDefinition)}
-          >
-            <OpenIcon width="20px" height="20px" />
-          </button>
-        {/if}
-        {#if isVtkFile}
+        {#if vtkFile}
           <button
             class="node-button vtk-button"
-            title={parameterFileUnavailable ?? 'Open VTK file in visualizer'}
+            title="Open VTK file in visualizer"
             aria-label="Open VTK file in visualizer"
-            disabled={Boolean(parameterFileUnavailable)}
-            onclick={() => openVtkFile(valueForNode() ?? '')}
+            onclick={() => openVtkFile(vtkFile)}
           >
             <CubeIcon width="20px" height="20px" />
           </button>
@@ -669,7 +675,7 @@
     </div>
   </div>
 
-  {#if isParameterFile}
+  {#if isParameterFile && isLiteral}
     <!-- Draws its own handles, each next to the row it belongs to -->
     <ParameterFilePorts {id} data={data as StandardNodeDefinition} />
   {:else if data.inputs.length > 0 || data.outputs.length > 0}
@@ -763,7 +769,7 @@
     </div>
   {/if}
 
-  {#if configuration}
+  {#if (isParameterFile && !isLiteral) || (!isParameterFile && (configuration || ('workflow_inputs' in data && data.workflow_inputs)))}
     <ParameterFilePorts
       {id}
       data={data as StandardNodeDefinition}
@@ -773,26 +779,29 @@
 
   <!-- Elementary constructor / primitive literal input fields -->
   {#if isLiteral && !isParameterFile}
-    <div class="value-row">
-      {#if data.type === Type.BOOLEAN}
-        <input
-          type="checkbox"
-          value={valueForNode()}
-          oninput={(evt) => {
+    <div class="value-row" class:nodrag={isBooleanLiteral}>
+      {#if isBooleanLiteral}
+        <ToggleSwitch
+          size="small"
+          checked={valueForNode() === 'true'}
+          ariaLabel={`Toggle ${nodeDisplayName}`}
+          title={`Toggle ${nodeDisplayName}`}
+          onchange={(event) => {
             graphHistoryState.checkpoint()
             updateNodeData(id, {
-              value: evt.currentTarget.checked ? 'true' : 'false',
+              value: (event.currentTarget as HTMLInputElement).checked
+                ? 'true'
+                : 'false',
             })
           }}
         />
-        <span>{valueForNode() === 'true' ? 'true' : 'false'}</span>
       {:else}
         <!-- All other elementary constructors -->
         <!-- onfocus/onblur bracket the edit gesture so undo restores the pre-edit value -->
         <input
           type="text"
           class:is-invalid={!isValid}
-          class:vtk-file-input={isVtkFile}
+          class:vtk-file-input={Boolean(vtkFile)}
           value={valueForNode()}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
@@ -804,16 +813,10 @@
       {#if suggestsParameterFile}
         <button
           class="node-button"
-          title={parameterFileUnavailable ?? 'Use as parameter file'}
-          aria-label="Use as parameter file"
-          disabled={!workflowService.enabled &&
-            Boolean(parameterFileUnavailable)}
-          onclick={() =>
-            workflowService.enabled
-              ? obsolete(
-                  'Marking a parameter file needs backend file discovery.'
-                )
-              : useAsParameterFile(id, data as StandardNodeDefinition)}
+          title={parameterFileEditorUnavailable ?? 'Open as parameters'}
+          aria-label="Open as parameters"
+          disabled={Boolean(parameterFileEditorUnavailable)}
+          onclick={() => useAsParameterFile(id, data as StandardNodeDefinition)}
         >
           <MarkIcon width="20px" height="20px" />
         </button>
@@ -876,6 +879,18 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .run-status-spinner {
+    position: absolute;
+    inset-block-start: -0.6rem;
+    inset-inline-end: 0.55rem;
+    inline-size: 1rem;
+    block-size: 1rem;
+    padding: 0.12rem;
+    border-radius: 50%;
+    background: var(--node-run-bg);
+    pointer-events: none;
   }
 
   .selected-node {

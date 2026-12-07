@@ -6,6 +6,8 @@ export type FrontendTheme = 'auto' | 'light' | 'dark'
 export type FrontendPreferences = {
   'Backend command': ParameterLeaf
   'Backend configuration file': ParameterLeaf
+  'Workflow directory'?: ParameterLeaf
+  'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
   Theme: ParameterLeaf & { value: FrontendTheme }
   'VTK visualizer URL': ParameterLeaf
   'Project server URL': ParameterLeaf

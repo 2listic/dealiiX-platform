@@ -11,6 +11,7 @@
     buttonText?: string
     onClose?: () => void
     closeOnBackdrop?: boolean
+    withinParent?: boolean
   }
 
   let {
@@ -21,6 +22,7 @@
     buttonText = 'OK',
     onClose,
     closeOnBackdrop = true,
+    withinParent = false,
   }: Props = $props()
 
   const ansiUp = new AnsiUp()
@@ -34,7 +36,7 @@
   }
 </script>
 
-<Modal id={modalId} {closeOnBackdrop} {size} {onClose}>
+<Modal id={modalId} {closeOnBackdrop} {size} {onClose} {withinParent}>
   <div class="text-modal">
     {#if title}
       <h2>{title}</h2>
@@ -55,6 +57,7 @@
   .text-modal h2 {
     margin: 0 0 1rem 0;
     text-align: center;
+    overflow-wrap: anywhere;
   }
 
   .text-modal-content {

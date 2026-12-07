@@ -2,6 +2,7 @@ import type {
   ExecutionReply,
   ExecutionRequest,
   RegistryDocument,
+  RegistryProgress,
 } from './lib/types/executionService'
 import type {
   FrontendSettingsSave,
@@ -26,6 +27,7 @@ export interface ElectronAPI {
   workflow: {
     enabled(): Promise<boolean>
     openWorkflow(): Promise<string | null>
+    saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
     readConfiguration(): Promise<{
       parameters: ParameterTree
@@ -40,7 +42,12 @@ export interface ElectronAPI {
       request: ExecutionRequest,
       target?: SettingsTarget
     ): Promise<ExecutionReply>
-    subscribe(listener: (response: ExecutionReply) => void): () => void
+    subscribeRegistryProgress(
+      listener: (batch: RegistryProgress) => void
+    ): () => void
+    subscribe(
+      listener: (response: ExecutionReply, runId: string) => void
+    ): () => void
   }
   send(channel: string, data?: unknown): void
   on(channel: string, func: (...args: any[]) => void): void

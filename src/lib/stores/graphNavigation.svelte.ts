@@ -19,9 +19,18 @@ import {
   nodesFromProtocolToFlow,
 } from '../graph/graphParser'
 import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
-import { handleIdToIndex } from '../graph/handleIds'
+import { handleIdToIndex, isParameterHandle } from '../graph/handleIds'
+import {
+  canvasOutputTypeCandidates,
+  clearConnectionCache,
+} from '../graph/connectionsValidation'
+import {
+  parameterExposureForHandle,
+  parameterPortCoralType,
+} from '../parameters/parameterPorts'
 import type {
   NodeDefinitions,
+  StandardNodeDefinition,
   SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 import { getBaseTypes, isTypeCompatible, TypeField } from '../types/nodeTypes'
@@ -434,6 +443,7 @@ const errorMessage = (error: unknown, fallback: string): string => {
 const applyCanvasState = (nodes: Node[], edges: Edge[]) => {
   setNodes(cloneNodes(nodes))
   setEdges(cloneEdges(edges))
+  clearConnectionCache()
   updateLastNodeId()
 }
 
@@ -461,6 +471,23 @@ const filterStaleParentEdges = (
     }
 
     if (edge.target === parentNodeId) {
+      if (isParameterHandle(edge.targetHandle)) {
+        const updatedData = parentNodes.find((node) => node.id === parentNodeId)
+          ?.data as StandardNodeDefinition | undefined
+        const port =
+          updatedData &&
+          parameterExposureForHandle(updatedData, edge.targetHandle, 'input')
+        const valid =
+          port &&
+          canvasOutputTypeCandidates(
+            edge.source,
+            edge.sourceHandle ?? 'output-0',
+            parentNodes as Node<NodeDefinitions>[],
+            edges
+          ).includes(parameterPortCoralType(port.type))
+        if (!valid) removedCount++
+        return Boolean(valid)
+      }
       // Incoming edge: check the target handle exists and types still match.
       const inputIndex = handleIdToIndex(edge.targetHandle as string)
       const argIndex = updatedNetworkNode.inputs[inputIndex]

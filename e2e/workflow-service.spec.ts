@@ -8,13 +8,30 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
   const network = join(dirname(profile), 'network.json')
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(profile, '{}')
+  const savedLeaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
   await writeFile(
     network,
     JSON.stringify({
       version: 1,
       backend: { id: 'independent' },
       workflow: {
-        nodes: { 0: { type: 'independent::Check', name: 'Opened check' } },
+        nodes: {
+          0: {
+            type: 'independent::Check',
+            name: 'Opened check',
+            configuration: {
+              Enabled: savedLeaf('false'),
+              Nested: { Mode: savedLeaf('baseline') },
+              Text: savedLeaf('true'),
+            },
+          },
+        },
         edges: {},
       },
     })
@@ -38,6 +55,8 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     }
     if (operation === 'describe' || operation === 'configure') {
       const Enabled = { value: 'false', default_value: 'false', documentation: '', pattern: '[Bool]', pattern_description: '[Bool]' }
+      const Mode = ${JSON.stringify({ ...savedLeaf('baseline'), pattern: '[Selection baseline|alternate ]' })}
+      const Text = ${JSON.stringify(savedLeaf('true'))}
       result = {
         __backend: {
           id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'submit', 'status', 'logs'],
@@ -45,7 +64,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
         },
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function', arguments: [], inputs: [], outputs: [],
-          display_name: 'Check', class_name: 'Independent', configuration: { Enabled },
+          display_name: 'Check', class_name: 'Independent', configuration: { Enabled, Nested: { Mode }, Text },
           configuration_exposable: true,
         },
       }
@@ -54,6 +73,9 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     } else if (operation === 'submit') {
       const node = request.network.workflow.nodes['0']
       if (node.configuration?.Enabled?.value !== 'true' ||
+          node.configuration?.Nested?.Mode?.value !== 'alternate' ||
+          node.configuration?.Text?.value !== 'true' ||
+          node.configuration_exposures.exposures[0].type !== 'bool' ||
           !node.configuration_exposures.exposures[0].input ||
           enabled !== 'true' || request.configuration_digest !== digest() ||
           request.registry_digest !== registry_digest) throw Error('Expected the saved exposed graph and both revisions')
@@ -130,9 +152,23 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
     await page.getByRole('button', { name: 'Configure Opened check' }).click()
-    await page.getByRole('checkbox', { name: 'Enabled', exact: true }).check()
+    const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
+    const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
+    await expect(enabled).not.toBeChecked()
+    await page.getByText('Enabled', { exact: true }).click()
+    await expect(enabled).toBeChecked()
+    await mode.selectOption('alternate')
+    await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
+      'true'
+    )
     await page.getByTitle('Expose Enabled as a graph input').click()
+    await expect(enabled).toBeDisabled()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Configure Opened check' }).click()
+    await expect(enabled).toBeChecked()
+    await expect(enabled).toBeDisabled()
+    await expect(mode).toHaveValue('alternate')
     await page.getByRole('button', { name: 'Back to graph' }).click()
     await page.getByTitle('Run', { exact: true }).click()
     await expect(
@@ -140,32 +176,68 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     ).toHaveCount(0)
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    const paletteToggle = page.getByTitle(
+      'Switch between fixed and collapsible menu'
+    )
+    await paletteToggle.click()
     await page.getByTitle('View logs from the current job').click()
     await expect(
       page.getByText('Backend ran the configured graph', { exact: false })
     ).toBeVisible()
+
+    const logDialog = page.locator('#out-log-modal .modal')
+    const canvas = page.getByTestId('flow-canvas')
+    const logFitsCanvas = async () => {
+      const [dialog, area] = await Promise.all([
+        logDialog.boundingBox(),
+        canvas.boundingBox(),
+      ])
+      return Boolean(
+        dialog &&
+          area &&
+          dialog.x >= area.x &&
+          dialog.y >= area.y &&
+          dialog.x + dialog.width <= area.x + area.width &&
+          dialog.y + dialog.height <= area.y + area.height &&
+          Math.abs(dialog.x + dialog.width / 2 - area.x - area.width / 2) < 2 &&
+          Math.abs(dialog.y + dialog.height / 2 - area.y - area.height / 2) < 2
+      )
+    }
+    await expect.poll(logFitsCanvas).toBe(true)
+    await paletteToggle.click()
+    await page.mouse.move(800, 400)
+    await expect.poll(logFitsCanvas).toBe(true)
   } finally {
     await app.close()
   }
 })
 
-test('Backend Settings edits the private profile in the shared modal and refreshes its registry on Save', async ({}, info) => {
+test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.config.json')
   const incompatible = info.outputPath('incompatible.json')
   const compatible = info.outputPath('compatible.json')
   await mkdir(dirname(profile), { recursive: true })
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
   const settingsFile = (value: string, plugin?: string) =>
     JSON.stringify({
       backend: { id: 'independent', ...(plugin && { plugin }) },
       configuration: {
-        Label: {
-          value,
-          default_value: 'Before',
-          documentation: '',
-          pattern: '[Anything]',
-          pattern_description: '[Anything]',
+        Label: { ...leaf(value), default_value: 'Before' },
+        Hosts: {
+          cluster: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
         },
+        Executables: {
+          solver: { target: leaf('cluster'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('cluster') } },
       },
     })
   const initial = settingsFile('Before')
@@ -188,6 +260,10 @@ test('Backend Settings edits the private profile in the shared modal and refresh
         __backend: {
           id: 'independent', version: 'test', operations: ['describe'],
           configuration_digest: 'sha256:' + '1'.repeat(64), registry_digest: 'sha256:' + '2'.repeat(64),
+          configuration_section_renames: [
+            { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
+            { path: ['Executables'] },
+          ],
         },
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function',
@@ -243,16 +319,11 @@ test('Backend Settings edits the private profile in the shared modal and refresh
     )
     await expect(label).toHaveValue('Before')
     expect(await readFile(profile, 'utf8')).toEqual(initial)
-    const setLabel = (value: string) =>
-      label.evaluate((input: HTMLInputElement, value) => {
-        input.value = value
-        input.dispatchEvent(new Event('change', { bubbles: true }))
-      }, value)
     const save = backendSettings.getByRole('button', {
       name: 'Save',
       exact: true,
     })
-    await setLabel('Invalid')
+    await label.fill('Invalid')
     await save.click()
     await expect(
       page.getByText('Choose a valid backend label', { exact: false })
@@ -261,12 +332,63 @@ test('Backend Settings edits the private profile in the shared modal and refresh
     await importFile.click()
     await expect(label).toHaveValue('After')
     expect(await readFile(profile, 'utf8')).toEqual(initial)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section Hosts' })
+    ).toHaveCount(0)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section results' })
+    ).toHaveCount(0)
+    await backendSettings
+      .getByRole('button', { name: 'Rename section cluster' })
+      .click()
+    const name = backendSettings.getByRole('textbox', {
+      name: 'New section name',
+    })
+    const rename = backendSettings.getByRole('button', {
+      name: 'Rename',
+      exact: true,
+    })
+    await expect(name).toHaveValue('cluster')
+    await name.fill(' ')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Enter a section name'
+    )
+    await name.fill('local')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'already in use'
+    )
+    await name.fill('invalid host')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText('must match')
+    await name.fill('hpc')
+    await name.press('Enter')
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section hpc' })
+    ).toBeVisible()
+    await backendSettings
+      .getByRole('button', { name: 'Rename section solver' })
+      .click()
+    await name.fill('solver-v2')
+    await rename.click()
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
-    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual(
-      JSON.parse(settingsFile('After'))
-    )
+    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+      backend: { id: 'independent' },
+      configuration: {
+        Label: { ...leaf('After'), default_value: 'Before' },
+        Hosts: {
+          hpc: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
+        },
+        Executables: {
+          'solver-v2': { target: leaf('hpc'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('hpc') } },
+      },
+    })
   } finally {
     await app.close()
   }
