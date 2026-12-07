@@ -82,8 +82,15 @@ except (OSError, ValueError) as error:
                 destination.unlink()
         except FileNotFoundError:
             pass
+    # os.link names the existing destination in filename2; the caller turns it into advice.
+    if isinstance(error, FileExistsError) and error.filename2:
+        print(error.filename2, file=sys.stderr)
+        sys.exit(int(sys.argv[1]))
     sys.exit(str(error))
 """
+
+# Exit status of PUBLISH_FILES when a destination already exists.
+PUBLISH_EXISTS = 3
 
 
 def present(machine, path, kind, qid):
@@ -318,7 +325,23 @@ def publish_outputs(stage, machine, run_id):
     if pending:
         python = "python3" if machine.ssh else sys.executable
         try:
-            machine.call([python, "-c", PUBLISH_FILES], data=encode(pending).encode())
+            published = machine.call(
+                [python, "-c", PUBLISH_FILES, str(PUBLISH_EXISTS)],
+                data=encode(pending).encode(),
+                required=False,
+            )
         except Error as error:
             raise Error("output_publish_failed", f"{stage.qid}: {error}") from error
+        details = (published.stderr or published.stdout).decode(errors="replace").strip()
+        if published.returncode == PUBLISH_EXISTS:
+            names = {destination: name for name, destination in result.items()}
+            raise Error(
+                "output_publish_failed",
+                f"{stage.qid}: {names.get(details, details)} already exists at {details}. "
+                "A permanent output is never replaced: delete that file, give the File "
+                "node another path, set its location to rundir, or set this stage's "
+                "run_policy to if_missing to reuse an earlier result when nothing changed.",
+            )
+        elif published.returncode:
+            raise Error("output_publish_failed", f"{stage.qid}: {details[-3000:]}")
     return result, hashes
