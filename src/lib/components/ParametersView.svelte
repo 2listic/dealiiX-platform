@@ -10,7 +10,10 @@
     isExtraNode,
     isParameterLeaf,
     isParameterTree,
+    isSelectionParameter,
     markAsExtra,
+    parameterSelectionOptions,
+    parameterTreeAtPath,
   } from '../parameters/parameterFileFormat'
   import {
     findParameterExposure,
@@ -20,6 +23,7 @@
   interface Props {
     /** Tree to edit, owned by the host. */
     parameters: ParameterTree
+    readOnly?: boolean
     /** Replaces the tree after structural edits (duplicate, delete). */
     onChange: (_parameters: ParameterTree) => void
     /** Reports a leaf value edited in place, which `onChange` does not see. */
@@ -34,6 +38,7 @@
 
   let {
     parameters,
+    readOnly = false,
     onChange,
     onEdit,
     exposures = [],
@@ -88,34 +93,14 @@
   let duplicateModalName = $state('')
   let duplicateModalKey = ''
   let duplicateModalPath: string[] = []
-  const duplicateSectionModalId = 'duplicate-parameters-section-modal'
+  const editorId = $props.id()
+  const duplicateSectionModalId = `${editorId}-duplicate-parameters-section-modal`
 
   // Action: sets open once on mount, then lets the browser own the state.
   // No update() → Svelte never re-applies this on re-renders, so user-opened
   // sections stay open when the tree is mutated (e.g. after a duplication).
   function setInitialOpen(node: HTMLDetailsElement, open: boolean) {
     node.open = open
-  }
-
-  /**
-   * Returns the subtree at `path`, or null if any segment is missing or a leaf.
-   * `path` points to the PARENT — the node itself is `getTreeAtPath(root, path)[key]`.
-   * @param root - The root of the tree to navigate.
-   * @param path - Array of keys from the root to the target's parent.
-   */
-  function getTreeAtPath(
-    root: ParameterTree,
-    path: string[]
-  ): ParameterTree | null {
-    let current: ParameterTree = root
-    for (const segment of path) {
-      const next = current[segment]
-      if (!isParameterTree(next)) {
-        return null
-      }
-      current = next
-    }
-    return current
   }
 
   /**
@@ -144,7 +129,7 @@
     // Deep-clone so intermediate mutations don't touch the live reactive store.
     const nextParameters = $state.snapshot(parameters) as ParameterTree
     // parentTree is a reference into nextParameters — mutations propagate back via JS reference semantics.
-    const parentTree = getTreeAtPath(nextParameters, duplicateModalPath)
+    const parentTree = parameterTreeAtPath(nextParameters, duplicateModalPath)
     const sourceNode = parentTree?.[duplicateModalKey]
     if (!parentTree || !isParameterTree(sourceNode)) {
       toastState.add({
@@ -203,7 +188,7 @@
     // Deep-clone so intermediate mutations don't touch the live reactive store.
     const next = $state.snapshot(parameters) as ParameterTree
     // parent is a reference into next — mutations propagate back via JS reference semantics.
-    const parent = getTreeAtPath(next, path)
+    const parent = parameterTreeAtPath(next, path)
     if (!parent) return
     // mutation here propagates back to next.
     delete parent[key]
@@ -212,23 +197,11 @@
     toastState.add({ message: `${key} removed`, type: 'success' })
   }
 
-  function parsePatternType(
-    desc: string
-  ): 'bool' | 'selection' | 'number' | 'text' {
+  function parsePatternType(desc: string): 'bool' | 'number' | 'text' {
     if (desc === '[Bool]') return 'bool'
-    if (desc.startsWith('[Selection')) return 'selection'
     if (desc.startsWith('[Integer') || desc.startsWith('[Double'))
       return 'number'
     return 'text'
-  }
-
-  function getSelectionOptions(desc: string): string[] {
-    const match = desc.match(/\[Selection\s+(.*?)\]/)
-    if (!match) return []
-    return match[1]
-      .split('|')
-      .map((s) => s.trim())
-      .filter(Boolean)
   }
 </script>
 
@@ -252,7 +225,9 @@
         .map(([key]) => key)}
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
-          {@const inputType = parsePatternType(val.pattern_description)}
+          {@const inputType = isSelectionParameter(val)
+            ? 'selection'
+            : parsePatternType(val.pattern_description)}
           {@const exposure = exposureAt([...path, key])}
           <!-- Column headers before a level's first leaf. Inside a section the
                leaves can form two grid columns (≥900px), each needing its own. -->
@@ -276,7 +251,7 @@
                 <input
                   type="checkbox"
                   checked={val.value === 'true'}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLInputElement).checked
                       ? 'true'
@@ -285,15 +260,19 @@
                   }}
                 />
               {:else if inputType === 'selection'}
+                {@const options = parameterSelectionOptions(tree, val)}
                 <select
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
                     markEdited()
                   }}
                 >
-                  {#each getSelectionOptions(val.pattern_description) as opt (opt)}
+                  {#if val.selection_options && !options.includes(val.value)}
+                    <option value={val.value} disabled>Choose an option</option>
+                  {/if}
+                  {#each options as opt (opt)}
                     <option value={opt}>{opt}</option>
                   {/each}
                 </select>
@@ -301,7 +280,7 @@
                 <input
                   type="number"
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   step={val.pattern_description.startsWith('[Integer')
                     ? '1'
                     : 'any'}
@@ -314,7 +293,7 @@
                 <input
                   type="text"
                   value={val.value}
-                  disabled={exposure?.input ?? false}
+                  disabled={readOnly || Boolean(exposure?.input)}
                   onchange={(e) => {
                     val.value = (e.target as HTMLInputElement).value
                     markEdited()
@@ -349,7 +328,7 @@
               {key}
               <button
                 type="button"
-                class="duplicate-btn"
+                class="duplicate-btn" disabled={readOnly}
                 title="Duplicate section"
                 onclick={(e) => {
                   e.stopPropagation()
@@ -359,7 +338,7 @@
               {#if isExtraNode(val)}
                 <button
                   type="button"
-                  class="delete-btn"
+                  class="delete-btn" disabled={readOnly}
                   title="Delete section"
                   onclick={(e) => {
                     e.stopPropagation()
