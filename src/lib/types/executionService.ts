@@ -1,5 +1,5 @@
 import type { editorSource } from '../../../protocol/workflow.mjs'
-import type { BackendIdentity, Network } from './nodeTypes'
+import type { BackendIdentity, InstanceFilePorts, Network } from './nodeTypes'
 import type { ParameterTree } from './parameterTypes'
 import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
@@ -47,6 +47,18 @@ export type ParameterSource = {
   resource_id: string
   configuration_digest: string
 }
+type ConnectedPeer = { type: string; configuration?: ParameterTree; bound?: boolean }
+export type FileConnections = InstanceFilePorts & {
+  inputs: Record<string, ConnectedPeer[]>
+  outputs: Record<string, ConnectedPeer[]>
+}
+export type ResolvedFiles = {
+  destination?: string
+  template?: { parameters: ParameterTree } | { notice: string }
+  choices?: { token: string; label: string }[]
+  valid?: string[]
+}
+
 export type ParameterRevision = { revision: string }
 
 export type RegistryProgress = {
@@ -73,10 +85,19 @@ export class WorkflowRequestError extends Error {
 }
 
 export type Phase = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+export const outcomeLabels = {
+  condition_false: 'Skipped by condition',
+  dependency_skipped: 'Skipped because an input was skipped',
+  excluded: 'Excluded at preflight',
+  blocked: 'Blocked by a failed dependency',
+  not_produced: 'Not produced',
+} as const
+
 export type NodeRunStatus = {
   node_path?: string[]
   qualified_id: string
-  state: Phase
+  state: Phase | 'skipped'
+  outcome?: keyof typeof outcomeLabels
   waiting_for?: string
   reused?: boolean
   input_value?: string | number | boolean
@@ -91,6 +112,7 @@ export type ValidationResult = {
 }
 
 export type RunStatus = {
+  revision: number
   run_id: string
   state: Phase
   source_run_id?: string
@@ -105,6 +127,7 @@ export type RunStatus = {
 
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
+  | { operation: 'resolve_files'; target_type: string; configuration_digest: string; connections: FileConnections }
   | (ParameterSource & { operation: 'read_parameters' })
   | (ParameterSource & {
       operation: 'write_parameters'
@@ -138,19 +161,22 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       | { operation: 'submit'; request_key?: string; accept_partial?: string }
     ))
   | { operation: 'status'; run_id: string; network?: WireWorkflow }
+  | { operation: 'logs'; run_id: string; cursor?: string; limit?: number }
   | {
-      operation: 'logs' | 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
+      operation: 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
       run_id: string
     }
 )
 
 export type RunArtifact = {
+  artifact_revision?: string
   name: string
   media_type: string
+  viewer_url?: string
   view_path?: string
 }
 
-type ExecutionResults = {
+export type ExecutionResults = {
   describe: RegistryDocument
   configure: RegistryDocument
   validate: ValidationResult
@@ -164,6 +190,7 @@ type ExecutionResults = {
   list_workflows: { entries: WorkflowEntry[] }
   read_workflow: WorkflowEntry & { network: WireWorkflow }
   write_workflow: WorkflowEntry
+  resolve_files: ResolvedFiles
   read_parameters: ParameterRevision & { parameters: ParameterTree }
   write_parameters: ParameterRevision
   artifact: {
@@ -173,7 +200,7 @@ type ExecutionResults = {
     artifact_revision: string
     next_offset: number | null
   }
-  logs: { run_id: string; logs: Record<string, string>; node_paths?: Record<string, string[]> }
+  logs: { run_id: string; logs: Record<string, string>; next_cursor: string | null; node_paths?: Record<string, string[]> }
   outputs: { run_id: string; outputs: Record<string, RunArtifact[]>; node_paths?: Record<string, string[]> }
 }
 

@@ -1,6 +1,6 @@
 import { frontendSettingsState } from '../stores/frontendSettings.svelte'
 import { toastState } from '../stores/toastsStore.svelte'
-import { openNewWindow } from '../execution/sshMessages'
+import { openNewWindow } from '../execution/openNewWindow'
 import { buildVtkVisualizerUrl } from './vtkVisualizerUrl'
 
 /**

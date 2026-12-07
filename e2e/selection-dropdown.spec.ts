@@ -70,7 +70,7 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       } else if (operation === 'submit') {
         const { choice } = request.network.workflow.nodes['0'].configuration
         if (choice !== 'third case') throw new Error('The workflow lost the selected value')
-        result = { run_id: 'run-' + '3'.repeat(32), state: 'succeeded', nodes: {} }
+        result = { run_id: 'run-' + '3'.repeat(32), revision: 1, state: 'succeeded', nodes: {} }
       }
       console.log(JSON.stringify({ version, operation, result }))
     `

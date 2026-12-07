@@ -100,11 +100,13 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
           !node.configuration_exposures.exposures[0].input ||
           enabled !== 'true' || request.configuration_digest !== digest() ||
           request.registry_digest !== registry_digest) throw Error('Expected the saved exposed graph and both revisions')
-      result = { run_id, state: 'queued', nodes: {} }
+      result = { run_id, revision: 1, state: 'queued', nodes: {} }
     } else if (operation === 'status') {
-      result = { run_id, state: 'succeeded', nodes: { 0: { qualified_id: '0', state: 'succeeded' } } }
+      result = { run_id, revision: 2, state: 'succeeded', nodes: { 0: { qualified_id: '0', state: 'succeeded' } } }
     } else if (operation === 'logs') {
-      result = { run_id, logs: { 0: 'Backend ran the configured graph' } }
+      result = { run_id, next_cursor: request.cursor ? null : 'more',
+        node_paths: { opaque: ['solver', 'stage_one'] },
+        logs: { opaque: request.cursor ? 'Finished reading' : 'Backend ran the configured graph' } }
     }
     console.log(JSON.stringify({ version, operation, result }))
   `
@@ -239,6 +241,11 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(
       page.getByText('Backend ran the configured graph', { exact: false })
     ).toBeVisible()
+
+    await page.getByRole('button', { name: 'Next log page' }).click()
+    await expect(page.getByText('Finished reading', { exact: false })).toBeVisible()
+    await expect(page.getByText('solver → stage_one', { exact: false })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next log page' })).toHaveCount(0)
 
     const logDialog = page.locator('#out-log-modal .modal')
     const canvas = page.getByTestId('flow-canvas')

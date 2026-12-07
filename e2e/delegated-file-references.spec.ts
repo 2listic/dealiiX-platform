@@ -17,7 +17,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
     __backend: {
       id: 'orchestrator',
       version: 'test',
-      operations: ['describe'],
+      operations: ['describe', 'resolve_files'],
       configuration_digest: '',
       registry_digest: 'sha256:' + 'a'.repeat(64),
     },
@@ -26,6 +26,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
       ...stagePorts,
       type: stage,
       node_type: 'network',
+      dynamic_ports: { inputs: { type, label: 'Input file', binding: 'alias' } },
       file_references: {
         file_type: type,
         inputs: '{input:{id}}',
@@ -91,9 +92,13 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
   await writeFile(source, JSON.stringify(document))
   await writeFile(
     helper,
-    'console.log(JSON.stringify(' +
-      JSON.stringify({ version: 1, operation: 'describe', result: registry }) +
-      '))'
+    `const request = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+    const connections = request.connections
+    const choices = connections?.inputs['input-file-1']?.length
+      ? [{ token: '{input:settings}', label: 'Input · settings — case.prm' }] : []
+    const result = request.operation === 'describe' ? ${JSON.stringify(registry)}
+      : { choices, valid: ['{input:settings}', '{input:case.prm}'] }
+    console.log(JSON.stringify({version: 1, operation: request.operation, result}))`
   )
   const app = await electron.launch({
     args: [process.cwd(), '--no-sandbox'],

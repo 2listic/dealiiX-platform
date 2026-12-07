@@ -12,7 +12,7 @@ vi.mock('../stores/frontendSettings.svelte', () => ({
 vi.mock('../stores/toastsStore.svelte', () => ({
   toastState: { add: mocks.addToast },
 }))
-vi.mock('../execution/sshMessages', () => ({
+vi.mock('../execution/openNewWindow', () => ({
   openNewWindow: mocks.openNewWindow,
 }))
 import { openVtkFile } from './vtkActions'

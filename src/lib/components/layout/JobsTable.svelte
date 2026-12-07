@@ -47,6 +47,8 @@
   }
 
   let outLogText = $state('')
+  let logCursor = $state<string | null>(null)
+  let readingLog = $state(false)
   let currentJobId = $state('')
   const outLogModalId = 'out-log-modal'
 
@@ -60,32 +62,31 @@
   const currentRun = $derived(
     workflowService.runs.find((run) => run.run_id === currentStatusJobId)
   )
-  const nodeStatusMap = $derived(
-    new Map(
-      Object.entries(currentRun?.nodes ?? {}).map(([id, status]) => [
-        id,
-        [status.state],
-      ])
-    )
-  )
   const isCurrentStatusJobTerminal = $derived(
     currentRun?.state === 'succeeded' ||
       currentRun?.state === 'failed' ||
       currentRun?.state === 'cancelled'
   )
 
-  const handleLogClick = async (jobId: string) => {
+  const handleLogClick = async (jobId: string, cursor?: string) => {
+    if (readingLog) return
+    readingLog = true
     try {
       currentJobId = jobId
       if (!workflowService.operations.includes('logs'))
         return obsolete('This backend does not offer run logs.')
-      outLogText = await workflowService.logs(jobId)
-      getModal(outLogModalId)?.open()
+      const page = await workflowService.logs(jobId, cursor)
+      if (currentJobId !== jobId) return
+      outLogText = page.text
+      logCursor = page.cursor
+      if (!cursor) getModal(outLogModalId)?.open()
     } catch (error) {
       toastState.add({
         message: error instanceof Error ? error.message : String(error),
         type: 'error',
       })
+    } finally {
+      readingLog = false
     }
   }
 
@@ -197,12 +198,19 @@
   onClose={() => {
     outLogText = ''
     currentJobId = ''
+    logCursor = null
   }}
-/>
+>
+  {#snippet actions()}
+    {#if logCursor}
+      <button disabled={readingLog} onclick={() => handleLogClick(currentJobId, logCursor ?? undefined)}>Next log page</button>
+    {/if}
+  {/snippet}
+</TextModal>
 
 <NodeStatusModal
   modalId={nodeStatusModalId}
-  statusMap={nodeStatusMap}
+  nodes={currentRun?.nodes ?? {}}
   isJobTerminal={isCurrentStatusJobTerminal}
   title={`Job ${currentStatusJobId} - Nodes Status`}
   onClose={() => (currentStatusJobId = '')}

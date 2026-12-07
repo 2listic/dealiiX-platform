@@ -21,6 +21,7 @@ import type {
   SettingsTarget,
 } from '../../src/lib/types/settingsFile.js'
 import { pickSettingsFile } from './settingsFiles.js'
+import { downloadArtifact } from './downloadArtifact.js'
 import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
 
 const terminal = new Set(['succeeded', 'failed', 'cancelled'])
@@ -282,6 +283,26 @@ export function registerWorkflowService(
     }
     return response
   }
+
+  ipcMain.handle('workflow:download-artifact', async (event, document: unknown) => {
+    if (!requestSchema(document)) throw new Error('Invalid artifact request')
+    const request = document as ExecutionRequest
+    const session = active
+    if (request.operation !== 'artifact' || request.offset !== 0 || !session?.operations.includes('artifact'))
+      throw new Error('Artifact download unavailable')
+    const options = { defaultPath: basename(request.name) }
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return false
+    await downloadArtifact(result.filePath, async (offset, revision) => {
+      if (active !== session) throw new Error('Backend changed during download')
+      const reply = await call(effectiveLaunch(session), { ...request, offset, artifact_revision: revision })
+      if ('error' in reply) throw new Error(reply.error.message)
+      if (active !== session || reply.operation !== 'artifact') throw new Error('Artifact session changed')
+      return reply.result
+    }, request.artifact_revision)
+    return true
+  })
 
   const discover = async (
     session: BackendSession,

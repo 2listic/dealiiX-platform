@@ -1,3 +1,4 @@
+import { pendingSubmit } from './pendingSubmit'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import { editorDefinitions, editorSource, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
 import { bundledEditorRegistry, editorRegistry, setServiceRegistry } from './registryStore.svelte'
@@ -13,6 +14,8 @@ import type { SettingsTarget } from '../types/settingsFile'
 import {
   executionVersion,
   WorkflowRequestError,
+  type FileConnections,
+  type ResolvedFiles,
   type ParameterSource,
   type ParameterRevision,
   type ExecutionReply,
@@ -20,10 +23,10 @@ import {
   type LocalWorkflowSource,
   type RegistryDocument,
   type RunStatus,
-  type RunArtifact,
   type ValidationResult,
   type WorkflowDocument,
   type WireWorkflow,
+  type SavedWorkflow,
   type WorkflowSource,
 } from '../types/executionService'
 
@@ -45,7 +48,8 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
   write_parameters: 'Saving parameters',
 }
 
-let unacknowledged: { payload: string; key: string; consent?: string } | undefined
+const pendingFileRequests = new Map<string, Promise<ResolvedFiles>>()
+
 let enabled = $state(false)
 let openSource: Extract<WireWorkflow, { registries: unknown }> | undefined
 let paletteLoading = $state(false)
@@ -57,7 +61,8 @@ export const workflowService = {
   saveDocument(network: WorkflowDocument) {
     const source = network[editorSource]
     const live = registry ?? (source ? bundledEditorRegistry() : editorRegistry())
-    return saveWorkflow(network, source ? editorDefinitions(source, live) : live)
+    // Saved signatures can include nested metadata from the reactive registry.
+    return JSON.parse(JSON.stringify(saveWorkflow(network, source ? editorDefinitions(source, live) : live))) as SavedWorkflow
   },
   openDocument(document: WireWorkflow) {
     if (!('registries' in document)) {
@@ -158,6 +163,21 @@ export const workflowService = {
     if (reply.operation !== 'write_workflow')
       throw new Error('Expected the saved workflow reference')
     return { ...reply.result, location_id, configuration_digest }
+  },
+
+  async resolveFiles(target_type: string, connections: FileConnections) {
+    if (!registry?.__backend.operations?.includes('resolve_files')) return
+    const request = { operation: 'resolve_files' as const, target_type, connections,
+      configuration_digest: registry.__backend.configuration_digest }
+    const key = JSON.stringify([registry.__backend.id, request])
+    const pending = pendingFileRequests.get(key)
+    if (pending) return pending
+    const response = exchange(request).then(reply => {
+      if (reply.operation !== 'resolve_files') throw new Error('Expected connected file information')
+      return reply.result
+    }).finally(() => pendingFileRequests.delete(key))
+    pendingFileRequests.set(key, response)
+    return response
   },
 
   async readParameters(target_type: string, resource_id: string) {
@@ -307,8 +327,7 @@ export const workflowService = {
     const reply = await graphRequest('submit', network, consent)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
-    record(reply.result)
-    return reply.result
+    return record(reply.result)
   },
 
   async reconnect(
@@ -321,8 +340,7 @@ export const workflowService = {
       network: workflowService.saveDocument(network),
     })
     if (reply.operation !== 'status') throw new Error('Expected the run status')
-    record(reply.result)
-    return reply.result
+    return record(reply.result)
   },
 
   async updateRun(
@@ -332,15 +350,16 @@ export const workflowService = {
     const reply = await exchange({ operation, run_id })
     if (reply.operation !== operation)
       throw new Error('Expected the run status')
-    record(reply.result)
-    return reply.result
+    return record(reply.result)
   },
 
-  async outputs(run_id: string): Promise<Record<string, RunArtifact[]>> {
+  async outputs(run_id: string) {
     const reply = await exchange({ operation: 'outputs', run_id })
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
-    return reply.result.outputs
+    return Object.entries(reply.result.outputs).map(([key, files]) => ({
+      key, files, path: reply.result.node_paths?.[key],
+    }))
   },
 
   async refreshRuns(): Promise<void> {
@@ -354,13 +373,15 @@ export const workflowService = {
     })
   },
 
-  async logs(run_id: string): Promise<string> {
-    const reply = await exchange({ operation: 'logs', run_id })
-    return reply.operation === 'logs'
-      ? Object.entries(reply.result.logs)
-          .map(([node, log]) => `${node}\n${log}`)
-          .join('\n')
-      : ''
+  async logs(run_id: string, cursor?: string) {
+    const reply = await exchange({ operation: 'logs', run_id, ...(cursor && { cursor }) })
+    if (reply.operation !== 'logs') throw new Error('Expected the run logs')
+    const { logs, node_paths, next_cursor } = reply.result
+    return {
+      text: Object.entries(logs).map(([key, log]) =>
+        `${node_paths?.[key]?.join(' → ') ?? key}\n${log}`).join('\n'),
+      cursor: next_cursor,
+    }
   },
 }
 
@@ -405,7 +426,7 @@ async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
   return workflowService.openDocument(reply.result.network)
 }
 
-function graphRequest(
+async function graphRequest(
   operation: 'validate' | 'submit',
   network: WorkflowDocument,
   consent?: string
@@ -416,27 +437,16 @@ function graphRequest(
   const saved = workflowService.saveDocument(network)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
-  const payload = JSON.stringify(args)
-  const pending =
-    unacknowledged?.payload === payload && (!consent || unacknowledged.consent === consent)
-      ? unacknowledged
-      : { payload, key: crypto.randomUUID(), consent }
-  unacknowledged = pending
-  return exchange({ operation, ...args, ...(pending.consent && { accept_partial: pending.consent }), request_key: pending.key }).then(
-    (reply) => {
-      if (unacknowledged === pending) unacknowledged = undefined
-      return reply
-    },
-    (error) => {
-      if (
-        error instanceof WorkflowRequestError &&
-        error.diagnostic.code !== 'backend_unavailable' &&
-        unacknowledged === pending
-      )
-        unacknowledged = undefined
-      throw error
-    }
-  )
+  const attempt = await pendingSubmit(registry.__backend.id, args, consent)
+  try {
+    const reply = await exchange({ operation, ...args, ...(attempt.consent && { accept_partial: attempt.consent }), request_key: attempt.key })
+    attempt.acknowledge()
+    return reply
+  } catch (error) {
+    if (error instanceof WorkflowRequestError && error.diagnostic.code !== 'backend_unavailable')
+      attempt.acknowledge()
+    throw error
+  }
 }
 
 async function exchange(
@@ -455,19 +465,15 @@ async function exchange(
   return label ? canvasActivityState.track(label, send) : send()
 }
 
-function record(run: RunStatus) {
-  delete unavailableStatus[run.run_id]
+function record(run: RunStatus): RunStatus {
   const previous = runs[run.run_id]
-  if (previous?.cancellation_requested && run.scheduling) {
-    run = { ...run, scheduling: undefined, cancellation_requested: true }
-  } else if (
-    previous?.scheduling &&
-    run.scheduling &&
-    previous.scheduling.revision > run.scheduling.revision
-  ) {
-    run = { ...run, scheduling: previous.scheduling }
+  if (previous && (run.revision <= previous.revision ||
+    (['succeeded', 'failed', 'cancelled'].includes(previous.state) && run.state !== previous.state))) {
+    return previous
   }
+  delete unavailableStatus[run.run_id]
   runs[run.run_id] = run
+  return run
 }
 
 function showError(error: unknown) {

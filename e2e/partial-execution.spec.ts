@@ -32,7 +32,7 @@ test('aborts locally and submits the accepted preflight offer', async ({}, info)
           } }
         if (req.accept_partial !== 'offer-1') throw Error('Wrong offer')
         return { version: 1, operation: 'submit', result: {
-          run_id: 'run-' + '1'.repeat(32), state: 'succeeded', nodes: {},
+          run_id: 'run-' + '1'.repeat(32), revision: 1, state: 'succeeded', nodes: {},
         } }
       })
       Object.assign(globalThis, { partialRequests: requests })

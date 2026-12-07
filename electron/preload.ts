@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('electron', {
   },
   workflow: {
     enabled: () => ipcRenderer.invoke('workflow:enabled'),
+    downloadArtifact: (request: unknown) => ipcRenderer.invoke('workflow:download-artifact', request),
     openWorkflow: () => ipcRenderer.invoke('workflow:open'),
     readLocal: (file: string) =>
       ipcRenderer.invoke('workflow:read-local', file),

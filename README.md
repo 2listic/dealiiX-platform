@@ -37,6 +37,8 @@ Or if you already cloned the repo, use
 - `npm start` to run the electron app (run `npm run build` first), or
 - `npm start:forge` then just use `rs` to [restart](https://www.electronforge.io/cli#start).
 
+A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
+
 ## Backend JSON protocol
 
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved
@@ -348,3 +350,10 @@ A pull request template is defined at [.github/PULL_REQUEST_TEMPLATE.md](.github
 # License
 
 Coral svg free icon by [SVG Repo](https://www.svgrepo.com/svg/170626/coral) with color modifications.
+
+
+### Local Slurm acceptance test
+
+With the dealii-X Virtual Human tutorial Compose stack running, build the desktop and run
+`DEALIIX_SLURM_E2E=1 npx playwright test e2e/slurm-reconnect.spec.ts`.
+The test copies this checkout's service into the backend container, submits a short job via SSH and Slurm, closes Electron, starts it with the same profile and retrieves the output through the protocol. The scientific workflow is unnecessary for this test.

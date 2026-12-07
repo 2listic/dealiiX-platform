@@ -3,7 +3,10 @@
   import Button from './Button.svelte'
   import { AnsiUp } from 'ansi_up'
 
+  import type { Snippet } from 'svelte'
+
   interface Props {
+    actions?: Snippet
     modalId: string
     message: string
     title?: string
@@ -16,6 +19,7 @@
 
   let {
     modalId,
+    actions,
     message,
     title,
     size = 'md',
@@ -44,6 +48,7 @@
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     <div class="text-modal-content">{@html htmlMessage}</div>
     <div class="text-modal-actions">
+      {@render actions?.()}
       <Button size="small" onclick={handleClose}>{buttonText}</Button>
     </div>
   </div>

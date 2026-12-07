@@ -49,7 +49,7 @@ test('dragging a selection input creates a connected literal with the requested 
       if (source.type !== 'choose' || source.value !== 'GMRES' ||
           JSON.stringify(source.choices) !== '["CG","GMRES"]' ||
           edge.source.port !== 'result' || edge.target.port !== 'method') throw Error('Invalid saved selection')
-      result={run_id:'run-'+'7'.repeat(32),state:'succeeded',nodes:{}}
+      result={run_id:'run-'+'7'.repeat(32),revision:1,state:'succeeded',nodes:{}}
     }
     console.log(JSON.stringify({version,operation,result}))
   `

@@ -10,7 +10,7 @@
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
-  import { openNewWindow } from '../../execution/sshMessages'
+  import { openNewWindow } from '../../execution/openNewWindow'
   import Modal, { getModal } from './Modal.svelte'
   import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
   import { buildVtkVisualizerUrl } from '../../vtk/vtkVisualizerUrl'
@@ -61,7 +61,8 @@
   let reconnectRunId = $state('')
   const outputsModalId = 'run-outputs-modal'
   let outputsTitle = $state('')
-  let outputsByNode = $state<[string, RunArtifact[]][]>()
+  let outputsRunId = $state('')
+  let outputsByNode = $state<{key: string; path?: string[]; files: RunArtifact[]}[]>()
   let runActionPending = $state(false)
   let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
   let archiveSaveGeneration: number | undefined
@@ -210,9 +211,8 @@
       const { run_id } = latestRun
       const outputs = await workflowService.outputs(run_id)
       outputsTitle = `Outputs for ${run_id}`
-      outputsByNode = Object.entries(outputs).filter(
-        ([, files]) => files.length > 0
-      )
+      outputsRunId = run_id
+      outputsByNode = outputs.filter(({ files }) => files.length > 0)
       getModal(outputsModalId)?.open()
     })
 
@@ -220,17 +220,24 @@
     if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
     if (artifact.media_type === 'application/vnd.paraview.state+xml')
       return 'Restore ParaView scene'
-    return undefined
+    return artifact.viewer_url ? 'Open in viewer' : undefined
   }
 
-  const accessOutput = (artifact: RunArtifact, action: 'open' | 'download') =>
+  const accessOutput = (artifact: RunArtifact) =>
     runAction(async () => {
+      if (artifact.viewer_url) {
+        const viewer = new URL(artifact.viewer_url)
+        if (!['http:', 'https:'].includes(viewer.protocol) || viewer.username || viewer.password)
+          throw new Error('Invalid artifact viewer URL')
+        await openNewWindow(viewer.href)
+        return
+      }
       if (!artifact.view_path) return
       await openNewWindow(
         buildVtkVisualizerUrl(
           frontendSettingsState.visualizerUrl,
           artifact.view_path,
-          action
+          'open'
         )
       )
     })
@@ -895,20 +902,28 @@
 
 <Modal id={outputsModalId} size="lg">
   <h2>{outputsTitle}</h2>
-  {#each outputsByNode ?? [] as [node, files] (node)}
-    <h3>Node {node}</h3>
+  {#each outputsByNode ?? [] as {key, path, files} (key)}
+    <h3>Node {path?.join(' → ') ?? key}</h3>
     <ul class="run-outputs">
       {#each files as artifact (artifact.name)}
         <li>
           <span>{artifact.name}</span>
-          {#if hasVisualizer && artifact.view_path}
+          {#if artifact.viewer_url || (hasVisualizer && artifact.view_path)}
             {@const label = artifactAction(artifact)}
             {#if label}
-              <button onclick={() => accessOutput(artifact, 'open')}
+              <button onclick={() => accessOutput(artifact)}
                 >{label}</button
               >
             {/if}
-            <button onclick={() => accessOutput(artifact, 'download')}
+          {/if}
+          {#if workflowService.operations.includes('artifact')}
+            <button onclick={() => runAction(async () => {
+              await window.electron.workflow.downloadArtifact({
+                version: 1, operation: 'artifact', run_id: outputsRunId,
+                name: artifact.name, offset: 0, artifact_revision: artifact.artifact_revision,
+                ...(path ? { node_path: path } : { qualified_id: key }),
+              })
+            })}
               >Download</button
             >
           {/if}

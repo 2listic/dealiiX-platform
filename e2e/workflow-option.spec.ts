@@ -67,7 +67,7 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
           Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated option wired to the boolean input')
       }
-      result = { run_id: 'run-' + '3'.repeat(32), state: 'succeeded', nodes: {} }
+      result = { run_id: 'run-' + '3'.repeat(32), revision: 1, state: 'succeeded', nodes: {} }
     }
     console.log(JSON.stringify({ version, operation, result }))
   `

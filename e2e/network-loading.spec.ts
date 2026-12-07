@@ -28,11 +28,10 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     helper,
     `
     const fs = require('node:fs')
-    const { version, operation, document } = JSON.parse(fs.readFileSync(0, 'utf8'))
+    const { version, operation, document, run_id = 'run-' + require('node:crypto').randomUUID().replaceAll('-', '') } = JSON.parse(fs.readFileSync(0, 'utf8'))
     const digest = 'sha256:' + 'a'.repeat(64)
     const reply = (result) => console.log(JSON.stringify({ version, operation, result }))
     const fail = (message) => console.log(JSON.stringify({ version, operation, error: { code: 'invalid_network', message } }))
-    const run_id = 'run-' + 'b'.repeat(32)
     const verified = { qualified_id: '0', state: 'succeeded' }
     if (operation === 'describe') {
       reply({ __backend: { id: 'loading-test', version: 'test', operations: ['describe', 'migrate', 'validate', 'submit', 'status'],
@@ -53,13 +52,13 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
         else fail('Validation failed')
       }, 25)
     } else if (operation === 'submit') {
-      reply({ run_id, state: 'queued', nodes: {} })
+      reply({ run_id, revision: 1, state: 'queued', nodes: {} })
     } else if (operation === 'status') {
       const outcome = fs.existsSync(${JSON.stringify(finishRun)})
         ? fs.readFileSync(${JSON.stringify(finishRun)}, 'utf8') || 'running'
         : 'running'
       if (outcome === 'unavailable') fail('Run status unavailable')
-      else reply({ run_id, state: outcome, nodes: {
+      else reply({ run_id, revision: outcome === 'running' ? 2 : 3, state: outcome, nodes: {
         0: verified, 1: { qualified_id: '1', state: outcome },
       } })
     } else if (document.invalid) {

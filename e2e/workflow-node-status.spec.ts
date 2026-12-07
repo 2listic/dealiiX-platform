@@ -87,14 +87,14 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       if (operation === 'describe') {
         response.result = registry
       } else if (operation === 'validate') {
-        response.error = { code: 'missing_input', message: 'Missing required input', qualified_id: '0' }
+        response.error = { code: 'missing_input', message: 'Missing required input', node_path: ['0'] }
       } else {
         const finished = operation === 'status' && readFileSync(${JSON.stringify(report)}, 'utf8') === 'failed'
         const state = operation === 'submit' ? 'queued' : finished ? 'failed' : 'running'
         const nodes = {
-          0: { qualified_id: '0', state: 'succeeded' },
+          0: { qualified_id: '0', node_path: ['0'], state: 'succeeded' },
           1: { qualified_id: '1', state },
-          '1_0': { qualified_id: '1_0', state: finished ? 'succeeded' : state },
+          'opaque': { qualified_id: 'opaque', node_path: ['1','0'], state: finished ? 'succeeded' : state },
           2: { qualified_id: '2', state },
           3: { qualified_id: '3', state: finished ? 'cancelled' : 'queued' },
         }
@@ -103,7 +103,7 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
             code: 'missing_output', message: 'Required output was not created', qualified_id: '2',
           }
         }
-        response.result = { run_id: 'run-' + '3'.repeat(32), state, nodes }
+        response.result = { run_id: 'run-' + '3'.repeat(32), revision: state === 'queued' ? 1 : finished ? 3 : 2, state, nodes }
       }
       console.log(JSON.stringify(response))
     `
@@ -201,6 +201,17 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       'data-run-state',
       'cancelled'
     )
+    // A reply from a poll that started before the terminal control reply arrives late.
+    await app.evaluate(({ BrowserWindow }) => {
+      const run_id = 'run-' + '3'.repeat(32)
+      BrowserWindow.getAllWindows()[0].webContents.send('workflow:status', {
+        version: 1, operation: 'status', result: { run_id, revision: 2, state: 'running',
+          nodes: {opaque: {qualified_id: 'opaque', node_path: ['2'], state: 'running'}},
+        },
+      }, run_id)
+    })
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    await expect(node('Output file')).toHaveAttribute('data-run-state', 'failed')
     await importGraph()
     await expect(node('Output file')).not.toHaveAttribute(
       'data-run-state',

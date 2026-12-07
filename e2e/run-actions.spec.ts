@@ -26,7 +26,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     const registry_digest = 'sha256:' + '2'.repeat(64)
     const source = 'run-' + '3'.repeat(32)
     const replay = 'run-' + '4'.repeat(32)
-    const status = (run_id, state, extra = {}) => ({ run_id, state, nodes: {}, ...extra })
+    const status = (run_id, state, extra = {}) => ({ run_id, revision: state === 'cancelled' ? 4 : 1 + (extra.scheduling?.revision ?? 0), state, nodes: {}, ...extra })
     let result
     let error
     switch (operation) {

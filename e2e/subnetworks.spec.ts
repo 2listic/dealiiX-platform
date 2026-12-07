@@ -14,17 +14,13 @@ test('collapsing a selection into a subnetwork and exploding it restores the nod
   const nodes = page.locator('.svelte-flow__node')
   await expect(nodes).toHaveCount(2)
 
-  // force: bypasses Playwright's actionability wait so nodes can be selected
-  // even when they appear small or partially covered at the fitView zoom level.
-  await nodes.first().click({ force: true })
-  await page.keyboard.down('ControlOrMeta')
-  await nodes.last().click({ force: true })
-  await page.keyboard.up('ControlOrMeta')
-
-  // force: the button may overlap with the minimap at small window sizes
-  await page
-    .getByRole('button', { name: 'Create Subnetwork' })
-    .click({ force: true })
+  // Select the headers once the import has laid out both nodes. Body clicks can
+  // land on an inline editor or port as the viewport fits the new graph.
+  await nodes.first().locator('.node-name').click()
+  await expect(nodes.first()).toHaveClass(/selected/)
+  await nodes.last().locator('.node-name').click({ modifiers: ['ControlOrMeta'] })
+  await expect(page.locator('.svelte-flow__node.selected')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Create Subnetwork' }).click()
   await page.locator('#network-node-name-input').fill('test-net')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
 
@@ -149,7 +145,7 @@ test('exposes only declared group ports and preserves the parent edge while edit
   )
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
   await expect(free).toHaveClass(/group-port-internal/)
-  await expect(free).toHaveAttribute('title', /connected inside/)
+  await expect(free).toHaveAttribute('title', /no remaining capacity/)
   await free.dblclick()
   await expect(free).toHaveClass(/group-port-internal/)
   await page.getByRole('button', { name: 'Back', exact: true }).click()
