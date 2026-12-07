@@ -17,8 +17,8 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
   const registry = {
     __backend: {
       id: 'independent',
-      operations: ['describe', 'submit'],
-      configuration_digest: 'sha256:' + '1'.repeat(64),
+      operations: ['describe', 'validate', 'submit', 'status'],
+      configuration_digest: '',
       registry_digest: 'sha256:' + '2'.repeat(64),
     },
     [selectionType]: {
@@ -75,7 +75,7 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
         result = registry
       } else if (operation === 'submit') {
         const { choice } = request.network.workflow.nodes['0'].configuration
-        if (choice.value !== 'third case') throw new Error('The workflow lost the selected value')
+        if (choice !== 'third case') throw new Error('The workflow lost the selected value')
         result = { run_id: 'run-' + '3'.repeat(32), state: 'succeeded', nodes: {} }
       }
       console.log(JSON.stringify({ version, operation, result }))

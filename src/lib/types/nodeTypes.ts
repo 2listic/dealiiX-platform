@@ -1,3 +1,5 @@
+import type { editorSource } from '../../../protocol/workflow.mjs'
+import type { SavedWorkflow } from './executionService'
 // export enum InOutTypes {
 //   STR = 'string',
 //   BOOL = 'boolean',
@@ -25,10 +27,11 @@ export type InheritanceMetadata = {
 }
 
 export type Argument = {
+  port_id?: string
   connection_type: ConnectionType
   name: string
   type: Type
-  multiple?: boolean
+  max_connections?: number | null
   configuration_path?: string[]
 } & InheritanceMetadata
 
@@ -194,6 +197,7 @@ export const isTypeCompatible = (
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
 export type StandardNodeDefinition = {
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -230,36 +234,7 @@ export type StandardNodeDefinition = {
   configuration_exposable?: boolean
   workflow_inputs?: boolean
   hidden?: boolean
-  'x-dealiix'?: NodeExtension
 } & InheritanceMetadata
-
-/** Draft execution metadata used by the prototype backend. */
-export type NodeExtension = {
-  execution?: {
-    kind: 'in_process' | 'executable' | 'child_workflow'
-    target?: 'local' | 'remote' | 'any'
-    parallelism?: {
-      mode: 'serial' | 'mpi'
-      processes?: number
-      /** Name of the input argument holding the process count. */
-      processes_from?: string
-    }
-    run_policy?: 'always' | 'if_outputs_missing_or_inputs_changed'
-  }
-  files?: {
-    inputs?: {
-      argument: string
-      media_type: string
-      role?: string
-      required?: boolean
-    }[]
-    outputs?: ({
-      media_type: string
-      role?: string
-      must_exist_after_success?: boolean
-    } & ({ argument: string } | { path: string }))[]
-  }
-}
 
 /** Operations a backend lists in its registry header. */
 export type BackendOperation =
@@ -320,6 +295,7 @@ export type RegisteredNodes = {
  * serialized or executed.
  */
 export type OverloadNodeDefinition = {
+  stable_id?: string
   type: string
   arguments: Argument[]
   inputs: InputIndex[]
@@ -365,6 +341,7 @@ export type NetworkEdges = {
  * For subgraph nodes in the protocol, use {@link SubGraphNodeDefinition}.
  */
 export type LeanStandardNode = {
+  stable_id?: string
   type: string
   derived?: string[]
   value?: string
@@ -382,6 +359,8 @@ export type LeanStandardNode = {
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
+  group_ports?: { inputs: string[]; outputs: string[] }
+  stable_id?: string
   type: string
   node_type: NodeType.NETWORK
   configuration?: ParameterTree
@@ -422,6 +401,11 @@ export type LeanNodes = {
  * computational graphs together with the registry JSON protocol.
  */
 export type Network = {
+  [editorSource]?: SavedWorkflow
+  /** Scope used to edit a delegated workflow from its saved signatures. */
+  editor_scope?: string
+  extensions?: Record<string, unknown>
+  required_features?: string[]
   author: string
   date_time_utc: string
   version: number

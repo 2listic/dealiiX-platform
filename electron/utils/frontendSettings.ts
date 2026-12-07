@@ -1,5 +1,5 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, nativeTheme } from 'electron/main'
 import Ajv2020 from 'ajv/dist/2020.js'
@@ -53,10 +53,10 @@ function backendLaunch(
       'Backend command must start with an absolute executable path.'
     )
   }
-  if (!isAbsolute(configuration) || configuration.includes('\0')) {
+  if (configuration && (!isAbsolute(configuration) || configuration.includes('\0'))) {
     throw new Error('Backend configuration must be an absolute file path.')
   }
-  return { command, configuration }
+  return { command, ...(configuration && { configuration }) }
 }
 
 /** Loads the private desktop preferences before the root backend and window start. */
@@ -71,11 +71,11 @@ export function registerFrontendSettings(appPath: string): void {
     ),
     'Backend configuration file': leaf(
       process.env.DEALIIX_CONFIGURATION ?? '',
-      'Absolute path to the profile passed to the root backend.'
+      'Optional absolute file path. Used if the backend advertises configuration-file support.'
     ),
     'Workflow directory': leaf(
       '',
-      'Absolute local directory shown when opening or saving a workflow. Blank uses the backend profile directory.'
+      'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
     'Activity animation': {
       ...leaf(
@@ -197,7 +197,7 @@ export function registerFrontendSettings(appPath: string): void {
     const selected = await pickSettingsFile(
       event,
       'Import settings from file',
-      active ? dirname(active.configuration) : app.getPath('userData')
+      app.getPath('userData')
     )
     if (!selected) return null
     const { document } = selected

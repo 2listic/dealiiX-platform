@@ -4,11 +4,9 @@ import { dirname } from 'node:path'
 import { simulateDragToCanvas } from './helpers'
 
 test('verified nodes appear and can be dragged while registry discovery continues', async ({}, info) => {
-  const profile = info.outputPath('backend.json')
   const helper = info.outputPath('backend.cjs')
   const ready = info.outputPath('ready')
-  await mkdir(dirname(profile), { recursive: true })
-  await writeFile(profile, '{}')
+  await mkdir(dirname(helper), { recursive: true })
   await writeFile(
     helper,
     `
@@ -32,7 +30,7 @@ test('verified nodes appear and can be dragged while registry discovery continue
       const digest = 'sha256:' + 'a'.repeat(64)
       console.log(JSON.stringify({ version, operation, result: {
         __backend: { ...backend, version: 'test', operations: ['describe'],
-          configuration_digest: digest, registry_digest: digest },
+          configuration_digest: '', registry_digest: digest },
         ...nodes, double: literal('double'),
       }}))
     }, 25)
@@ -45,7 +43,7 @@ test('verified nodes appear and can be dragged while registry discovery continue
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_CONFIGURATION: profile,
+        DEALIIX_CONFIGURATION: '',
         DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
       },
     })

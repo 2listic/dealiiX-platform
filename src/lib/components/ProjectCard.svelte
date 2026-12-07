@@ -1,6 +1,7 @@
 <script lang="ts">
   import { deleteProject, getProject } from '../requests/projects'
   import { toastState } from '../stores/toastsStore.svelte'
+  import { workflowService } from '../stores/workflowService.svelte'
   import { importGraphFromProtocol } from '../graph/graphParser'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import Button from './layout/Button.svelte'
@@ -80,7 +81,11 @@
       await canvasActivityState.track('Loading network', async () => {
         const projectData = await getProject(project.id)
         const { invalidEdges, registeredNetworkNodes } =
-          await importGraphFromProtocol(projectData.graph)
+          await importGraphFromProtocol(
+            workflowService.openDocument(projectData.graph) as Parameters<
+              typeof importGraphFromProtocol
+            >[0]
+          )
         invalidEdges.forEach((invalidEdge) => {
           toastState.add({ message: invalidEdge.error, type: 'error' })
         })

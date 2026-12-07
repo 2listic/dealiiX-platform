@@ -1,4 +1,5 @@
-import { setServiceRegistry } from './registryStore.svelte'
+import { editorDefinitions, editorSource, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
+import { bundledEditorRegistry, editorRegistry, setServiceRegistry } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
 import { graphStackState } from './graphStack.svelte'
@@ -15,10 +16,13 @@ import {
   type ParameterRevision,
   type ExecutionReply,
   type ExecutionRequest,
+  type LocalWorkflowSource,
   type RegistryDocument,
   type RunStatus,
+  type RunArtifact,
   type ValidationResult,
   type WorkflowDocument,
+  type WireWorkflow,
   type WorkflowSource,
 } from '../types/executionService'
 
@@ -40,13 +44,32 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
   write_parameters: 'Saving parameters',
 }
 
+let unacknowledged: { payload: string; key: string; consent?: string } | undefined
 let enabled = $state(false)
+let openSource: Extract<WireWorkflow, { registries: unknown }> | undefined
 let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
 
 export const workflowService = {
+  saveDocument(network: WorkflowDocument) {
+    const source = network[editorSource]
+    const live = registry ?? (source ? bundledEditorRegistry() : editorRegistry())
+    return saveWorkflow(network, source ? editorDefinitions(source, live) : live)
+  },
+  openDocument(document: WireWorkflow) {
+    if (!('registries' in document)) {
+      if (openSource) setServiceRegistry(registry ?? bundledEditorRegistry())
+      openSource = undefined
+      return document
+    }
+    const definitions = editorDefinitions(document, registry ?? bundledEditorRegistry())
+    const { network } = openWorkflow(document, definitions, true)
+    setServiceRegistry(definitions)
+    openSource = document
+    return { ...network, [editorSource]: document }
+  },
   get paletteLoading() {
     return paletteLoading
   },
@@ -73,7 +96,7 @@ export const workflowService = {
 
   get archive() {
     const header = registry?.__backend
-    return header?.configuration_digest && header.workflow_locations?.length
+    return header?.workflow_locations?.length
       ? {
           configuration_digest: header.configuration_digest,
           locations: $state.snapshot(header.workflow_locations),
@@ -128,7 +151,7 @@ export const workflowService = {
       location_id,
       configuration_digest,
       workflow_name,
-      network,
+      network: workflowService.saveDocument(network),
       expected_revision,
     })
     if (reply.operation !== 'write_workflow')
@@ -137,7 +160,7 @@ export const workflowService = {
   },
 
   async readParameters(target_type: string, resource_id: string) {
-    if (!registry?.__backend.configuration_digest)
+    if (!registry)
       throw new Error(
         'Sync a backend that supports parameters before editing'
       )
@@ -206,6 +229,7 @@ export const workflowService = {
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
     if (backendChanged) {
+      openSource = undefined
       paletteLoading = false
       runs = {}
       unavailableStatus = {}
@@ -265,10 +289,10 @@ export const workflowService = {
     acceptRegistry(reply.result)
   },
 
-  async openGraph(): Promise<WorkflowDocument | null> {
-    const text = await window.electron.workflow.openWorkflow()
-    if (text === null) return null
-    return migrateGraph(JSON.parse(text))
+  async openGraph(): Promise<{ network: WorkflowDocument; source: LocalWorkflowSource } | null> {
+    const opened = await window.electron.workflow.openWorkflow()
+    if (opened === null) return null
+    return { network: await migrateGraph(JSON.parse(opened.content)), source: opened.source }
   },
 
   async validate(network: WorkflowDocument): Promise<ValidationResult> {
@@ -278,10 +302,24 @@ export const workflowService = {
     return reply.result
   },
 
-  async submit(network: WorkflowDocument): Promise<RunStatus> {
-    const reply = await graphRequest('submit', network)
+  async submit(network: WorkflowDocument, consent?: string): Promise<RunStatus> {
+    const reply = await graphRequest('submit', network, consent)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
+    record(reply.result)
+    return reply.result
+  },
+
+  async reconnect(
+    run_id: string,
+    network: WorkflowDocument
+  ): Promise<RunStatus> {
+    const reply = await exchange({
+      operation: 'status',
+      run_id,
+      network: workflowService.saveDocument(network),
+    })
+    if (reply.operation !== 'status') throw new Error('Expected the run status')
     record(reply.result)
     return reply.result
   },
@@ -297,7 +335,7 @@ export const workflowService = {
     return reply.result
   },
 
-  async outputs(run_id: string): Promise<Record<string, string[]>> {
+  async outputs(run_id: string): Promise<Record<string, RunArtifact[]>> {
     const reply = await exchange({ operation: 'outputs', run_id })
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
@@ -346,7 +384,7 @@ function acceptRegistry(document: RegistryDocument) {
     canvasRunState.clear()
   }
   registry = document
-  const skipped = setServiceRegistry(document)
+  const skipped = setServiceRegistry(openSource ? editorDefinitions(openSource, document) : document)
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,
@@ -354,24 +392,47 @@ function acceptRegistry(document: RegistryDocument) {
     })
 }
 
-async function migrateGraph(
-  document: WorkflowDocument
-): Promise<WorkflowDocument> {
+async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
+  if ('registries' in document) return workflowService.openDocument(document)
   if (!workflowService.operations.includes('migrate')) return document
   const reply = await exchange({ operation: 'migrate', document })
   if (reply.operation !== 'migrate')
     throw new Error('Expected a workflow document')
-  return reply.result.network
+  return workflowService.openDocument(reply.result.network)
 }
 
 function graphRequest(
   operation: 'validate' | 'submit',
-  network: WorkflowDocument
+  network: WorkflowDocument,
+  consent?: string
 ) {
-  if (!registry?.__backend.configuration_digest)
+  if (!registry)
     throw new Error('Select a backend that supports workflow validation or execution')
   const { configuration_digest, registry_digest } = registry.__backend
-  return exchange({ operation, network, configuration_digest, registry_digest })
+  const saved = workflowService.saveDocument(network)
+  const args = { network: saved, configuration_digest, registry_digest }
+  if (operation === 'validate') return exchange({ operation, ...args })
+  const payload = JSON.stringify(args)
+  const pending =
+    unacknowledged?.payload === payload && (!consent || unacknowledged.consent === consent)
+      ? unacknowledged
+      : { payload, key: crypto.randomUUID(), consent }
+  unacknowledged = pending
+  return exchange({ operation, ...args, ...(pending.consent && { accept_partial: pending.consent }), request_key: pending.key }).then(
+    (reply) => {
+      if (unacknowledged === pending) unacknowledged = undefined
+      return reply
+    },
+    (error) => {
+      if (
+        error instanceof WorkflowRequestError &&
+        error.diagnostic.code !== 'backend_unavailable' &&
+        unacknowledged === pending
+      )
+        unacknowledged = undefined
+      throw error
+    }
+  )
 }
 
 async function exchange(

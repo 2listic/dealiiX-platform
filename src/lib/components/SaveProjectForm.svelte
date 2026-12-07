@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { workflowService } from '../stores/workflowService.svelte'
   import { saveProject } from '../requests/projects'
   import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
@@ -36,7 +37,7 @@
         name,
         description:
           description || 'Graph created on ' + new Date().toISOString(),
-        graph: parsedGraph,
+        graph: workflowService.saveDocument({ ...parsedGraph, version: 1 }),
       })
       currentProjectState.set(savedProject)
 

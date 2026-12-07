@@ -22,12 +22,11 @@
   let sectionRenames = $state<ConfigurationSectionRename[]>([])
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
-  let published = false
   let busy = $state(false)
   let error = $state('')
 
   export async function open(draft?: SettingsDraft) {
-    if (busy) return
+    if (busy || (scope === 'backend' && !workflowService.getConfiguration())) return
     getModal(modalId)?.open()
     await canvasActivityState.track('Loading settings', loadConfiguration)
     if (draft && parameters) applyDraft(draft)
@@ -42,21 +41,12 @@
     try {
       if (scope === 'frontend') {
         parameters = await frontendSettingsState.getConfiguration()
-      } else if (!workflowService.enabled) {
-        error = 'Select a root backend in Frontend Settings.'
       } else {
+        const configuration = workflowService.getConfiguration()
+        if (!configuration) return
         sectionRenames = workflowService.getConfigurationSectionRenames()
-        const supported = workflowService.getConfiguration()
-        if (supported) {
-          parameters = supported.parameters
-          backendRevision = supported.digest
-          published = true
-        } else {
-          const profile = await window.electron.workflow.readConfiguration()
-          parameters = profile.parameters
-          backendRevision = profile.revision
-          published = false
-        }
+        parameters = configuration.parameters
+        backendRevision = configuration.digest
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -92,22 +82,9 @@
           frontendSettingsState.save(draft)
         )
       } else {
-        await canvasActivityState.track('Saving backend settings', async () => {
-          if (published) {
-            await workflowService.configure(
-              draft,
-              backendRevision,
-              importedTarget
-            )
-          } else {
-            const registry = await window.electron.workflow.saveConfiguration(
-              draft,
-              backendRevision,
-              importedTarget
-            )
-            workflowService.adoptBackend(registry, false)
-          }
-        })
+        await canvasActivityState.track('Saving backend settings', () =>
+          workflowService.configure(draft, backendRevision, importedTarget)
+        )
       }
       getModal(modalId)?.close()
       toastState.add({

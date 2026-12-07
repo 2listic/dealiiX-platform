@@ -1,7 +1,8 @@
 import type {
   ExecutionReply,
   ExecutionRequest,
-  RegistryDocument,
+  LocalWorkflowSource,
+  LocalWorkflowTarget,
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
@@ -10,7 +11,6 @@ import type {
   FrontendPreferences,
   FrontendTheme,
 } from './lib/types/frontendSettings'
-import type { ParameterTree } from './lib/types/parameterTypes'
 import type { SettingsDraft, SettingsTarget } from './lib/types/settingsFile'
 
 // Electron API types exposed over the context bridge
@@ -26,18 +26,15 @@ export interface ElectronAPI {
   }
   workflow: {
     enabled(): Promise<boolean>
-    openWorkflow(): Promise<string | null>
+    openWorkflow(): Promise<{ content: string; source: LocalWorkflowSource } | null>
+    readLocal(file: string): Promise<{ content: string; source: LocalWorkflowSource }>
+    saveLocal(
+      target: LocalWorkflowTarget,
+      content: string,
+      expectedRevision?: string
+    ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
-    readConfiguration(): Promise<{
-      parameters: ParameterTree
-      revision: string
-    }>
-    saveConfiguration(
-      parameters: ParameterTree,
-      revision: string,
-      target?: SettingsTarget
-    ): Promise<RegistryDocument>
     exchange(
       request: ExecutionRequest,
       target?: SettingsTarget
