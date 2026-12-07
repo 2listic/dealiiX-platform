@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import time
+from threading import Lock
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from copy import deepcopy
 from dataclasses import dataclass
@@ -610,19 +611,51 @@ def sync_slurm_hold(machine, job_id, job_state, reason, priority, pause, hold):
         hold.confirmed = False
 
 
-def wait_slurm(machine, directory, job_id, run, tick, update, hold):
+class SlurmQueue:
+    """Share one queue observation per poll interval between stages on this host."""
+    def __init__(self):
+        self.lock = Lock()
+        self.jobs = set()
+        self.queue = {}
+        self.observed = set()
+        self.refresh_at = 0
+
+    def observe(self, machine, job_id):
+        with self.lock:
+            self.jobs.add(job_id)
+            if time.monotonic() >= self.refresh_at:
+                result = machine.call(
+                    ["squeue", "-h", "-j", ",".join(sorted(self.jobs)), "-o", "%i|%T|%r|%Q"],
+                    required=False,
+                )
+                self.queue = {}
+                if result.returncode == 0:
+                    for line in result.stdout.decode().splitlines():
+                        fields = line.strip().split("|", 3)
+                        if len(fields) == 4:
+                            self.queue[fields[0]] = fields[1:]
+                self.refresh_at = time.monotonic() + 0.9
+                self.observed = self.jobs.copy()
+            if job_id not in self.observed:
+                return False  # Newly submitted after this shared snapshot.
+            return self.queue.get(job_id)
+
+    def forget(self, job_id):
+        with self.lock:
+            self.jobs.discard(job_id)
+
+
+def wait_slurm(machine, directory, job_id, run, tick, update, hold, queue):
     failures = 0
     while not stopped(run.parent):
         tick()
-        status = machine.get(directory, ".exit-code", required=False)
-        if status is not None:
-            return int(status)
-        queued = machine.call(
-            ["squeue", "-h", "-j", job_id, "-o", "%T|%r|%Q"], required=False
-        )
-        if queued.returncode == 0 and queued.stdout.strip():
+        queued = queue.observe(machine, job_id)
+        if queued is False:
+            time.sleep(1)
+            continue
+        if queued:
             failures = 0
-            state, reason, priority = queued.stdout.decode().strip().split("|", 2)
+            state, reason, priority = queued
             update("queued" if state in {"PENDING", "CONFIGURING"} else "running")
             request = scheduling_request(run.parent)
             sync_slurm_hold(
@@ -631,6 +664,9 @@ def wait_slurm(machine, directory, job_id, run, tick, update, hold):
             )
         else:
             hold.confirmed = False
+            status = machine.get(directory, ".exit-code", required=False)
+            if status is not None:
+                return int(status)
             result = machine.call(
                 [
                     "sacct",
@@ -678,7 +714,7 @@ def wait_slurm(machine, directory, job_id, run, tick, update, hold):
     return 1
 
 
-def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected, hold):
+def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected, hold, queue):
     target = stage.target
     machine = Machine(target)
     stage_run = run / stage.qid
@@ -821,7 +857,10 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                     record["state"] = state
                     write(stage_run / "state.json", record)
 
-            code = wait_slurm(machine, directory, job_id, stage_run, tick, update, hold)
+            try:
+                code = wait_slurm(machine, directory, job_id, stage_run, tick, update, hold, queue)
+            finally:
+                queue.forget(job_id)
             cancelled = code is None
         else:
             code = run_direct(machine, argv, directory, stage_run, tick)
@@ -901,6 +940,7 @@ def execute(stages, parents, artifacts, run, touch, expected):
     tickets = {}
     holds = {}
     last_scheduling = None
+    queues = {}
     with ThreadPoolExecutor(max_workers=max(1, len(stages))) as pool:
         while pending or active:
             exclusive_waiting = False
@@ -954,6 +994,12 @@ def execute(stages, parents, artifacts, run, touch, expected):
                             continue
                         pending.remove(key)
                         hold = holds[key] = SlurmHold()
+                        queue = None
+                        if stage.target.scheduler == "slurm":
+                            host = tuple(sorted(stage.target.ssh.items()))
+                            if host not in queues:
+                                queues[host] = SlurmQueue()
+                            queue = queues[host]
                         future = pool.submit(
                             execute_stage,
                             stage,
@@ -964,6 +1010,7 @@ def execute(stages, parents, artifacts, run, touch, expected):
                             predecessors,
                             expected.get(stage.qid),
                             hold,
+                            queue,
                         )
                         active[future] = key
             request = scheduling_request(run)

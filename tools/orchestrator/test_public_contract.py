@@ -201,8 +201,27 @@ class PublicContractTest(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertEqual(state["state"], "succeeded", state)
+        self.assertEqual(result("status", run_id=producing)["revision"], state["revision"])
+        whole = result("logs", run_id=producing)
+        parts = {}
+        cursor = {}
+        for _ in range(50):
+            page = result("logs", run_id=producing, limit=4, **cursor)
+            for key, text in page["logs"].items():
+                parts[key] = parts.get(key, "") + text
+            self.assertLessEqual(sum(len(s.encode()) for s in page["logs"].values()), 4)
+            if page["next_cursor"] is None:
+                break
+            cursor = {"cursor": page["next_cursor"]}
+        else:
+            self.fail("Log pagination did not end")
+        self.assertEqual(parts, whole["logs"])
         artifact = {"run_id": producing, "qualified_id": "0", "name": "sample.txt"}
-        chunk = result("artifact", **artifact, offset=0)
+        files = result("outputs", run_id=producing)["outputs"]["0"]
+        revision = next(item["artifact_revision"] for item in files if item["name"] == "sample.txt")
+        self.assertEqual(send("artifact", **artifact, offset=0, artifact_revision="stale")["error"]["code"], "artifact_changed")
+        chunk = result("artifact", **artifact, offset=0, artifact_revision=revision)
+        self.assertEqual(chunk["artifact_revision"], revision)
         self.assertIsNotNone(chunk["next_offset"])
         continuation = {**artifact, "offset": chunk["next_offset"]}
         self.assertEqual(send("artifact", **continuation)["error"]["code"], "invalid_request")

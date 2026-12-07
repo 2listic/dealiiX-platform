@@ -9,7 +9,7 @@ import base64
 import json
 import os
 import mimetypes
-import os
+from urllib.parse import urlencode
 import re
 import shutil
 import signal
@@ -79,23 +79,45 @@ except ModuleNotFoundError as error:
 RUN_ID = re.compile(r"run-[a-f0-9]{32}")
 TERMINAL = {"succeeded", "failed", "cancelled"}
 ARTIFACT_CHUNK = 1024 * 1024
-READ_ARTIFACT = """
+ARTIFACT_METADATA = """
 import hashlib
+import json
 import os
 import sys
 from pathlib import Path
+
+def allowed(path, root):
+    return path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root.resolve())
+
+def revision(stat):
+    fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return hashlib.sha256(repr(fields).encode()).hexdigest()
+"""
+
+LIST_ARTIFACTS = ARTIFACT_METADATA + """
+result = {}
+for name, filename, directory in json.load(sys.stdin):
+    path = Path(filename)
+    try:
+        if allowed(path, Path(directory)):
+            result[name] = revision(path.stat())
+    except FileNotFoundError:
+        pass
+print(json.dumps(result))
+"""
+
+READ_ARTIFACT = ARTIFACT_METADATA + """
 path, root = map(Path, sys.argv[1:3])
-if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(root.resolve()):
+if not allowed(path, root):
+    if sys.argv[5]:
+        sys.stdout.buffer.write(b"changed")
+        sys.exit(0)
     sys.exit('Artifact is not a regular file within the execution directory')
 with path.open('rb') as stream:
-    def revision():
-        stat = os.fstat(stream.fileno())
-        fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-        return hashlib.sha256(repr(fields).encode()).hexdigest()
-    before = revision()
+    before = revision(os.fstat(stream.fileno()))
     stream.seek(int(sys.argv[3]))
     data = stream.read(int(sys.argv[4]))
-    if before != revision() or (sys.argv[5] and before != sys.argv[5]):
+    if before != revision(os.fstat(stream.fileno())) or (sys.argv[5] and before != sys.argv[5]):
         sys.stdout.buffer.write(b"changed")
     else:
         sys.stdout.buffer.write(before.encode() + b"\\n" + data)
@@ -126,6 +148,8 @@ def parser():
         command.add_argument("run_id")
         if operation == "logs":
             command.add_argument("qualified_id", nargs="?")
+            command.add_argument("--cursor")
+            command.add_argument("--limit", type=int, default=LOG_PAGE_BYTES)
     worker = commands.add_parser("_worker", help=argparse.SUPPRESS)
     worker.add_argument("directory", type=Path)
     return result
@@ -183,8 +207,9 @@ def report_registry_progress(completed, total, nodes):
 def preparation(document, config, registry):
     if "registries" in document:
         document, _ = resolve(document, registry)
+    skipped = {}
     network, stages, parents, native_registries, occupied, primitive_values = plan(
-        document, config, registry, discover
+        document, config, registry, discover, skipped
     )
     artifacts = {}
     verified_inputs = set()
@@ -200,10 +225,10 @@ def preparation(document, config, registry):
             preview_id,
         )
         artifacts[key] = files
-    return network, stages, parents, artifacts, verified_inputs, primitive_values
+    return network, stages, parents, artifacts, verified_inputs, primitive_values, skipped
 
 
-def validation_result(config, network, stages, parents, artifacts, verified_inputs, primitive_values):
+def validation_result(config, network, stages, parents, artifacts, verified_inputs, primitive_values, skipped):
     """Report the checks and cache hits that need no execution at preflight time."""
     available = set(verified_inputs)
     deferred = {stage.qid for stage in stages.values() if stage.scalar_source}
@@ -246,11 +271,17 @@ def validation_result(config, network, stages, parents, artifacts, verified_inpu
             qid = stage.outputs[name].qid
             available.add(qid)
             nodes[qid] = {"qualified_id": qid, "state": "succeeded"}
+    nodes.update(skipped_nodes(skipped))
     report_group_states(nodes, workflow_group_members(network), require_all=True)
     return {"valid": True, "nodes": nodes}
 
 
-def new_run(config, network, stages, parents, artifacts, verified_inputs, primitive_values, touch):
+def skipped_nodes(reasons):
+    return {qid: {"qualified_id": qid, "state": "skipped", "outcome": reason}
+            for qid, reason in reasons.items()}
+
+
+def new_run(config, network, stages, parents, artifacts, verified_inputs, primitive_values, skipped, touch):
     run = allocate_run(config.runs_directory)
     deferred = {stage.qid for stage in stages.values() if stage.scalar_source}
     if touch is not None:
@@ -265,6 +296,7 @@ def new_run(config, network, stages, parents, artifacts, verified_inputs, primit
             "parents": {key: sorted(items) for key, items in parents.items()},
             "verified_inputs": sorted(verified_inputs),
             "primitive_values": primitive_values,
+            "skipped": skipped,
             "evaluated": [
                 item["qualified_id"]
                 for item in workflow_nodes(network)
@@ -411,6 +443,21 @@ def find_run(config, run_id):
 
 
 def status(run):
+    # Capture and number observations under the same lock across exchange processes.
+    with (run / "observation.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = collect_status(run)
+        revision_file = run / "observation.json"
+        previous = read(revision_file) if revision_file.exists() else {}
+        fingerprint = digest(public_status(state))
+        if previous.get("digest") != fingerprint:
+            previous = {"digest": fingerprint, "revision": previous.get("revision", 0) + 1}
+            write(revision_file, previous)
+        state["revision"] = previous["revision"]
+        return state
+
+
+def collect_status(run):
     state = read(run / "state.json")
     snapshot = read(run / "plan.json")
     verified = set(snapshot.get("verified_inputs", ()))
@@ -447,6 +494,8 @@ def status(run):
                 "state": "queued",
             }
         )
+        if record.get("error", {}).get("code") == "dependency_failed":
+            record["outcome"] = "blocked"
         nodes[qid] = record
         for binding in data.get("inputs", {}).values():
             file_id = binding["qid"]
@@ -459,7 +508,7 @@ def status(run):
         for binding in data.get("outputs", {}).values():
             file_id = binding["qid"]
             if file_id != qid and record["state"] in {"failed", "cancelled"}:
-                nodes[file_id] = {"qualified_id": file_id, "state": "cancelled", "error": {
+                nodes[file_id] = {"qualified_id": file_id, "state": "cancelled", "outcome": "not_produced", "error": {
                     "code": "not_produced", "message": f"Not produced: stage {qid} {record['state']}.",
                     "qualified_id": qid}}
                 continue
@@ -471,8 +520,9 @@ def status(run):
         error = record.get("error", {})
         if record["state"] == "failed" and error.get("qualified_id") not in {None, qid}:
             file_errors[error["qualified_id"]] = error
+    nodes.update(skipped_nodes(snapshot.get("skipped", {})))
     for qid, path in snapshot.get("excluded", {}).items():
-        nodes[qid] = {"qualified_id": qid, "state": "failed", "error": {
+        nodes[qid] = {"qualified_id": qid, "state": "failed", "outcome": "excluded", "error": {
             "code": "target_unavailable", "message": "Excluded by the accepted preflight warning",
             "qualified_id": qid, "node_path": path}}
     for file_id, error in file_errors.items():
@@ -485,7 +535,71 @@ def status(run):
     return state
 
 
-def inspect_run(run, operation, qid=None):
+LOG_PAGE_BYTES = 64 * 1024
+LOG_PAGE_NODES = 64
+
+
+def log_chunk(run, key, stage, node, offset, size):
+    directory = node.get("directory")
+    local = run / key / "run.log"
+    if directory and not local.is_file():
+        machine = Machine(Target(**stage["target"]))
+        if machine.ssh:
+            script = ("import os,sys; f=open('run.log','rb'); f.seek(int(sys.argv[1])); "
+                      "sys.stdout.buffer.write(b'1'+f.read(int(sys.argv[2])) if os.fstat(f.fileno()).st_size else b'0')")
+            result = machine.call(["python3", "-c", script, str(offset), str(size)],
+                                  directory, required=False)
+            if result.stdout.startswith(b"1"):
+                return result.stdout[1:]
+        else:
+            local = Path(directory) / "run.log"
+    if not local.is_file():
+        local = run / key / "transport.log"
+    if local.is_file() and local.stat().st_size:
+        with local.open("rb") as stream:
+            stream.seek(offset)
+            return stream.read(size)
+    if directory or node.get("error"):
+        message = node.get("error", {}).get("message", "No log output.").encode()
+        return message[offset:offset + size]
+    return None
+
+
+def log_page(run, stages, nodes, cursor, budget):
+    import codecs
+    index, offset = 0, 0
+    if not 4 <= budget <= LOG_PAGE_BYTES:
+        raise Error("invalid_request", "Log byte limit must be between 4 and 65536")
+    if cursor:
+        match = re.fullmatch(r"([0-9]{1,9})[.]([0-9]{1,16})", cursor)
+        if not match:
+            raise Error("invalid_cursor", "Invalid log cursor")
+        index, offset = map(int, match.groups())
+        if index >= len(stages):
+            raise Error("invalid_cursor", "Log cursor is outside this run")
+    response = {}
+    keys = sorted(stages)
+    for _ in range(LOG_PAGE_NODES):
+        if index == len(keys) or budget < 4:
+            break
+        key = keys[index]
+        data = log_chunk(run, key, stages[key], nodes[key], offset, budget + 1)
+        if data is not None:
+            more = len(data) > budget
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            response[key] = decoder.decode(data[:budget], final=not more)
+            consumed = min(len(data), budget) - len(decoder.getstate()[0])
+            budget -= consumed
+            if more:
+                offset += consumed
+                break
+        index += 1
+        offset = 0
+    return {"run_id": run.name, "logs": response,
+            "next_cursor": f"{index}.{offset}" if index < len(keys) else None}
+
+
+def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
     if operation in {"pause", "resume"}:
         change_scheduling(run, operation == "pause", TERMINAL)
         return status(run)
@@ -500,6 +614,8 @@ def inspect_run(run, operation, qid=None):
     stages = {data["qid"]: data for data in entries}
     if qid is not None and qid not in stages:
         raise Error("unknown_node", f"No execution node with qualified_id {qid!r}")
+    if operation == "logs":
+        return log_page(run, {k: v for k, v in stages.items() if qid is None or k == qid}, result["nodes"], cursor, limit)
     response = {}
     for key, stage in stages.items():
         target = Target(**stage["target"])
@@ -544,18 +660,6 @@ def inspect_run(run, operation, qid=None):
                 }
                 | set(permanent.values()) | snapshots
             )
-        else:
-            local_log = run / key / "run.log"
-            data = (
-                local_log.read_bytes()
-                if local_log.is_file()
-                else machine.get(directory, "run.log", required=False)
-            )
-            transport = run / key / "transport.log"
-            if data is None and transport.is_file():
-                data = transport.read_bytes()
-            log = (data or b"").decode(errors="replace")
-            response[key] = log if log.strip() else node.get("error", {}).get("message", "No log output.")
     return {"run_id": run.name, operation: response}
 
 
@@ -580,6 +684,15 @@ def output_media_type(name):
     return mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
+def artifact_location(directory, name, target):
+    path = directory / name
+    if path.is_relative_to(directory):
+        return path, str(directory)
+    if target.workflow_directory and path.is_relative_to(target.workflow_directory):
+        return path, target.workflow_directory
+    return path, target.directory
+
+
 def describe_outputs(run):
     listings = inspect_run(run, "outputs")
     stages = {stage["qid"]: stage for stage in read(run / "plan.json")["stages"].values()}
@@ -587,15 +700,25 @@ def describe_outputs(run):
     if paths:
         listings["node_paths"] = paths
     for qid, filenames in listings["outputs"].items():
-        root = stages[qid]["target"]["visualizer_root"]
+        target = Target(**stages[qid]["target"])
+        root = target.visualizer_root
         directory = Path(read(run / qid / "state.json")["directory"])
+        locations = [(name, *artifact_location(directory, name, target)) for name in filenames]
         entries = []
-        for name in filenames:
-            entry = {"name": name, "media_type": output_media_type(name)}
-            path = directory / name
-            if root and path.is_relative_to(root):
-                entry["view_path"] = path.relative_to(root).as_posix()
-            entries.append(entry)
+        if locations:
+            machine = Machine(target)
+            python = "python3" if machine.ssh else sys.executable
+            request = json.dumps([(name, str(path), folder) for name, path, folder in locations])
+            revisions = json.loads(machine.call([python, "-c", LIST_ARTIFACTS], data=request.encode()).stdout)
+            for name, path, _ in locations:
+                if name not in revisions:
+                    continue
+                entry = {"name": name, "media_type": output_media_type(name), "artifact_revision": revisions[name]}
+                if root and path.is_relative_to(root):
+                    entry["view_path"] = path.relative_to(root).as_posix()
+                    if target.visualizer_url and entry["media_type"] in {"application/vnd.vtk", "application/vnd.paraview.state+xml"}:
+                        entry["viewer_url"] = target.visualizer_url.rstrip("/") + "/api/open?" + urlencode({"file": entry["view_path"]})
+                entries.append(entry)
         listings["outputs"][qid] = entries
     return listings
 
@@ -603,17 +726,13 @@ def describe_outputs(run):
 def artifact(run, qid, name, offset, expected=None):
     outputs = inspect_run(run, "outputs", qid)["outputs"].get(qid, [])
     if name not in outputs:
+        if expected:
+            raise Error("artifact_changed", "Listed artifact is no longer available", qualified_id=qid)
         raise Error("unknown_output", "Select an output listed for this stage")
     stage = next(item for item in read(run / "plan.json")["stages"].values() if item["qid"] == qid)
     target = Target(**stage["target"])
     directory = Path(read(run / qid / "state.json")["directory"])
-    path = directory / name
-    if path.is_relative_to(directory):
-        root = str(directory)
-    elif target.workflow_directory and path.is_relative_to(target.workflow_directory):
-        root = target.workflow_directory
-    else:
-        root = target.directory
+    path, root = artifact_location(directory, name, target)
     machine = Machine(target)
     python = "python3" if machine.ssh else sys.executable
     packet = machine.call([python, "-c", READ_ARTIFACT, str(path), root, str(offset),
@@ -633,13 +752,13 @@ def artifact(run, qid, name, offset, expected=None):
 def public_status(state):
     result = {
         key: state[key]
-        for key in ("run_id", "state", "error", "cancellation_requested", "source_run_id", "scheduling")
+        for key in ("run_id", "revision", "state", "error", "cancellation_requested", "source_run_id", "scheduling")
         if key in state
     }
     result["nodes"] = {
         node_id: {
             key: node[key]
-            for key in ("qualified_id", "state", "error", "reused", "waiting_for", "input_value", "output_value", "port_values")
+            for key in ("qualified_id", "state", "outcome", "error", "reused", "waiting_for", "input_value", "output_value", "port_values")
             if key in node
         }
         for node_id, node in state["nodes"].items()
@@ -786,6 +905,10 @@ def dispatch(request, path, registry_progress=None):
     if operation == "configure":
         return public_registry(configure(request, path, use_defaults=use_defaults))
     config = load_configuration(path, use_defaults=use_defaults)
+    if operation == "resolve_files":
+        from file_preview import resolve_files
+        require_configuration(request, config)
+        return resolve_files(config, request["target_type"], request["connections"])
     if operation in {"read_parameters", "write_parameters"}:
         from parameter_file_edit import access_parameter_file
         require_configuration(request, config)
@@ -834,10 +957,10 @@ def dispatch(request, path, registry_progress=None):
             }
             if run_workflow_key(saved, stages, authored) != run_workflow_key(request["network"], stages, authored):
                 raise Error("run_workflow_mismatch", "The graph differs from this run's workflow")
-        result = inspect_run(run, operation)
+        result = inspect_run(run, operation, cursor=request.get("cursor"), limit=request.get("limit", LOG_PAGE_BYTES))
         paths = stored_paths(run)
         if operation == "logs":
-            return {**result, **({"node_paths": paths} if paths else {})}
+            return {**result, **({"node_paths": {key: paths[key] for key in result["logs"] if key in paths}} if paths else {})}
         return locate(public_status(result), paths)
     def prepare_request():
         require_configuration(request, config)
@@ -934,6 +1057,7 @@ def main():
                 find_run(config, args.run_id),
                 args.operation,
                 getattr(args, "qualified_id", None),
+                getattr(args, "cursor", None), getattr(args, "limit", LOG_PAGE_BYTES),
             )
         else:
             registry = registry_for(config)

@@ -730,11 +730,21 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   assert.equal(finished.state, 'succeeded')
   assert.equal(finished.nodes[5].state, 'succeeded')
   assert.equal(client.result('logs', { run_id }).logs[2], 'goodbye')
-  assert.deepEqual(client.result('outputs', { run_id }).outputs, {
+  const files = client.result('outputs', { run_id }).outputs
+  assert.deepEqual(Object.fromEntries(Object.entries(files).map(([id, entries]) =>
+    [id, entries.map(({name, media_type}) => ({name, media_type}))])), {
     2: [{ name: 'result.txt', media_type: 'text/plain' }],
     4: [{ name: 'copied.txt', media_type: 'text/plain' }],
   })
-  const args = { run_id, qualified_id: '2', name: 'result.txt' }
+  const args = { run_id, qualified_id: '2', name: 'result.txt', artifact_revision: files[2][0].artifact_revision }
+  // The test service stores fixture bytes as a string in its isolated run record.
+  const snapshotFile = join(client.profile + '.runs', run_id + '.json')
+  const original = read(snapshotFile)
+  const changed = structuredClone(original)
+  changed.plan.effective['2'].message.value += ' edited'
+  write(snapshotFile, changed)
+  client.rejection('artifact', { ...args, offset: 0 }, 'artifact_changed')
+  write(snapshotFile, original)
   client.rejection('artifact', { ...args, offset: 3, artifact_revision: 'stale' }, 'artifact_changed')
   const chunks = []
   let offset = 0
@@ -757,6 +767,15 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   assert.equal(complete(client, replay.run_id).nodes[2].reused, true)
 })
 
+test('preflight rejects unsupported conditions before accepting the run', t => {
+  const client = fixture(t)
+  const rev = revision(client.result('describe'))
+  const network = workflow()
+  network.workflow.nodes[2].run_when = { path: ['run_policy'], equals: 'always' }
+  for (const operation of ['validate', 'submit'])
+    client.rejection(operation, { network, ...rev }, 'unsupported_feature')
+})
+
 test('cancels a paused run and reports failed output against its File node', (t) => {
   const client = fixture(t)
   const rev = revision(client.result('describe'))
@@ -776,6 +795,18 @@ test('cancels a paused run and reports failed output against its File node', (t)
   assert.equal(failed.state, 'failed')
   assert.equal(failed.nodes[3].error.qualified_id, '3')
   assert.equal(failed.nodes[3].error.code, 'missing_output')
+})
+
+test('previews delegated resource tokens with service-specific syntax', t => {
+  const client = fixture(t)
+  const { configuration_digest } = client.result('describe').__backend
+  const connections = {
+    file_inputs: [{ id: 'template', port_id: 'p' }],
+    inputs: { p: [{ type: 'mock::LocalFile', configuration: { path: leaf('case.json') } }] }, outputs: {},
+  }
+  assert.deepEqual(client.result('resolve_files', { configuration_digest, target_type: 'mock::Child', connections }), {
+    choices: [{ token: '@in[template]', label: 'template' }], valid: ['@in[template]'],
+  })
 })
 
 after(() => {
@@ -903,9 +934,9 @@ test('edits a JSON parameter resource with revision protection', (t) => {
   }
   const file = client.result('read_parameters', scope)
   const controls = client.result('describe')['mock::Controls']
-  assert.equal(controls.parameter_resource, 'demo-controls')
+  assert.deepEqual(controls.parameter_resource, { target_type: 'mock::Child', resource_id: 'demo-controls' })
   assert.deepEqual(client.result('read_parameters', {
-    ...scope, target_type: controls.type, resource_id: controls.parameter_resource,
+    ...scope, ...controls.parameter_resource,
   }), file)
   assert.equal(file.parameters['Time step'].value, '0.001')
   const replacement = {
@@ -929,4 +960,34 @@ test('edits a JSON parameter resource with revision protection', (t) => {
     { ...scope, target_type: 'mock::Stage' },
     'unknown_parameter_target'
   )
+})
+
+test('validates independent named scalar inputs and File outputs on a registered instance', (t) => {
+  const client = fixture(t)
+  const registry = client.result('describe')
+  const signatures = Object.fromEntries(['double', 'mock::Stage', 'mock::LocalFile'].map(type => [
+    type, { inputs: registry[type].inputs, outputs: registry[type].outputs },
+  ]))
+  const network = {
+    version: 1, registry: 'mock', registries: { mock: signatures },
+    workflow: {
+      nodes: {
+        0: { kind: 'registered', type: 'double', value: '5' },
+        1: {
+          kind: 'registered', type: 'mock::Stage',
+          instance_ports: { inputs: [{ port_id: 'p7', name: 'Measured flow', type: 'double' }] },
+          file_outputs: [{ port_id: 'volume-grid', id: 'mesh' }],
+        },
+        2: { kind: 'registered', type: 'mock::LocalFile' },
+      },
+      edges: {
+        0: { source: { node: '0', port: 'self' }, target: { node: '1', port: 'p7' } },
+        1: { source: { node: '1', port: 'volume-grid' }, target: { node: '2', port: 'Produced by' } },
+      },
+    },
+  }
+  validates('workflow-v1', network)
+  assert.equal(client.result('validate', { network, ...revision(registry) }).valid, true)
+  network.workflow.nodes[1].instance_ports.inputs[0].type = 'int'
+  client.rejection('validate', { network, ...revision(registry) }, 'incompatible_port')
 })

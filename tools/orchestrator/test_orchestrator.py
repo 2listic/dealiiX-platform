@@ -962,7 +962,11 @@ printf 'message to stderr' >&2
                          ["Input file 1 · left.txt", "Input file 2 · right.txt"])
 
         children = {
-            "0": {"kind": "registered", "type": reader, "file_inputs": [{"port_id": key, "path": name} for key, name in zip(("lhs", "rhs"), names)]},
+            "0": {
+                "kind": "registered", "type": reader,
+                "file_inputs": [{"port_id": key, "path": name} for key, name in zip(("lhs", "rhs"), names)],
+                "file_outputs": [{"port_id": "receipt", "path": "receipt.txt"}],
+            },
         }
         inputs = {f"file-{i}": {"node": "0", "port": key} for i, key in enumerate(("lhs", "rhs"), 1)}
         nodes = {"2": {"kind": "group", "inputs": inputs, "outputs": {},
@@ -985,6 +989,7 @@ printf 'message to stderr' >&2
         run = self.invoke("run", self.network)
         receipt = Path(run["nodes"]["2_0"]["directory"]) / "receipt.txt"
         self.assertEqual(receipt.read_text(), "left.txt\nright.txt\n")
+        self.assertIn("receipt.txt", run["nodes"]["2_0"]["declared_outputs"])
 
         edges["0"]["target"]["port"], edges["1"]["target"]["port"] = "file-2", "file-1"
         write(self.network, document)

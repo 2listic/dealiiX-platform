@@ -113,6 +113,7 @@ function queued(network, registry, resource, source_run_id) {
     status: {
       run_id: 'run-' + randomUUID().replaceAll('-', ''),
       state: 'queued',
+      revision: 1,
       nodes: plan.nodes,
       scheduling: { state: 'active', revision: 0 },
       ...(source_run_id && { source_run_id }),
@@ -190,23 +191,35 @@ function advance(run) {
         message: 'Expected artifact was not produced',
         qualified_id,
       }
-      setState(active, 'failed')
-      status.nodes[qualified_id].error = error
+      status.nodes[active] = { ...status.nodes[active], state: 'failed', error }
       status.error = error
-      status.state = 'failed'
-      delete status.scheduling
-      return
+      const propagate = (source) => {
+        for (const child of plan.dependents[source] ?? []) {
+          const node = status.nodes[child]
+          if (terminal.has(node.state)) continue
+          const produced = plan.files[source]?.includes(child)
+          if (child === qualified_id && produced) {
+            Object.assign(node, {state: 'failed', error})
+          } else {
+            const outcome = produced ? 'not_produced' : 'blocked'
+            Object.assign(node, {state: 'cancelled', outcome, error: {
+              code: produced ? 'not_produced' : 'dependency_failed',
+              message: 'Dependency ' + source + ' did not complete', qualified_id: source,
+            }})
+          }
+          propagate(child)
+        }
+      }
+      propagate(active)
+    } else {
+      setState(active, 'succeeded')
+      if (status.source_run_id && configuration.run_policy?.value === 'if_missing')
+        status.nodes[active].reused = true
     }
-    setState(active, 'succeeded')
-    if (
-      status.source_run_id &&
-      configuration.run_policy?.value === 'if_missing'
-    )
-      status.nodes[active].reused = true
   }
   const next = plan.work.find((id) => status.nodes[id].state === 'queued')
   if (!next) {
-    status.state = 'succeeded'
+    status.state = status.error ? 'failed' : 'succeeded'
     delete status.scheduling
   } else if (status.scheduling.state === 'draining') {
     status.scheduling.state = 'paused'
@@ -216,6 +229,9 @@ function advance(run) {
     if (!active) setState(next, 'running')
   }
 }
+
+const artifactContents = (plan, id) => Buffer.from((plan.effective[id].message?.value ?? 'fixture') + '\n')
+const artifactRevision = (contents) => createHash('sha256').update(contents).digest('hex')
 
 function runOperation(run, request) {
   const { status, plan } = run
@@ -242,21 +258,29 @@ function runOperation(run, request) {
         delete status.scheduling
       }
       return status
-    case 'logs':
-      return {
-        run_id: status.run_id,
-        logs: Object.fromEntries(
-          plan.work.map((id) => {
-            const params = plan.effective[id]
-            return [
-              id,
-              params.message?.value ??
-                params.Greeting?.value ??
-                'Completed fixture step',
-            ]
-          })
-        ),
+    case 'logs': {
+      const match = /^(\d{1,9})[.](\d{1,16})$/.exec(request.cursor ?? '0.0')
+      if (!match) fail('invalid_cursor', 'Invalid log cursor')
+      let index = Number(match[1]), offset = Number(match[2])
+      let budget = request.limit ?? 65536
+      const keys = [...plan.work].sort()
+      if (request.cursor && index >= keys.length) fail('invalid_cursor', 'Invalid log cursor')
+      const logs = {}
+      for (let count = 0; count < 64 && index < keys.length && budget >= 4; count++) {
+        const key = keys[index]
+        const params = plan.effective[key]
+        const bytes = Buffer.from(params.message?.value ?? params.Greeting?.value ?? 'Completed fixture step')
+        let end = Math.min(offset + budget, bytes.length)
+        // Start the next page at a UTF-8 character boundary.
+        while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--
+        logs[key] = bytes.toString('utf8', offset, end)
+        budget -= end - offset
+        if (end < bytes.length) { offset = end; break }
+        index++
+        offset = 0
       }
+      return { run_id: status.run_id, logs, next_cursor: index < keys.length ? index + '.' + offset : null }
+    }
     case 'outputs':
       return {
         run_id: status.run_id,
@@ -267,7 +291,7 @@ function runOperation(run, request) {
               id,
               files.map((file) => {
                 const name = plan.effective[file].path.value
-                return { name, media_type: outputMediaType(name) }
+                return { name, media_type: outputMediaType(name), artifact_revision: artifactRevision(artifactContents(plan, id)) }
               }),
             ])
         ),
@@ -279,10 +303,8 @@ function runOperation(run, request) {
       )
       if (!file || status.nodes[file].state !== 'succeeded')
         fail('unknown_output', 'Artifact is not available', qualified_id)
-      const contents = Buffer.from(
-        (plan.effective[qualified_id].message?.value ?? 'fixture') + '\n'
-      )
-      const revision = createHash('sha256').update(contents).digest('hex')
+      const contents = artifactContents(plan, qualified_id)
+      const revision = artifactRevision(contents)
       if (request.artifact_revision && request.artifact_revision !== revision)
         fail('artifact_changed', 'Artifact changed during the read', qualified_id)
       const chunk = contents.subarray(offset, offset + 3)
@@ -455,6 +477,23 @@ function dispatch(profilePath, request, useDefaults) {
   switch (request.operation) {
     case 'describe':
       return publicRegistry(registry)
+    case 'resolve_files': {
+      if (request.configuration_digest !== header.configuration_digest)
+        fail('stale_configuration', 'Reload settings before resolving connected files')
+      const formats = registry[request.target_type]?.file_references
+      if (!formats) fail('unknown_file_target', 'Select a delegated fixture')
+      const choices = []
+      for (const side of ['inputs', 'outputs']) {
+        for (const [index, port] of (request.connections['file_' + side] ?? []).entries()) {
+          const key = port.port_id ?? side.slice(0, -1) + '-file-' + (index + 1)
+          for (const peer of request.connections[side][key] ?? []) {
+            const name = port.id ?? peer.configuration?.path?.value
+            if (name) choices.push({ token: formats[side].replace('{id}', () => name), label: name })
+          }
+        }
+      }
+      return { choices, valid: [...new Set(choices.map(entry => entry.token))] }
+    }
     case 'configure':
       if (request.configuration_digest !== header.configuration_digest)
         fail('stale_configuration', 'Reload settings before editing')
@@ -537,7 +576,7 @@ function dispatch(profilePath, request, useDefaults) {
         nodes: Object.fromEntries(
           Object.entries(prepare(request.network, registry, resource()).nodes).filter(
             ([, node]) => node.state === 'succeeded'
-          )
+          ).map(([key, node]) => [key, { ...node, ...(paths[key] && {node_path: paths[key]}) }])
         ),
       }
     }
@@ -587,19 +626,22 @@ function dispatch(profilePath, request, useDefaults) {
     if (key === undefined) fail('unknown_node', 'Unknown artifact producer')
     request = { ...request, qualified_id: key }
   }
+  const previous = canonical(run.status)
   const result = runOperation(run, request)
   if (
     Object.keys(run.paths ?? {}).length &&
     ['logs', 'outputs'].includes(request.operation)
   )
-    result.node_paths = run.paths
+    result.node_paths = Object.fromEntries(Object.keys(result[request.operation]).filter(k => run.paths[k]).map(k => [k,run.paths[k]]))
   if (result.error?.qualified_id && run.paths?.[result.error.qualified_id])
     result.error.node_path = run.paths[result.error.qualified_id]
   for (const [k, v] of Object.entries(result.nodes ?? {})) {
-    if (v.error && run.paths?.[k]) v.error.node_path = run.paths[k]
+    if (v.error && run.paths?.[v.error.qualified_id]) v.error.node_path = run.paths[v.error.qualified_id]
   }
-  if (['status', 'pause', 'resume', 'cancel'].includes(request.operation))
+  if (['status', 'pause', 'resume', 'cancel'].includes(request.operation) && previous !== canonical(run.status)) {
+    run.status.revision++
     saveRun(run)
+  }
   return result
 }
 
