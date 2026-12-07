@@ -5,6 +5,108 @@ workflow. Configure each installation or program as a separate target to use
 multiple CORAL plugins or machines. The same graph can mix local processes,
 direct SSH and Slurm.
 
+## Run from a checkout
+
+Use Python 3.10 or later on macOS or Linux. Copy the example configuration and
+replace the CORAL paths with those of your installation. The example runs a small
+CORAL graph and then invokes `wc` with a generated parameter file.
+
+```bash
+python3 -m venv .ai/orchestrator-venv
+source .ai/orchestrator-venv/bin/activate
+python -m pip install -r tools/orchestrator/requirements.txt
+
+cp tools/orchestrator/examples/backend.config.json backend.config.json
+orchestrator="$PWD/tools/orchestrator/orchestrator"
+network="$PWD/tools/orchestrator/examples/network.json"
+"$orchestrator" --configuration backend.config.json register
+"$orchestrator" --configuration backend.config.json validate "$network"
+"$orchestrator" --configuration backend.config.json run "$network" --touch-dir status
+```
+
+`register` writes `node_types.json` in the current directory, or to
+`--registry-path`. Each CORAL entry includes the registry returned by that
+target's installed plugin. `validate` discovers the current registry and checks
+the graph, including declared types and port limits inside delegated graphs,
+resources and effective input files. CORAL performs graph construction and the
+solver runs its own checks during execution.
+
+`run` waits for completion. `submit` accepts the same arguments and returns a
+`run_id` immediately after validation, materialization and worker startup. Use
+that ID with `status`, `logs`, `outputs` and `cancel`. `logs` also accepts a
+qualified node ID to select one stage. Commands return JSON on stdout except
+`register`, which writes the registry file. Errors exit nonzero and emit
+`{"error":{"code":"…","message":"…"}}` on stderr. Failed synchronous runs include
+the ID in the error for subsequent inspection.
+
+`validate`, `run` and `submit` also accept the workflow document directly as
+one JSON argument. Use `--workflow-json "$workflow_json"` in place of the file
+path. For a child orchestrator configured under `Executables`, put
+`--workflow-json` and the JSON text in separate `argv` entries.
+
+## Execution service protocol
+
+`orchestrator exchange` reads one request
+from stdin and writes one response to stdout. [Protocol v1](../../schemas/execution-service.schema.json)
+validates both messages. For example:
+
+```json
+{ "version": 1, "operation": "describe" }
+```
+
+The response contains `version`, `operation` and either `result` or `error`.
+`describe` returns the complete registry. `validate` and `submit` receive the
+canonical saved workflow plus the registry's `configuration_digest` and `registry_digest`.
+A canonical submission resolves the named ports used by the graph against the live registry. Supply a client-generated `request_key` to recover the same run after a lost reply. A different payload under that key yields `request_conflict`.
+SHA-256 hashes the RFC 8785 representation of the configuration tree
+and of the registry definitions, including child registries. The
+root header itself is outside the registry digest.
+
+A successful `validate` reply includes `nodes` for verified files, evaluated
+values and stages whose current inputs and permanent outputs match the reuse
+policy. Those stages carry `reused: true`. Stages with work still pending and
+absent optional files are omitted. The runner checks the cache again before
+using it.
+
+The initial discovery can run without a file argument. It uses
+`${XDG_CONFIG_HOME:-$HOME/.config}/dealiix/orchestrator.json` or empty
+installation settings if that file does not exist. Python advertises
+`configuration_file: true` and also accepts `--configuration CONFIG_FILE`.
+Its `configure` operation checks the current digest and saves through the
+backend before publishing the refreshed registry.
+
+Settings files for the Python backend carry a `backend` header with
+`"id": "orchestrator"` and put the [parameter tree](../../schemas/parameters.schema.json)
+under `configuration`. See [the example profile](examples/backend.config.json)
+and the [settings schema](../../schemas/backend-settings.schema.json).
+The CLI also accepts existing profiles that contain just the parameter tree.
+The configuration digest is an
+opaque revision in the execution service.
+`submit`, `status`, `cancel` and `replay` return run and node states. `status`,
+`logs`, `outputs`, `cancel` and `replay` use the returned `run_id`. The wire status exposes
+state and diagnostics while the CLI run record retains execution provenance.
+
+Node states are keyed by qualified ID. A checked external input and a bound
+Selection are already `succeeded` when a run enters the queue. Output files
+follow their producer until the backend checks the actual files. If the
+producer fails or is cancelled, a pending output reports `cancelled` with
+the diagnostic `not_produced` naming the producer. A File with its own
+validation error reports `failed`. For a stage without process output,
+`logs` returns the recorded failure message when available. A successful
+stage with matching cached outputs reports `reused: true`. An absent optional
+file has no terminal state. File diagnostics include the affected File node's
+`qualified_id`, including when a required input fails before submission.
+An orchestrator group reports the state of its members under the group's own
+qualified ID. A failed member makes the group fail. Otherwise, a running or
+queued member keeps the group active or queued, respectively. Once all members
+with a reported state finish, the group reports cancellation if any of them
+were cancelled and success otherwise. A reused member counts as successful.
+
+`migrate` opens a saved document or converts a legacy pipeline against
+configured execution targets, returning the converted network and a summary.
+`artifact` reads a listed output by run, qualified node ID and name in base64
+chunks. The backend resolves file locations on the execution target.
+
 ## Configuration and documents
 
 The CLI validates the full registry and saved graph, parameter trees and
@@ -339,6 +441,14 @@ run independently of the scheduler used by the producing stage. A destination is
 stage output. The copy cannot replace an existing permanent file. Set the
 transfer's `run_policy` to `if_missing` to reuse a valid permanent copy.
 
+## Tests
+
+Run the local CLI integration tests from the checkout.
+
+```bash
+python -m unittest discover -s tools/orchestrator -v
+```
+
 ## Contract review
 
 The profile in [examples/immersx.config.json](examples/immersx.config.json)
@@ -352,6 +462,25 @@ and named file ports. The current prototype uses deal.II parameter patterns,
 port positions and explicit File nodes in a saved workflow. Status is polled
 by run ID. CORAL subnetworks own their implementation graph and artifact paths
 are interpreted by the backend.
+
+### Workflow locations
+
+Add `workflow_locations` under a host. Each named entry
+contains parameter leaves `directory` (absolute path), optional `label`,
+`writable` (default `false`). Omit `directory` to use the host's `workflowdir`.
+Collection IDs are unique across the profile. The directory must already exist. Collections
+contain top-level regular JSON files up to 4 MiB. Writes use a content revision
+and atomically publish a complete file within the collection. For an SSH
+collection the backend stages the payload with SCP and checks the expected
+revision on the host before publishing it. A conflict preserves the stored
+file. The desktop reuses the returned revision on the next save.
+
+`{workflowdir}` refers to the execution host's default workflow directory.
+The backend also expands `{workdir}` and `{rundir}` in
+arguments, runtime parameters and nested CORAL string values. A parameter
+source that must be read during validation can use `{workdir}` or
+`{workflowdir}`. File nodes accept these names in `location`, or as a leading
+placeholder in `path` such as `{workflowdir}/input.json`.
 
 ### Hosts and Executables
 
@@ -384,3 +513,7 @@ machine. They can share SSH settings and directories.
 
 If a profile declares no explicit collections, each host with a `workflowdir`
 exposes one read-only collection.
+
+### Edit existing CORAL parameter files
+
+The optional `read_parameters` and `write_parameters` operations exchange a JSON parameter tree and revision. The Python adapter resolves the resource ID within its configured target, parses PRM and JSON, and preserves unrelated members of wrapped CORAL requests. The client sends its expected revision on save.
