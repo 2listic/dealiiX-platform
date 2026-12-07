@@ -69,12 +69,12 @@
     nodeParameterExposures,
     parameterAtPath,
   } from '../../parameters/parameterPorts'
-  import { saveNodeConfiguration } from '../../parameters/parameterNodeCanvas'
+  import { primitiveInputReadOnly, saveNodeConfiguration } from '../../parameters/parameterNodeCanvas'
+  import { elementaryValueConfiguration, primitiveConfiguration } from '../../parameters/primitiveConfiguration'
   import {
     nodeColors,
     ConnectionType,
     NodeType,
-    PARAMETER_FILE_COLOR,
     SELF,
     Type,
     TypeField,
@@ -104,15 +104,14 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
+  import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
   import OpenIcon from '../icons/OpenIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import ExplosionIcon from '../icons/ExplosionIcon.svelte'
-  import MarkIcon from '../icons/MarkIcon.svelte'
-  import ParameterFilePorts from './ParameterFilePorts.svelte'
+  import ConfigurationPorts from './ConfigurationPorts.svelte'
   import GroupPortHandle from './GroupPortHandle.svelte'
   import {
-    isParameterFileName,
     isParameterLeaf,
     isSelectionParameter,
     parameterSelectionOptions,
@@ -120,9 +119,8 @@
   } from '../../parameters/parameterFileFormat'
   import { workflowService } from '../../stores/workflowService.svelte'
   import {
-    openParameterFile,
-    parameterFileEditorUnavailableReason,
-    useAsParameterFile,
+    openLegacyParameterResource,
+    legacyParameterResourceUnavailable,
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
@@ -163,25 +161,16 @@
       data.node_type === NodeType.PRIMITIVE
   )
   let isBooleanLiteral = $derived(isLiteral && data.type === Type.BOOLEAN)
-  // Only a literal's value names a file, so a marker elsewhere is ignored.
-  let isParameterFile = $derived(
+  let primitive = $derived(primitiveConfiguration(data))
+  let elementary = $derived(elementaryValueConfiguration(data))
+  let connectedPrimitive = $derived(Boolean(elementary && primitiveInputReadOnly(id)))
+  let hasLegacyParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
-      (isLiteral && !isBooleanLiteral && Boolean((data as StandardNodeDefinition).parameter_bindings))
+      (isLiteral &&
+        !isBooleanLiteral &&
+        Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
-  let suggestsParameterFile = $derived(
-    isLiteral &&
-      !isParameterFile &&
-      [Type.STRING, Type.STR].includes(data.type as Type) &&
-      (workflowService.enabled ? workflowService.operations.includes('read_parameters') && Boolean(valueForNode()) : isParameterFileName(valueForNode()))
-  )
-  let color = $derived(
-    isParameterFile
-      ? PARAMETER_FILE_COLOR
-      : nodeColors[type as keyof typeof nodeColors]
-  )
-  let parameterFileEditorUnavailable = $derived(
-    parameterFileEditorUnavailableReason()
-  )
+  let color = $derived(nodeColors[type as keyof typeof nodeColors])
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -333,6 +322,8 @@
   let nodeInfoModalId = $derived(`node-info-${id}`)
   let nodeInfoJson = $derived(JSON.stringify(data, null, 2))
   let nodeDisplayName = $derived(returnNodeName(data))
+  let groupInputLabels = $derived(groupPortLabels(data, 'inputs'))
+  let groupOutputLabels = $derived(groupPortLabels(data, 'outputs'))
   const stateLabels = {
     queued: 'Waiting',
     running: 'Running',
@@ -348,6 +339,16 @@
       workflowService.isRunPending
     )
   )
+  const primitiveValues = $derived(
+    primitive || data.arguments.some((arg) => arg.runtime_value)
+      ? canvasRunState.values(
+          graphStackState.generation,
+          graphStackState.qualifiedId(id),
+          workflowService.getRun,
+          workflowService.isRunPending
+        )
+      : undefined
+  )
   const runStatusLabel = $derived(
     runStatus &&
       (runStatus.error
@@ -361,10 +362,18 @@
 
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
-    !isBooleanLiteral &&
-      'configuration' in data &&
-      hasNodeConfiguration(data.type)
-      ? data.configuration
+    elementary?.configuration ??
+      (!isBooleanLiteral && !(isLiteral && hasLegacyParameterResource) &&
+      'configuration' in data && (
+        hasNodeConfiguration(data.type) ||
+        ('configuration_exposures' in data && Boolean(data.configuration_exposures))
+      )
+        ? data.configuration
+        : undefined)
+  )
+  let configurationUnavailable = $derived(
+    !configuration && hasLegacyParameterResource
+      ? legacyParameterResourceUnavailable()
       : undefined
   )
   let vtkFile = $derived.by(() => {
@@ -372,7 +381,12 @@
     const fileName = isParameterLeaf(path)
       ? path.value
       : isLiteral && [Type.STRING, Type.STR].includes(data.type as Type)
-        ? valueForNode()
+        ? primitive
+          ? primitiveValues?.output_value ??
+            (!connectedPrimitive && primitive.output_value.value === '{value}'
+              ? primitive.value.value
+              : undefined)
+          : valueForNode()
         : undefined
     return isVtkFileName(fileName) ? fileName : undefined
   })
@@ -405,14 +419,34 @@
     saveNodeConfiguration(id, next)
   }
 
+  const literalInputValue = () => elementary?.configuration.value.value ?? valueForNode()
+
+  const updateLiteralInput = (value: string) => {
+    if (elementary && 'configuration' in data && data.configuration) {
+      const current = elementary.configuration
+      updateNodeData(id, {
+        configuration: { ...current, value: { ...current.value, value } },
+      })
+    } else {
+      updateNodeData(id, { value })
+    }
+  }
+
   const openConfiguration = () => {
-    if (!configuration) return
+    if (!configuration) {
+      if (hasLegacyParameterResource)
+        void openLegacyParameterResource(id, data as StandardNodeDefinition)
+      return
+    }
     parameterNodeEditorState.openConfiguration(
       nodeDisplayName,
       $state.snapshot(configuration),
       {
         nodeId: id,
-        configurationExposable: 'configuration_exposable' in data && data.configuration_exposable === true,
+        configurationExposable:
+          Boolean(elementary) ||
+          ('configuration_exposable' in data && data.configuration_exposable === true) ||
+          ('configuration_exposures' in data && Boolean(data.configuration_exposures)),
         exposures: nodeParameterExposures(
           $state.snapshot(data) as StandardNodeDefinition
         ),
@@ -439,8 +473,9 @@
           Number.isInteger(numValue) &&
           safeValue.trim() !== ''
         )
-      case (Type.DOUBLE, Type.FLOAT):
-        return !isNaN(numValue) && safeValue.trim() !== ''
+      case Type.DOUBLE:
+      case Type.FLOAT:
+        return Number.isFinite(numValue) && safeValue.trim() !== ''
     }
   }
 
@@ -450,8 +485,7 @@
    */
   $effect(() => {
     if (isNumericType(data.type)) {
-      const value = valueForNode()
-      const expectedIsValid = isValidNum(value)
+      const expectedIsValid = connectedPrimitive || isValidNum(literalInputValue())
 
       // Only update if validation state differs from current state
       if (expectedIsValid !== data.is_valid) {
@@ -543,9 +577,6 @@
       <div class="node-name" title={typeTooltip}>
         {nodeDisplayName}
       </div>
-      {#if isParameterFile}
-        <div class="node-type">Parameters</div>
-      {/if}
       {#if isOverloadNode && overloadStatusKind}
         <div class="overload-status-row">
           <span class="overload-status" data-status={overloadStatusKind}>
@@ -592,28 +623,17 @@
       {/if}
     </div>
     <div class="node-buttons">
-      {#if configuration}
+      {#if configuration || hasLegacyParameterResource}
         <button
-          class="node-button"
-          title="Configure node"
+          class="node-button nodrag"
+          title={configurationUnavailable ?? 'Configure node'}
           aria-label={`Configure ${nodeDisplayName}`}
+          disabled={Boolean(configurationUnavailable)}
           onclick={openConfiguration}
         >
           <SettingsIcon width="20px" height="20px" />
         </button>
       {/if}
-        {#if isParameterFile}
-          <button
-            class="node-button"
-            title={parameterFileEditorUnavailable ?? 'Open parameters'}
-            aria-label="Open parameters"
-            disabled={Boolean(parameterFileEditorUnavailable)}
-            onclick={() =>
-              openParameterFile(id, data as StandardNodeDefinition)}
-          >
-            <OpenIcon width="20px" height="20px" />
-          </button>
-        {/if}
       {#if isNetworkNode}
         <button
           class="node-button"
@@ -675,10 +695,7 @@
     </div>
   </div>
 
-  {#if isParameterFile && isLiteral}
-    <!-- Draws its own handles, each next to the row it belongs to -->
-    <ParameterFilePorts {id} data={data as StandardNodeDefinition} />
-  {:else if data.inputs.length > 0 || data.outputs.length > 0}
+  {#if data.inputs.length > 0 || data.outputs.length > 0}
     <!-- Each handle sits in its port row, so it stays level with its label -->
     <div
       class="port-columns"
@@ -710,8 +727,8 @@
             className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
-            <div class="input-label">
-              {data.arguments[i].name}
+            <div class="input-label" title={groupInputLabels[index]?.title}>
+              {groupInputLabels[index]?.label ?? data.arguments[i].name}
             </div>
             {#each inputPortTypes(i, index) as portType (portType)}
               <div class="input-type">{displayTypeName(portType)}</div>
@@ -724,6 +741,11 @@
         {@const output =
           data.arguments.length > 0 ? outputPortInfo(i, index) : null}
         {@const selection = output ? configurationSelection(i) : null}
+        {@const runtimePort = data.arguments[i]}
+        {@const namedRuntimeValue = runtimePort?.port_id
+          ? primitiveValues?.port_values?.[runtimePort.port_id]
+          : undefined}
+        {@const runtimeValue = namedRuntimeValue ?? primitiveValues?.output_value}
         <div
           class="port-label output-port"
           style="grid-row: {(argumentPortRows.outputs[index] ?? index) + 1};"
@@ -775,9 +797,12 @@
                 {/each}
               </select>
             {:else}
-              <div class="output-label">
-                {output.name}
+              <div class="output-label" title={groupOutputLabels[index]?.title}>
+                {groupOutputLabels[index]?.label ?? output.name}
               </div>
+              {#if runtimePort?.runtime_value && runtimeValue !== undefined}
+                <output aria-label={namedRuntimeValue === undefined ? 'Read JSON field result' : output.name}>{String(runtimeValue)}</output>
+              {/if}
             {/if}
             {#each output.types as portType (portType)}
               <div class="output-type">{displayTypeName(portType)}</div>
@@ -788,30 +813,28 @@
     </div>
   {/if}
 
-  {#if (isParameterFile && !isLiteral) || (!isParameterFile && (configuration || ('workflow_inputs' in data && data.workflow_inputs)))}
-    <ParameterFilePorts
-      {id}
-      data={data as StandardNodeDefinition}
-      inlineConfiguration
-    />
-  {/if}
+  <ConfigurationPorts {id} {data} />
 
   <!-- Elementary constructor / primitive literal input fields -->
-  {#if isLiteral && !isParameterFile}
+  {#if isLiteral}
     <div class="value-row" class:nodrag={isBooleanLiteral}>
-      {#if isBooleanLiteral}
+      {#if connectedPrimitive}
+        <input
+          type="text"
+          aria-label={`Input value for ${nodeDisplayName}`}
+          value={primitiveValues?.input_value ?? ''}
+          disabled
+        />
+      {:else if isBooleanLiteral}
         <ToggleSwitch
           size="small"
-          checked={valueForNode() === 'true'}
+          checked={literalInputValue() === 'true'}
           ariaLabel={`Toggle ${nodeDisplayName}`}
           title={`Toggle ${nodeDisplayName}`}
           onchange={(event) => {
             graphHistoryState.checkpoint()
-            updateNodeData(id, {
-              value: (event.currentTarget as HTMLInputElement).checked
-                ? 'true'
-                : 'false',
-            })
+            updateLiteralInput((event.currentTarget as HTMLInputElement).checked
+              ? 'true' : 'false')
           }}
         />
       {:else}
@@ -819,26 +842,17 @@
         <!-- onfocus/onblur bracket the edit gesture so undo restores the pre-edit value -->
         <input
           type="text"
+          aria-label={`Input value for ${nodeDisplayName}`}
           class:is-invalid={!isValid}
           class:vtk-file-input={Boolean(vtkFile)}
-          value={valueForNode()}
+          value={literalInputValue()}
+          readonly={hasLegacyParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {
-            updateNodeData(id, { value: evt.currentTarget.value })
+            updateLiteralInput(evt.currentTarget.value)
           }}
         />
-      {/if}
-      {#if suggestsParameterFile}
-        <button
-          class="node-button"
-          title={parameterFileEditorUnavailable ?? 'Open as parameters'}
-          aria-label="Open as parameters"
-          disabled={Boolean(parameterFileEditorUnavailable)}
-          onclick={() => useAsParameterFile(id, data as StandardNodeDefinition)}
-        >
-          <MarkIcon width="20px" height="20px" />
-        </button>
       {/if}
     </div>
   {/if}
@@ -988,13 +1002,6 @@
     overflow-wrap: anywhere;
   }
 
-  .node-type {
-    font-family: monospace;
-    font-size: smaller;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
-
   .node-buttons {
     display: flex;
     gap: 0.4vw;
@@ -1072,10 +1079,6 @@
   .value-row input[type='text'] {
     flex: 1;
     min-width: 0;
-  }
-
-  .value-row .node-button {
-    align-self: center;
   }
 
   input.vtk-file-input {

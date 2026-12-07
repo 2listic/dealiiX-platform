@@ -34,6 +34,7 @@ import {
   internalGroupHandles,
 } from './networkNode'
 import { withOverloadAction } from '../registry/overloadResolution'
+import { withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 
 type ExplodedSubgraphSelection = {
   explodedNodes: Node[]
@@ -92,7 +93,7 @@ const toCanvasNodeFromProtocol = (
     }
   }
 
-  const storeNodeData = getNodeData(protocolNode.type)
+  const storeNodeData = withInstanceFilePorts(getNodeData(protocolNode.type), protocolNode)
   return {
     id: nodeId,
     type: storeNodeData.node_type,

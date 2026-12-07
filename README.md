@@ -93,6 +93,49 @@ the same menu.
 - On a VTK File or string node, the cube button opens the dataset in the
   configured visualizer using a path relative to its shared data directory.
 
+### Elementary values and connections
+
+A new elementary node has an input named **value** with the type advertised by
+the active registry. For example, an **int** output connects to the **value**
+input of another **int**. Drag the output onto an empty part of the canvas to
+create a compatible node. If several choices match, select the one you want.
+
+Use the node’s gear to change its default or toggle **Expose value as input**.
+The connected value takes precedence over the local default. The workflow
+stores the default and the exposure with the node. A green port inside a group or a
+delegated workflow is exposed on its parent. An exposed input is read-only
+inside that workflow. Drag an exposed CORAL string input onto an empty part
+of the canvas to choose a string or the `path` of a File node.
+Backends receive the
+[shared elementary value contract](schemas/workflow-contract-v1.md#elementary-values).
+
+When running through the Python backend, a string can reference a declared
+output on its execution stage, for example `{output:bulk-grid.vtk}`. See
+[Python backend file references](tools/orchestrator/README.md#file-references)
+for resolution rules and examples.
+
+### Ordered file inputs on executables
+
+Open the node gear and select **File ports**. For an executable with an aggregate
+file input, add one path per input in command-line order, then **Save**.
+For example, add `mox.json` followed by `large.json` to the 4C preparation
+script. Connect each File node to its numbered input on the canvas. Paths fixed
+by the executable arguments appear in the list already. Use the arrows to move
+additional paths while keeping their connections. Additional paths can
+include subdirectories, such as `output/terminals.csv`.
+
+### File ports on CORAL nodes
+
+Open the gear of the CORAL node on the parent canvas. Under **File ports**,
+enter a port name, choose **Add file input** or **Add file output**, then
+choose **Save**. Back on the canvas, connect the port to a File node and set
+its path there. Inside the CORAL workflow, use `{input:mesh}` to read a File
+connected to the input named `mesh`, or `{output:mesh}` to write the File
+connected to the output named `mesh`. The stage's file ports are saved with
+that workflow instance. Choose **Remove** next to a port to delete it on
+the next save. A connected port asks for confirmation because its edges
+will be removed. Other ports keep their connections.
+
 ## Linting and Formatting
 
 ### Linting

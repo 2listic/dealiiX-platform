@@ -6,13 +6,14 @@
     groupPortKey,
     setGroupExposure,
   } from '../../graph/groupExposure'
-  import { edgeHandle } from '../../graph/handleIds'
+  import { edgeHandle, parameterHandlePath } from '../../graph/handleIds'
   import { isShareableGroupOutput, portId } from '../../graph/networkNode'
   import { getEdges, getNodes, setNodes } from '../../stores/nodes.svelte'
   import {
     graphHistoryState,
     graphStackState,
   } from '../../stores/graphStack.svelte'
+  import { isForwardedConfigurationInput } from '../../parameters/parameterNodeCanvas'
   import type { NodeDefinitions } from '../../types/nodeTypes'
 
   let {
@@ -54,9 +55,15 @@
         ? 'A port connected inside this group cannot also be exposed.'
         : undefined
   )
-  const exposed = $derived(
+  const forwarded = $derived(Boolean(node && isForwardedConfigurationInput(node, id)))
+  const forwardedOnParent = $derived(
+    parameterHandlePath(id)?.path[0] === '$workflow' &&
+    Boolean(nodeData && 'workflow_inputs' in nodeData && nodeData.workflow_inputs)
+  )
+  const exposed = $derived(forwarded || forwardedOnParent ||
     Boolean(node && !blockedByInternalEdge && getGroupExposure(node, id) !== undefined)
   )
+  const showExposure = $derived(context?.explicitGroup || forwardedOnParent || graphStackState.forwardsConfigurationInputs())
 
   function toggle(event: MouseEvent | KeyboardEvent) {
     if (!context?.explicitGroup) return
@@ -81,18 +88,19 @@
   {position}
   class={[
     className,
-    context?.explicitGroup &&
+    showExposure &&
       (exposed ? 'group-port-exposed' : 'group-port-internal'),
   ]}
-  title={context?.explicitGroup
+  title={showExposure
     ? [
-        exposed ? 'Exposed on group' : 'Internal port',
+        forwardedOnParent ? 'Exposed from child workflow' : exposed ? 'Exposed on parent' : 'Internal port',
         `ID: ${stableId ?? id}`,
         `Type: ${portType}`,
-        reason ?? 'Double-click to change exposure.',
-      ].join('\n')
+        forwarded ? 'Change exposure in the node configuration.' :
+          (context?.explicitGroup ? reason ?? 'Double-click to change exposure.' : undefined),
+      ].filter(Boolean).join('\n')
     : undefined}
-  aria-label={context?.explicitGroup
+  aria-label={showExposure
     ? `${exposed ? 'Exposed' : 'Internal'} port ${stableId ?? id}, ${portType}`
     : undefined}
   tabindex={context?.explicitGroup ? 0 : undefined}

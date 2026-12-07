@@ -11,9 +11,22 @@ export const directionFor = (handle: string): GroupPortDirection =>
     ? 'outputs'
     : 'inputs'
 
+/** An instance file keeps its identity when another declared file is removed. */
+export function instanceFilePortKey(data: NodeDefinitions, direction: GroupPortDirection, handle: string) {
+  const name = portId(data, direction, handle)
+  const prefix = `${direction.slice(0, -1)}-file-`
+  if (!name?.startsWith(prefix)) return
+  const files = direction === 'inputs'
+    ? 'file_inputs' in data && data.file_inputs
+    : 'file_outputs' in data && data.file_outputs
+  const file = files && files[Number(name.slice(prefix.length)) - 1]
+  return file === undefined || file === false ? undefined : JSON.stringify(file)
+}
+
 const exposureKey = (data: NodeDefinitions, handle: string) => {
   const direction = directionFor(handle)
-  return JSON.stringify([direction, portId(data, direction, handle)])
+  const file = instanceFilePortKey(data, direction, handle)
+  return JSON.stringify([direction, file ?? portId(data, direction, handle)])
 }
 
 export const groupPortKey = (node: Node, handle: string) =>
@@ -64,7 +77,7 @@ export function explicitGroupExposure(
         ? named
         : data[direction]
             .map((_, i) => `${prefix}-${i}`)
-            .find((candidate) => portId(data, direction, candidate) === named)
+            .find((candidate) => exposureKey(data, candidate) === encoded)
       if (handle && (!connected.has(`${node.id}::${handle}`) || isShareableGroupOutput(data, handle)))
         exposed.set(`${node.id}::${handle}`, id)
     }

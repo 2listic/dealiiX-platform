@@ -31,6 +31,7 @@ import {
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
 import { isConfigurationInput } from '../parameters/parameterPorts'
+import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { graphStackState } from '../stores/graphStack.svelte'
 import { connectionPorts, groupPortKey } from './groupExposure'
 import { isShareableGroupOutput } from './networkNode'
@@ -103,6 +104,14 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     sourceNode.data.arguments?.[
       sourceNode.data.outputs?.[handleIdToIndex(sourceHandle)] ?? -1
     ]
+  const runtime = outputArgument?.runtime_value === true
+  const runtimeTarget = runtime && targetParameter?.direction === 'input' &&
+    targetParameter.path.length === 1 && targetParameter.path[0] === 'value' &&
+    primitiveConfiguration(targetNode.data)
+  const targetArgument = targetNode.data.arguments?.[
+    targetNode.data.inputs?.[handleIdToIndex(targetHandle)] ?? -1
+  ]
+  if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (
     outputArgument?.configuration_path &&
     targetParameter?.direction !== 'input'
@@ -119,6 +128,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     targetParameter?.direction === 'input' &&
     !sourceParameter &&
     !outputArgument?.configuration_path &&
+    !runtimeTarget &&
     !offered &&
     sourceNode.data.node_type !== NodeType.ELEMENTARY_CONSTRUCTOR &&
     sourceNode.data.node_type !== NodeType.PRIMITIVE &&

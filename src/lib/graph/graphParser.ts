@@ -57,9 +57,10 @@ import {
   normalizeParameterFile,
 } from '../parameters/parameterPorts'
 import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
+import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
-import { editorSource } from '../../../protocol/workflow.mjs'
+import { editorSource, withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 
 let importedMetadata: Pick<Network, 'extensions' | 'required_features' | typeof editorSource> = {}
 let importedGeneration = -1
@@ -165,16 +166,15 @@ const validationNodeData = (
     }
     const definition = getNodeData(node.type)
     return {
+      ...withInstanceFilePorts(definition, node),
       ...node,
       workflow_inputs: definition.workflow_inputs,
-      arguments: definition.arguments,
-      inputs: definition.inputs,
-      outputs: definition.outputs,
     }
   }
 
   return {
-    ...getNodeData(node.type),
+    ...withInstanceFilePorts(getNodeData(node.type), node),
+    ...('run_when' in node && node.run_when && { run_when: node.run_when }),
     ...(node.base !== undefined && { base: node.base }),
     ...(node.bases !== undefined && { bases: [...node.bases] }),
     ...(node.parameter_bindings && {
@@ -283,7 +283,10 @@ const mergeNodeData = (
       protocolNode.type !== TypeField.CORAL_NETWORK &&
       protocolNode.type !== TypeField.CORAL_BACKEND_NETWORK
     ) {
-      const definition = (definitionOf ?? getNodeData)(protocolNode.type)
+      const definition = withInstanceFilePorts(
+        (definitionOf ?? getNodeData)(protocolNode.type),
+        protocolNode
+      )
       return {
         ...definition,
         ...protocolNode,
@@ -309,8 +312,16 @@ const mergeNodeData = (
     // Regular nodes: fetch by type, copy position/name/value (instance-specific)
     const storeNodeData = (definitionOf ?? getNodeData)(protocolNode.type)
     const regularNode = protocolNode as LeanStandardNode
+    const definition = withInstanceFilePorts(storeNodeData, regularNode)
     let configuration = regularNode.configuration
     const template = storeNodeData.configuration
+    const primitive = primitiveConfiguration({ ...definition, ...regularNode, configuration: template })
+    if (!configuration && regularNode.value != null && primitive) {
+      configuration = {
+        ...primitive,
+        value: { ...primitive.value, value: regularNode.value },
+      }
+    }
     if (configuration && template) {
       for (const index of storeNodeData.outputs) {
         const path = storeNodeData.arguments[index]?.configuration_path
@@ -323,7 +334,7 @@ const mergeNodeData = (
       }
     }
     return {
-      ...storeNodeData,
+      ...definition,
       position: protocolNode.position,
       ...(regularNode.name && { name: regularNode.name }),
       ...(regularNode.base !== undefined && { base: regularNode.base }),
@@ -331,6 +342,7 @@ const mergeNodeData = (
         bases: [...regularNode.bases],
       }),
       ...(regularNode.choices && { choices: regularNode.choices }),
+      ...(regularNode.run_when && { run_when: regularNode.run_when }),
       ...(regularNode.value !== undefined && { value: regularNode.value }),
       ...(regularNode.parameter_bindings && {
         parameter_bindings: normalizeParameterFile(regularNode.parameter_bindings),
@@ -553,6 +565,8 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         name: data.name,
         ...(data.group_ports && { group_ports: data.group_ports }),
         ...(data.group_bindings && { group_bindings: data.group_bindings }),
+        ...(data.file_inputs && { file_inputs: data.file_inputs }),
+        ...(data.file_outputs && { file_outputs: data.file_outputs }),
         arguments: data.arguments,
         inputs: data.inputs,
         outputs: data.outputs,
@@ -566,11 +580,13 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         type: data.type,
         position: obj.position,
       }
+      if ('file_inputs' in data && data.file_inputs) node.file_inputs = [...data.file_inputs]
+      if ('run_when' in data && data.run_when) node.run_when = data.run_when
       const bases = getBaseTypes(data as StandardNodeDefinition)
       if (bases.length) node.bases = bases
       if (data.name) node.name = data.name
       if ('choices' in data && data.choices) node.choices = [...data.choices]
-      if ('value' in data && data.value !== undefined) node.value = data.value
+      if ('value' in data && data.value !== undefined && !primitiveConfiguration(data)) node.value = data.value
       // Kept with no exposures: the marker is what makes the node a parameter file.
       if ('parameter_bindings' in data && data.parameter_bindings) {
         node.parameter_bindings = normalizeParameterFile(data.parameter_bindings)

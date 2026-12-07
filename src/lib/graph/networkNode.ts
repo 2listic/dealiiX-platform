@@ -180,6 +180,8 @@ export const analyzeNetworkBoundary = (
     return {
       connection_type: connectionType,
       ...(argument.choices && { choices: [...argument.choices] }),
+      ...(argument.runtime_value && { runtime_value: true }),
+      ...(argument.runtime_input && { runtime_input: true }),
       name: argument.name,
       type: argument.type,
       ...(argument.max_connections !== undefined && { max_connections: argument.max_connections }),

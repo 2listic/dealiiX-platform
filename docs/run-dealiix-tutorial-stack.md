@@ -106,17 +106,17 @@ Parameter files referenced by a graph go here, and each run gets its own folder 
    docker compose exec coral-ssh-slurm cp /opt/immersx/share/immersx/coral/examples/poisson_2d.json /opt/immersx/share/immersx/coral/examples/poisson_2d.prm /app/shared-data/
    ```
 
-2. In the platform, load `poisson_2d.json` with **Import Remote Graph**.
-3. On the `poisson_2d.prm` string node, click **Use as parameter file**, expose an entry (e.g. `Domain / Initial refinement`) as an input, and connect a string literal to it.
+2. In the platform, load [`immersx-poisson-2d-parameter-file.json`](../examples/graphs/immersx-poisson-2d-parameter-file.json) with **Import Graph**. This graph has an explicit binding to the staged `poisson_2d.prm` resource.
+3. Use the node's **Configure** gear to inspect the parameter tree and expose fields as inputs or outputs. The example already connects a value to `Domain / Initial refinement`.
 4. Run. The run folder in `.dealiix-tutorial/shared-data/` holds a copy of `poisson_2d.prm` with the connected value, and `poisson_2d_used.prm`, which ImmersX writes next to the file it read. The source `poisson_2d.prm` is unchanged.
 
-Instead of copying the parameter file, **Use as parameter file** can upload a local copy of `poisson_2d.prm` into the shared folder when it is not there yet. See [Parameter files in runs](parameter-files-in-runs.md#a-missing-file).
+See [Parameter files in runs](parameter-files-in-runs.md) for file generation and resource editing.
 
 The other ImmersX examples are in `/opt/immersx/share/immersx/coral/examples/` in the backend, each with its parameter file; files ending in `.in` are templates and do not run as they are.
 
 ### Ready-made graphs
 
-Two graphs in this repository's [examples/graphs/](../examples/graphs/) are already marked and connected. Put their parameter files into `<dealii-X>/.dealiix-tutorial/shared-data/` first (`poisson_2d.prm` as in step 1 above, `refinement.prm` copied from this repository), then import them with **Import Graph**:
+Two graphs in this repository's [examples/graphs/](../examples/graphs/) already have resource bindings and connections. Stage the parameter files in `<dealii-X>/.dealiix-tutorial/shared-data/` and import the graphs with **Import Graph**. Use `poisson_2d.prm` from step 1 above and copy `refinement.prm` from this repository.
 
 | Graph                                                                                                                 | Parameter files                                                                                   | What it shows                                                                                                                                                     |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

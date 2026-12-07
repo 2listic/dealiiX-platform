@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
-import type { ParameterExposure } from '../types/nodeTypes'
+import type { Argument, ParameterExposure } from '../types/nodeTypes'
 import { parameterHandle } from '../graph/handleIds'
 
 let nodes: Node[] = []
@@ -25,12 +25,9 @@ vi.mock('../graph/connectionsValidation', () => ({
   clearConnectionCache: () => clearConnectionCache(),
 }))
 
-const {
-  markParameterFile,
-  setNodeParameterExposures,
-  staleParameterEdges,
-  unmarkParameterFile,
-} = await import('./parameterNodeCanvas')
+const { saveNodeConfiguration, setNodeParameterExposures, staleParameterEdges } = await import(
+  './parameterNodeCanvas'
+)
 
 const refinements = ['Mesh', 'Refinements']
 const exposure: ParameterExposure = {
@@ -117,50 +114,67 @@ describe('setNodeParameterExposures', () => {
   })
 })
 
-describe('markParameterFile / unmarkParameterFile', () => {
-  beforeEach(() => {
-    nodes = [
-      {
-        id: '1',
-        position: { x: 0, y: 0 },
-        data: {
-          value: 'poisson.prm',
-          parameter_bindings: { exposures: [exposure] },
-        },
-      },
-      { id: '2', position: { x: 0, y: 0 }, data: { value: 3 } },
-    ]
-    edges = [inputEdge, outputEdge, ordinaryEdge]
-    checkpoint.mockReset()
-    clearConnectionCache.mockReset()
+it('removes only the selected file ports and keeps later wires connected to the same files', () => {
+  const definition = {
+    file_inputs: [{ id: 'first_input' }, { id: 'keep_input' }],
+    file_outputs: [{ id: 'first_output' }, { id: 'keep_output' }],
+    arguments: [
+      { port_id: 'input-file-1', name: 'first input', type: 'orchestrator::file', connection_type: 'input' },
+      { port_id: 'input-file-2', name: 'second input', type: 'orchestrator::file', connection_type: 'input' },
+      { port_id: 'output-file-1', name: 'first output', type: 'orchestrator::file', connection_type: 'output' },
+      { port_id: 'output-file-2', name: 'second output', type: 'orchestrator::file', connection_type: 'output' },
+    ],
+    inputs: [0, 1],
+    outputs: [2, 3],
+  }
+  const position = { x: 0, y: 0 }
+  nodes = [{ id: 'stage', position, data: definition }]
+  edges = [
+    { id: 'remove input', source: 'a', target: 'stage', targetHandle: 'input-0' },
+    { id: 'keep input', source: 'b', target: 'stage', targetHandle: 'input-1' },
+    { id: 'remove output', source: 'stage', sourceHandle: 'output-0', target: 'c' },
+    { id: 'keep output', source: 'stage', sourceHandle: 'output-1', target: 'd' },
+  ]
+  saveNodeConfiguration('stage', {}, {
+    file_inputs: [definition.file_inputs[1]],
+    file_outputs: [definition.file_outputs[1]],
+    arguments: [definition.arguments[0], definition.arguments[2]] as Argument[],
+    inputs: [0],
+    outputs: [1],
   })
 
-  it('marks a node with no exposures as one undoable edit', () => {
-    markParameterFile('2')
+  expect(edges).toHaveLength(2)
+  expect(edges[0]).toMatchObject({ source: 'b', targetHandle: 'input-0' })
+  expect(edges[1]).toMatchObject({ sourceHandle: 'output-0', target: 'd' })
+})
 
-    expect(checkpoint).toHaveBeenCalledTimes(1)
-    expect(nodes[1].data).toEqual({
-      value: 3,
-      parameter_bindings: { exposures: [] },
-    })
-    expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
+it('requires disconnecting the aggregate input before replacing it with a named file', () => {
+  const aggregate = { name: 'Input file', port_id: 'Input files', type: 'orchestrator::file', connection_type: 'input' }
+  const firstFile = { ...aggregate, name: 'Input file 1 · mox.json', port_id: 'input-file-1' }
+  const filePorts = { file_inputs: ['mox.json'], arguments: [firstFile] as Argument[], inputs: [0], outputs: [] }
+  nodes = [{ id: 'stage', position: { x: 0, y: 0 }, data: { arguments: [aggregate], inputs: [0], outputs: [] } }]
+  const edge = { id: 'feed', source: 'file', target: 'stage', targetHandle: 'input-0' }
+  edges = [edge]
+  expect(() => saveNodeConfiguration('stage', {}, filePorts)).toThrow('Disconnect or unexpose')
+  expect(edges).toEqual([edge])
+  edges = []
+  saveNodeConfiguration('stage', {}, filePorts)
+  expect(nodes[0].data.file_inputs).toEqual(['mox.json'])
+})
+
+it('keeps connected files bound to their paths when two ordered inputs swap positions', () => {
+  const paths = ['mox.json', 'large.json']
+  const definition = (files: string[]) => ({
+    file_inputs: files,
+    arguments: files.map((name, i) => ({
+      name, port_id: `input-file-${i + 1}`, type: 'orchestrator::file', connection_type: 'input',
+    })) as Argument[],
+    inputs: [0, 1], outputs: [],
   })
-
-  it('unmarks a node and removes the edges of its parameter handles', () => {
-    unmarkParameterFile('1')
-
-    expect(checkpoint).toHaveBeenCalledTimes(1)
-    expect(clearConnectionCache).toHaveBeenCalledTimes(1)
-    expect(nodes[0].data).toEqual({ value: 'poisson.prm' })
-    expect(edges).toEqual([ordinaryEdge])
-  })
-
-  it('does nothing when the node is not in the current graph level', () => {
-    const before = nodes
-
-    unmarkParameterFile('42')
-
-    expect(nodes).toBe(before)
-    expect(checkpoint).not.toHaveBeenCalled()
-  })
+  nodes = [{ id: 'stage', position: { x: 0, y: 0 }, data: definition(paths) }]
+  edges = paths.map((source, i) => ({ id: source, source, target: 'stage', targetHandle: `input-${i}` }))
+  saveNodeConfiguration('stage', {}, definition([...paths].reverse()))
+  expect(edges.map(({source, targetHandle}) => [source, targetHandle])).toEqual([
+    ['mox.json', 'input-1'], ['large.json', 'input-0'],
+  ])
 })

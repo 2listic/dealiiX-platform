@@ -27,6 +27,8 @@ export type InheritanceMetadata = {
 }
 
 export type Argument = {
+  runtime_value?: true
+  runtime_input?: true
   choices?: string[]
   port_id?: string
   connection_type: ConnectionType
@@ -36,14 +38,8 @@ export type Argument = {
   configuration_path?: string[]
 } & InheritanceMetadata
 
-/** The four scalar types that can be exposed by a frontend parameter port. */
-export type ParameterPortType =
-  | 'selection'
-  | 'string'
-  | 'int'
-  | 'unsigned int'
-  | 'double'
-  | 'bool'
+/** Parameter types include native elementary types advertised by a registry. */
+export type ParameterPortType = string
 
 /** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
@@ -57,6 +53,13 @@ export type ParameterExposure = {
 /** Metadata persisted in the frontend graph, never written into the parameter file. */
 export type ParameterFileMetadata = {
   exposures: ParameterExposure[]
+}
+
+/** An instance file port with a fixed path or a path supplied by a File node. */
+export type InstanceFilePort = string | { id: string }
+export type InstanceFilePorts = {
+  file_inputs?: InstanceFilePort[]
+  file_outputs?: InstanceFilePort[]
 }
 
 export type InputIndex = number
@@ -125,7 +128,6 @@ export const nodeColors = {
 }
 
 /** Border colour of a string literal marked as a parameter file. */
-export const PARAMETER_FILE_COLOR = 'darkorange'
 
 export enum Type {
   SELECTION = 'selection',
@@ -201,6 +203,9 @@ export const isTypeCompatible = (
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
 export type StandardNodeDefinition = {
+  file_inputs?: InstanceFilePort[]
+  file_outputs?: InstanceFilePort[]
+  run_when?: { path: string[]; equals: string }
   selection_source?: true
   choices?: string[]
   stable_id?: string
@@ -347,6 +352,9 @@ export type NetworkEdges = {
  * For subgraph nodes in the protocol, use {@link SubGraphNodeDefinition}.
  */
 export type LeanStandardNode = {
+  file_inputs?: InstanceFilePort[]
+  file_outputs?: InstanceFilePort[]
+  run_when?: { path: string[]; equals: string }
   choices?: string[]
   stable_id?: string
   type: string
@@ -366,6 +374,8 @@ export type LeanStandardNode = {
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
+  file_inputs?: InstanceFilePort[]
+  file_outputs?: InstanceFilePort[]
   group_ports?: { inputs: string[]; outputs: string[] }
   group_bindings?: GroupBindings
   stable_id?: string

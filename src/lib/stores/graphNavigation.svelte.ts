@@ -128,6 +128,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       originalName: targetNode.data.name,
       parentNodeId: nodeId,
       usesRegistryPorts: backendNode,
+      forwardsConfigurationInputs: !!(backendNode && networkNodeData.workflow_inputs),
       explicitGroup,
       lockedGroupPorts,
       registry,

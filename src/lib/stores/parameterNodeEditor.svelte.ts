@@ -1,23 +1,23 @@
 import {
+  isParameterTree,
   restoreExposableParameterControls,
-  type ParameterFileFormat,
 } from '../parameters/parameterFileFormat'
 import type { ParameterTree } from '../types/parameterTypes'
-import type { ParameterExposure } from '../types/nodeTypes'
 import {
-  loadParameterFile,
-  saveParameterFile,
-  type ParameterFileTarget,
-} from '../parameters/parameterFileAccess'
+  isSubGraphNodeDefinition,
+  type InstanceFilePort,
+  type InstanceFilePorts,
+  type NodeDefinitions,
+  type ParameterExposure,
+} from '../types/nodeTypes'
+import { withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 import {
   saveNodeConfiguration,
   setNodeParameterExposures,
 } from '../parameters/parameterNodeCanvas'
 import { getNodes } from './nodes.svelte'
 import { workflowService } from './workflowService.svelte'
-import type {
-  ParameterSource,
-} from '../types/executionService'
+import type { ParameterSource } from '../types/executionService'
 
 import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
 
@@ -27,19 +27,6 @@ type ParameterDocument = {
   edited: boolean
   saving: boolean
   exposures: ParameterExposure[]
-}
-
-export type BackendParameterTarget = {
-  location: 'backend'
-  targetType: string
-  resourceId: string
-}
-
-type ParameterFileDocument = ParameterDocument & {
-  kind: 'file'
-  resolvedPath: string
-  format: ParameterFileFormat
-  target: ParameterFileTarget
 }
 
 type ResourceDocument = ParameterDocument & {
@@ -53,7 +40,13 @@ type ConfigurationDocument = ParameterDocument & {
   kind: 'configuration'
   name: string
   configurationExposable?: boolean
+  openSections: string[][]
+  filePorts?: InstanceFilePorts
+  requiredInputs?: InstanceFilePort[]
+  editedFilePorts?: boolean
 }
+
+export type FilePortField = 'file_inputs' | 'file_outputs'
 
 export type ParameterNodeEditorOptions = {
   nodeId: string
@@ -61,10 +54,15 @@ export type ParameterNodeEditorOptions = {
   configurationExposable?: boolean
 }
 
-let document = $state<ParameterFileDocument | ResourceDocument | ConfigurationDocument | null>(
-  null
-)
-let opening = $state(false)
+let document = $state<ResourceDocument | ConfigurationDocument | null>(null)
+
+function openSections(tree: ParameterTree, path: string[] = []): string[][] {
+  const entries = Object.entries(tree).filter(([key]) => key !== '__extra')
+  if (entries.length === 0) return [path]
+  return entries.flatMap(([key, child]) =>
+    isParameterTree(child) ? openSections(child, [...path, key]) : []
+  )
+}
 
 export const parameterNodeEditorState = {
   get document() {
@@ -73,42 +71,25 @@ export const parameterNodeEditorState = {
   get isOpen() {
     return document !== null
   },
-  get opening() {
-    return opening
-  },
   /**
-   * Reads and parses a parameter file and makes it the open document, which
-   * makes App show the editor in place of the canvas.
-   *
-   * @param target - Where the file lives.
-   * @param options - Id of the node that opened the file and its current exposures (copied).
-   * @returns Resolves once the document is open.
-   * @throws If the file cannot be read or parsed; the previous document is kept.
+   * Opens a parameter tree supplied by the backend for an existing resource.
    */
-  async open(
-    target: ParameterFileTarget | BackendParameterTarget,
-    options: ParameterNodeEditorOptions
+  async openResource(
+    { targetType, resourceId }: { targetType: string; resourceId: string },
+    { nodeId, exposures = [] }: ParameterNodeEditorOptions
   ): Promise<void> {
-    opening = true
-    try {
-      const draft = {
-        kind: 'file' as const,
-        nodeId: options.nodeId,
-        edited: false,
-        saving: false,
-        exposures: (options.exposures ?? []).map((exposure) => ({
-          ...exposure,
-          path: [...exposure.path],
-        })),
-      }
-      if (target.location === 'backend') {
-        const result = await workflowService.readParameters(target.targetType, target.resourceId)
-        document = { ...draft, kind: 'resource', writable: workflowService.operations.includes('write_parameters'), ...result }
-      } else {
-        document = { ...draft, target, ...(await loadParameterFile(target)) }
-      }
-    } finally {
-      opening = false
+    const result = await workflowService.readParameters(targetType, resourceId)
+    document = {
+      kind: 'resource',
+      nodeId,
+      edited: false,
+      saving: false,
+      exposures: exposures.map((exposure) => ({
+        ...exposure,
+        path: [...exposure.path],
+      })),
+      writable: workflowService.operations.includes('write_parameters'),
+      ...result,
     }
   },
   openConfiguration(
@@ -120,20 +101,33 @@ export const parameterNodeEditorState = {
       configurationExposable = false,
     }: ParameterNodeEditorOptions
   ): void {
-    const type = getNodes().find((node) => node.id === nodeId)?.data.type
-    const template =
-      configurationExposable !== false &&
-      typeof type === 'string' &&
-      isNodeInRegistry(type)
-        ? getNodeData(type).configuration
-        : undefined
+    const node = getNodes().find((node) => node.id === nodeId)?.data as NodeDefinitions | undefined
+    const type = node?.type
+    const delegated = node && isSubGraphNodeDefinition(node) && node.workflow_inputs ? node : undefined
+    const registered = typeof type === 'string' && isNodeInRegistry(type) ? getNodeData(type) : undefined
+    const template = registered?.configuration
+    const orderedInputs = registered && 'file_inputs' in registered ? registered.file_inputs : undefined
+    const acceptsOrderedInputs = registered?.inputs.some(index => {
+      const arg = registered.arguments[index]
+      return arg?.type === 'orchestrator::file' && (arg.port_id ?? arg.name) === 'Input files'
+    })
+    const instanceInputs = node && 'file_inputs' in node ? node.file_inputs : undefined
+    const filePorts = delegated || acceptsOrderedInputs || orderedInputs?.length
+      ? {
+          file_inputs: $state.snapshot(instanceInputs ?? orderedInputs ?? []),
+          ...(delegated && { file_outputs: $state.snapshot(delegated.file_outputs ?? []) }),
+        }
+      : undefined
     document = {
       kind: 'configuration',
       name,
       nodeId,
       configurationExposable,
+      filePorts,
+      requiredInputs: delegated ? undefined : orderedInputs,
+      openSections: template ? openSections(template) : [],
       parameters: structuredClone(
-        template
+        configurationExposable && template
           ? restoreExposableParameterControls(template, parameters)
           : parameters
       ),
@@ -153,8 +147,48 @@ export const parameterNodeEditorState = {
     setNodeParameterExposures(
       document.nodeId,
       $state.snapshot(document.exposures),
-      document.kind === 'configuration' ? 'configuration_exposures' : 'parameter_bindings'
+      document.kind === 'configuration'
+        ? 'configuration_exposures'
+        : 'parameter_bindings'
     )
+  },
+  addFilePort(field: FilePortField, id: string): void {
+    if (document?.kind !== 'configuration' || !document.filePorts) return
+    const ports = document.filePorts[field]
+    if (!ports) return
+    const alias = document.filePorts.file_outputs !== undefined
+    if (!id.trim()) throw new Error('Enter a file name.')
+    if (alias && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) {
+      throw new Error('Use letters, digits or underscores, starting with a letter or underscore.')
+    }
+    if (!alias && (id.split('/').some(part => !part || part === '.' || part === '..') ||
+        ['{', '}', '\\', '\0', '\r', '\n'].some(ch => id.includes(ch)))) {
+      throw new Error('Enter a relative file path, such as output/terminals.csv.')
+    }
+    if (ports.some((port) => (typeof port === 'string' ? port : port.id) === id)) {
+      throw new Error('A port with this name already exists.')
+    }
+    ports.push(alias ? { id } : id)
+    document.editedFilePorts = true
+    document.edited = true
+  },
+  moveFileInput(index: number, offset: -1 | 1): void {
+    if (document?.kind !== 'configuration') return
+    const inputs = document.filePorts?.file_inputs
+    const next = index + offset
+    if (!inputs || index < 0 || index >= inputs.length || next < 0 || next >= inputs.length) return
+    if (document.requiredInputs?.includes(inputs[index]) && document.requiredInputs.includes(inputs[next])) return
+    inputs.splice(next, 0, ...inputs.splice(index, 1))
+    document.editedFilePorts = true
+    document.edited = true
+  },
+  removeFilePort(field: FilePortField, index: number): void {
+    if (document?.kind !== 'configuration' || !document.filePorts) return
+    const ports = document.filePorts[field]
+    if (!ports || (field === 'file_inputs' && document.requiredInputs?.includes(ports[index]))) return
+    ports.splice(index, 1)
+    document.editedFilePorts = true
+    document.edited = true
   },
   replaceParameters(parameters: ParameterTree): void {
     if (!document) return
@@ -169,15 +203,29 @@ export const parameterNodeEditorState = {
     document.saving = true
     try {
       if (document.kind === 'resource') {
-        if (!document.writable) throw new Error('These parameters are read-only')
-        const updated = await workflowService.writeParameters(document.source, { revision: document.revision }, $state.snapshot(document.parameters))
+        if (!document.writable)
+          throw new Error('These parameters are read-only')
+        const updated = await workflowService.writeParameters(
+          document.source,
+          { revision: document.revision },
+          $state.snapshot(document.parameters)
+        )
         document.revision = updated.revision
-      } else if (document.kind === 'file') {
-        await saveParameterFile(document.target, document.parameters, document.format)
       } else {
+        const current = getNodes().find((node) => node.id === document?.nodeId)
+        const ports = document.editedFilePorts ? $state.snapshot(document.filePorts) : undefined
+        const definition = ports && typeof current?.data.type === 'string'
+          ? withInstanceFilePorts(getNodeData(current.data.type), ports)
+          : undefined
         saveNodeConfiguration(
           document.nodeId,
-          $state.snapshot(document.parameters)
+          $state.snapshot(document.parameters),
+          definition && {
+            ...ports,
+            arguments: definition.arguments,
+            inputs: definition.inputs,
+            outputs: definition.outputs,
+          }
         )
       }
       document.edited = false

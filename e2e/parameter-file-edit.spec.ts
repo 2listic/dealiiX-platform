@@ -2,7 +2,6 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { parameterHandle } from '../src/lib/graph/handleIds'
-import { connectHandles } from './helpers'
 
 test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}, info) => {
   const profile = info.outputPath('backend.json')
@@ -85,11 +84,24 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
         filePaths: [filePath],
       })
     }, graph)
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    const sidebar = page.getByTestId('sidebar')
+    await sidebar.hover()
+    await expect(
+      sidebar.getByTestId('sidebar-node').filter({ hasText: 'Model controls' })
+    ).toBeVisible()
+    await page.getByTestId('flow-canvas').hover()
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
+    const source = page.getByRole('group', {
+      name: 'Time from orchestrator',
+      exact: true,
+    })
+    await expect(source.getByRole('textbox')).toHaveValue('0.004')
+    await expect(
+      source.getByRole('button', { name: /Configure|parameters/ })
+    ).toHaveCount(0)
     const parent = page.getByRole('group', { name: 'ADAN56', exact: true })
     const openChild = () => parent.getByTitle('Open subnetwork').click()
     const back = () =>
@@ -98,9 +110,11 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     const parentInput = parent.locator(`[data-handleid="${forwarded}"]`)
     await expect(parentInput).toHaveCount(0)
     await openChild()
-    await page
-      .getByRole('button', { name: 'Open parameters', exact: true })
-      .click()
+    const configure = page.getByRole('button', {
+      name: 'Configure Application request',
+      exact: true,
+    })
+    await configure.click()
     await expect(page.getByText('demo-controls', { exact: true })).toBeVisible()
     const step = page.getByRole('textbox', { name: 'Time step', exact: true })
     await expect(step).toHaveValue('0.001')
@@ -109,7 +123,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await page.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
       await page.getByRole('button', { name: 'Back to graph' }).click()
-      await page.getByRole('button', { name: 'Open parameters', exact: true }).click()
+      await configure.click()
       await expect(step).toHaveValue(value)
     }
     await page.getByTitle('Expose Time step as a graph input').click()
@@ -117,13 +131,8 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await back()
     await expect(parent.getByText('Time step', { exact: true })).toBeVisible()
     await expect(parentInput).toBeVisible()
-    await connectHandles(
-      page,
-      page
-        .getByRole('group', { name: 'Time from orchestrator', exact: true })
-        .locator('.svelte-flow__handle-right'),
-      parentInput
-    )
+    await source.locator('.svelte-flow__handle-right').click()
+    await parentInput.click()
     const edges = page.locator('.svelte-flow__edge')
     await expect(edges).toHaveCount(1)
     await openChild()
@@ -136,10 +145,6 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()
-    const source = page.getByRole('group', {
-      name: 'Time from orchestrator',
-      exact: true,
-    })
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
@@ -156,7 +161,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
     const rootControls = page.getByRole('group', { name: 'Root controls', exact: true })
-    await rootControls.getByRole('button', { name: 'Open parameters' }).click()
+    await rootControls.getByRole('button', { name: 'Configure Root controls' }).click()
     await expect(page.getByRole('textbox', { name: 'Time step', exact: true })).toHaveValue('0.003')
     await page.getByRole('button', { name: 'Back to graph' }).click()
   } finally {

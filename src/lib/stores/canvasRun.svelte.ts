@@ -5,9 +5,11 @@ import {
   type RunStatus,
   type ValidationResult,
 } from '../types/executionService'
+import { graphHistoryState } from './graphStack.svelte'
 
 type Activity = {
   graph: number
+  revision: number
   workflow: string
   runId?: string
   validated?: ValidationResult['nodes']
@@ -25,6 +27,7 @@ export const canvasRunState = {
     request: () => Promise<RunStatus | ValidationResult>
   ): Promise<void> {
     const attempt = ++lastAttempt
+    const revision = graphHistoryState.revision
     const previous =
       activity?.graph === graph && activity.workflow === workflow
         ? activity
@@ -32,7 +35,7 @@ export const canvasRunState = {
     const previousRun = operation === 'validate' ? previous?.runId : undefined
     if (operation !== 'validate') {
       activity = previous?.validated
-        ? { graph, workflow, validated: previous.validated }
+        ? { graph, revision: previous.revision, workflow, validated: previous.validated }
         : undefined
     }
     try {
@@ -41,14 +44,14 @@ export const canvasRunState = {
       const runId = 'run_id' in result ? result.run_id : previousRun
       const validated = 'valid' in result ? result.nodes : undefined
       activity =
-        runId || validated ? { graph, workflow, runId, validated } : undefined
+        runId || validated ? { graph, revision, workflow, runId, validated } : undefined
     } catch (error) {
       if (attempt === lastAttempt) {
         const diagnostic =
           error instanceof WorkflowRequestError ? error.diagnostic : undefined
         activity =
           previousRun || diagnostic?.qualified_id
-            ? { graph, workflow, runId: previousRun, diagnostic }
+            ? { graph, revision, workflow, runId: previousRun, diagnostic }
             : undefined
       }
       throw error
@@ -66,7 +69,7 @@ export const canvasRunState = {
       if (workflow !== undefined) activity = undefined
       return false
     }
-    activity = { graph, workflow, runId }
+    activity = { graph, revision: graphHistoryState.revision, workflow, runId }
     return true
   },
 
@@ -89,6 +92,16 @@ export const canvasRunState = {
       return run.nodes[qualifiedId]
     }
     return (activity.validated ?? run?.nodes)?.[qualifiedId]
+  },
+
+  values(
+    graph: number,
+    qualifiedId: string,
+    getRun: (_runId: string) => RunStatus | undefined,
+    isRunPending: (_runId: string) => boolean
+  ): Pick<NodeRunStatus, 'input_value' | 'output_value' | 'port_values'> | undefined {
+    if (activity?.revision !== graphHistoryState.revision) return
+    return this.node(graph, qualifiedId, getRun, isRunPending)
   },
 
   clear() {

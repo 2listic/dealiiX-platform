@@ -24,6 +24,7 @@ export type GraphContext = {
   parentNodeId: string | null
   /** Keep the port interface declared by a delegated stage when leaving it. */
   usesRegistryPorts?: boolean
+  forwardsConfigurationInputs?: boolean
   /** Transparent groups expose only the child ports chosen on this canvas. */
   explicitGroup?: boolean
   /** Child handles whose group ports already participate in the parent graph. */
@@ -55,6 +56,7 @@ let graphStack = $state<GraphContext[]>([
   },
 ])
 let graphGeneration = $state(0)
+let graphRevision = $state(0)
 
 /** Temporary pre-gesture snapshot held between begin() and commit().
  *  Discarded on any navigation action to prevent cross-level contamination. */
@@ -148,6 +150,10 @@ export const graphStackState = {
   },
 
   /** Returns the parent (second from top) context, or undefined if it doesn't exist. */
+  forwardsConfigurationInputs(): boolean {
+    return graphStack.some((context) => context.forwardsConfigurationInputs)
+  },
+
   getParentContext(): GraphContext | undefined {
     return graphStack.at(-2)
   },
@@ -224,6 +230,11 @@ export const graphStackState = {
 export const graphHistoryState = {
   // ---- Reactive getters ----
 
+  /** Canvas revision for results that must be discarded after an edit. */
+  get revision(): number {
+    return graphRevision
+  },
+
   /** True when there is at least one action to undo at the current navigation level. */
   get canUndo(): boolean {
     return (graphStack.at(-1)?.past.length ?? 0) > 0
@@ -243,6 +254,7 @@ export const graphHistoryState = {
    * Note: distinct from syncCurrent(), which updates GraphContext.current
    */
   checkpoint(): void {
+    graphRevision++
     pushToPast(snapshotCanvas())
   },
 
@@ -253,6 +265,7 @@ export const graphHistoryState = {
    * Pair with commit() at the end of the gesture.
    */
   begin(): void {
+    graphRevision++
     _stagedEntry = snapshotCanvas()
   },
 
@@ -279,6 +292,7 @@ export const graphHistoryState = {
     const top = graphStack.at(-1)
     if (!top || top.past.length === 0) return
     const prev = top.past.at(-1)!
+    graphRevision++
     const liveState = snapshotCanvas()
     graphStack[graphStack.length - 1] = {
       ...top,
@@ -296,6 +310,7 @@ export const graphHistoryState = {
     const top = graphStack.at(-1)
     if (!top || top.future.length === 0) return
     const next = top.future.at(-1)!
+    graphRevision++
     const liveState = snapshotCanvas()
     graphStack[graphStack.length - 1] = {
       ...top,

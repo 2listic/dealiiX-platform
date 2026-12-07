@@ -37,14 +37,11 @@ export const parameterPortType = (
   const description = patternDescription?.trim() ?? ''
   if (description === '[Bool]') return 'bool'
   if (description.startsWith('[Integer')) {
-    // deal.II's parameter templates do not carry the C++ type separately.
-    // A non-negative integer range is the available indication that the
-    // parameter is intended to be unsigned; unconstrained/ranged signed
-    // integers remain `int`.
-    const lowerBound = description.match(
-      /^\[Integer\s+range\s+([+-]?\d+)\.\./i
-    )?.[1]
-    if (lowerBound !== undefined && Number(lowerBound) >= 0) {
+    // Keep an int port when the declared range fits an int literal.
+    const bounds = description.match(
+      /^\[Integer\s+range\s+([+-]?\d+)\s*\.\.\.?\s*([+-]?\d+)/i
+    )
+    if (bounds && Number(bounds[1]) >= 0 && Number(bounds[2]) > 2147483647) {
       return 'unsigned int'
     }
     return 'int'
@@ -55,20 +52,7 @@ export const parameterPortType = (
 
 /** Maps a frontend parameter type to the corresponding Coral scalar type. */
 export const parameterPortCoralType = (type: ParameterPortType): Type => {
-  switch (type) {
-    case 'selection':
-      return Type.SELECTION
-    case 'bool':
-      return Type.BOOLEAN
-    case 'int':
-      return Type.INT
-    case 'unsigned int':
-      return Type.UNSIGNED_INT
-    case 'double':
-      return Type.DOUBLE
-    default:
-      return Type.STRING
-  }
+  return type === 'string' ? Type.STRING : type as Type
 }
 
 /** Returns the parameter leaf at a path, or null when the path is stale. */
@@ -114,15 +98,7 @@ export const normalizeParameterExposures = (
     ) {
       return []
     }
-    const type: ParameterPortType =
-      value.type === 'selection' ||
-      value.type === 'bool' ||
-      value.type === 'int' ||
-      value.type === 'unsigned int' ||
-      value.type === 'double' ||
-      value.type === 'string'
-        ? value.type
-        : 'string'
+    const type = typeof value.type === 'string' && value.type ? value.type : 'string'
     return [
       {
         path: [...value.path],
@@ -252,7 +228,7 @@ function workflowParameterInputs(
       if (isSubGraphNodeDefinition(node)) {
         return workflowParameterInputs(node.value, address + '_')
       }
-      return normalizeParameterExposures(node.parameter_bindings?.exposures)
+      return normalizeParameterExposures((node.configuration_exposures ?? node.parameter_bindings)?.exposures)
         .filter(
           (port) =>
             port.input && !wired.has(JSON.stringify([key, ...port.path]))

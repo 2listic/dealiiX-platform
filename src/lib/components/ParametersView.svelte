@@ -5,7 +5,7 @@
   import { toastState } from '../stores/toastsStore.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
   import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
-  import type { ParameterExposure } from '../types/nodeTypes'
+  import type { ParameterExposure, ParameterPortType } from '../types/nodeTypes'
   import {
     isBooleanParameter,
     isExtraNode,
@@ -31,14 +31,17 @@
     /** Tree to edit, owned by the host. */
     parameters: ParameterTree
     readOnly?: boolean
-    /** Replaces the tree after structural edits (duplicate, delete). */
+    /** Replaces the tree after structural edits. */
     onChange: (_parameters: ParameterTree) => void
     /** Reports a leaf value edited in place, which `onChange` does not see. */
     onEdit: () => void
     /** Names that can be edited in settings collections declared by the backend. */
     sectionRenames?: ConfigurationSectionRename[]
+    /** Paths of registry sections that accept new entries. */
+    openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
     exposures?: ParameterExposure[]
+    primitiveValue?: { type: ParameterPortType; connected: boolean; value?: string | number | boolean }
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[]
@@ -51,7 +54,9 @@
     onChange,
     onEdit,
     sectionRenames = [],
+    openSections = [],
     exposures = [],
+    primitiveValue,
     onExposureChange,
   }: Props = $props()
 
@@ -82,7 +87,7 @@
     const updated: ParameterExposure = {
       path: [...path],
       ...(choices && { choices }),
-      type: choices ? 'selection' : current?.type ??
+      type: choices ? 'selection' : primitiveValue?.type ?? current?.type ??
         (isBooleanParameter(leaf)
           ? 'bool'
           : parameterPortType(leaf.pattern_description)),
@@ -107,7 +112,26 @@
       box.checked = !box.checked
     }
   }
-  let sectionAction = $state<'duplicate' | 'rename'>('duplicate')
+  const sectionActions = {
+    duplicate: {
+      title: 'Duplicate Section',
+      label: 'New section name',
+      submit: 'Duplicate',
+    },
+    rename: {
+      title: 'Rename Section',
+      label: 'New section name',
+      submit: 'Rename',
+    },
+    'add-parameter': {
+      title: 'Add Parameter',
+      label: 'Parameter name',
+      submit: 'Add',
+    },
+    'add-section': { title: 'Add Section', label: 'Section name', submit: 'Add' },
+  }
+  let sectionAction = $state<keyof typeof sectionActions>('duplicate')
+  const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
   let sectionError = $state('')
   let sectionKey = ''
@@ -115,6 +139,11 @@
   const editorId = $props.id()
   const sectionModalId = `${editorId}-parameter-section-modal`
   const sectionErrorId = `${sectionModalId}-error`
+  const isWithin = (path: string[], prefix: string[]) =>
+    prefix.length <= path.length &&
+    prefix.every((key, index) => key === path[index])
+  const isOpenSection = (path: string[]) =>
+    openSections.some((prefix) => isWithin(path, prefix))
 
   // Action: sets open once on mount, then lets the browser own the state.
   // No update() → Svelte never re-applies this on re-renders, so user-opened
@@ -131,7 +160,8 @@
     sectionPath = path
     sectionKey = key
     sectionAction = action
-    sectionName = action === 'rename' ? key : `${key}_copy`
+    sectionName =
+      action === 'rename' ? key : action === 'duplicate' ? `${key}_copy` : ''
     sectionError = ''
     getModal(sectionModalId)?.open()
   }
@@ -146,13 +176,34 @@
         if (!rule) throw new Error('This section cannot be renamed.')
         renameParameterSection(nextParameters, rule, sectionKey, newName)
         if (newName !== sectionKey) setParameters(nextParameters)
-      } else {
+      } else if (sectionAction === 'duplicate') {
         duplicateSection(nextParameters, newName)
+      } else {
+        addEntry(nextParameters, newName, sectionAction === 'add-section')
       }
       getModal(sectionModalId)?.close()
     } catch (error) {
       sectionError = error instanceof Error ? error.message : String(error)
     }
+  }
+
+  function addEntry(next: ParameterTree, name: string, section: boolean) {
+    const parent = parameterTreeAtPath(next, sectionPath)
+    if (!parent || !isOpenSection(sectionPath))
+      throw new Error('Entries cannot be added here.')
+    if (!name) throw new Error('Enter a name.')
+    if (name === '__extra' || name in parent)
+      throw new Error(`The name “${name}” is unavailable.`)
+    parent[name] = section
+      ? {}
+      : {
+          value: '',
+          default_value: '',
+          documentation: '',
+          pattern: '[Anything]',
+          pattern_description: '[Anything]',
+        }
+    setParameters(next)
   }
 
   function duplicateSection(nextParameters: ParameterTree, newName: string) {
@@ -172,8 +223,7 @@
   }
 
   /**
-   * Deletes an extra node (section or leaf) after user confirmation.
-   * Only nodes marked __extra are deletable; template nodes are read-only.
+   * Deletes a copied entry or one added under an open section after confirmation.
    * @param path - Path to the parent tree.
    * @param key  - Key of the node to delete within its parent.
    */
@@ -181,7 +231,7 @@
     if (!parameters) return
     if (
       !(await confirmAction({
-        message: `Delete "${key}"? This cannot be undone.`,
+        message: `Delete "${key}"?`,
         confirmText: 'Delete',
         confirmVariant: 'delete',
       }))
@@ -193,6 +243,16 @@
     // parent is a reference into next — mutations propagate back via JS reference semantics.
     const parent = parameterTreeAtPath(next, path)
     if (!parent) return
+    const entryPath = [...path, key]
+    const remaining = exposures.filter(
+      (exposure) => !isWithin(exposure.path, entryPath)
+    )
+    if (
+      remaining.length !== exposures.length &&
+      onExposureChange &&
+      !(await onExposureChange(remaining))
+    )
+      return
     // mutation here propagates back to next.
     delete parent[key]
     // only this final assignment triggers Svelte reactivity.
@@ -218,13 +278,14 @@
       <div class="exposure-header" class:second-column={secondColumn}>
         <div class="exposure-switches" aria-hidden="true">
           <span>Input</span>
-          <span>Output</span>
+          <span>{primitiveValue ? '' : 'Output'}</span>
         </div>
       </div>
     {/snippet}
 
     {#snippet renderTree(tree: ParameterTree, depth: number, path: string[])}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
+      {@const canAdd = !readOnly && isOpenSection(path)}
       {@const entries = Object.entries(tree).filter(
         ([key]) => key !== '__extra'
       )}
@@ -234,6 +295,8 @@
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
+          {@const primitiveInput = primitiveValue && path.length === 0 && key === 'value'}
+          {@const inputLocked = readOnly || (primitiveInput ? primitiveValue?.connected : Boolean(exposure?.input))}
           {@const inputType = isSelectionParameter(val)
             ? 'selection'
             : isBooleanParameter(val) || exposure?.type === 'bool'
@@ -255,14 +318,19 @@
                 title={val.documentation}>i</span
               >
             {/if}
-            {#if inputType === 'bool' && onExposureChange}
+            {#if primitiveInput && primitiveValue?.connected}
+              <label>
+                <span class="param-name">{key}</span>
+                <input type="text" value={primitiveValue.value ?? ''} disabled />
+              </label>
+            {:else if inputType === 'bool' && onExposureChange}
               <div class="param-toggle" class:extra={val.__extra}>
                 <ToggleSwitch
                   label={key}
                   title={val.documentation || undefined}
                   size="small"
                   checked={val.value === 'true'}
-                  disabled={readOnly || Boolean(exposure?.input)}
+                  disabled={inputLocked}
                   onchange={(event) => updateBoolean(val, event)}
                 />
               </div>
@@ -273,14 +341,14 @@
                   <input
                     type="checkbox"
                     checked={val.value === 'true'}
-                    disabled={readOnly || Boolean(exposure?.input)}
+                    disabled={inputLocked}
                     onchange={(event) => updateBoolean(val, event)}
                   />
                 {:else if inputType === 'selection'}
                   {@const options = parameterSelectionOptions(tree, val)}
                   <select
                     value={val.value}
-                    disabled={readOnly || Boolean(exposure?.input)}
+                    disabled={inputLocked}
                     onchange={(e) => {
                       val.value = (e.target as HTMLSelectElement).value
                       markEdited()
@@ -299,7 +367,7 @@
                   <input
                     type="number"
                     value={val.value}
-                    disabled={readOnly || Boolean(exposure?.input)}
+                    disabled={inputLocked}
                     step={val.pattern_description.startsWith('[Integer')
                       ? '1'
                       : 'any'}
@@ -312,7 +380,7 @@
                   <input
                     type="text"
                     value={val.value}
-                    disabled={readOnly || Boolean(exposure?.input)}
+                    disabled={inputLocked}
                     oninput={(e) => {
                       val.value = (e.target as HTMLInputElement).value
                       markEdited()
@@ -321,7 +389,7 @@
                 {/if}
               </label>
             {/if}
-            {#if onExposureChange}
+            {#if onExposureChange && (!primitiveValue || primitiveInput)}
               <div class="exposure-switches">
                 <ToggleSwitch
                   size="small"
@@ -331,15 +399,25 @@
                   onchange={(event) =>
                     toggleExposure(event, [...path, key], val, 'input')}
                 />
-                <ToggleSwitch
-                  size="small"
-                  ariaLabel={`Expose ${key} as output`}
-                  title={`Expose ${key} as a graph output`}
-                  checked={exposure?.output ?? false}
-                  onchange={(event) =>
-                    toggleExposure(event, [...path, key], val, 'output')}
-                />
+                {#if !primitiveValue}
+                  <ToggleSwitch
+                    size="small"
+                    ariaLabel={`Expose ${key} as output`}
+                    title={`Expose ${key} as a graph output`}
+                    checked={exposure?.output ?? false}
+                    onchange={(event) =>
+                      toggleExposure(event, [...path, key], val, 'output')}
+                  />
+                {/if}
               </div>
+            {/if}
+            {#if canAdd}
+              <button
+                type="button"
+                class="delete-btn"
+                aria-label={`Delete parameter ${key}`}
+                onclick={() => deleteExtraNode(path, key)}
+              >× Delete</button>
             {/if}
           </div>
         {:else}
@@ -366,7 +444,7 @@
                   }}>Rename</button
                 >
               {/if}
-              {#if isExtraNode(val)}
+              {#if isExtraNode(val) || canAdd}
                 <button
                   type="button"
                   class="delete-btn" disabled={readOnly}
@@ -387,6 +465,18 @@
           </details>
         {/if}
       {/each}
+      {#if canAdd}
+        <div class="section-add-actions">
+          <Button
+            size="small"
+            onclick={() => editSectionName(path, '', 'add-parameter')}
+          >Add parameter</Button>
+          <Button
+            size="small"
+            onclick={() => editSectionName(path, '', 'add-section')}
+          >Add section</Button>
+        </div>
+      {/if}
     {/snippet}
 
     {@render renderTree(parameters, 0, [])}
@@ -395,11 +485,9 @@
 
 <Modal id={sectionModalId} size="sm">
   <form class="section-modal" onsubmit={confirmSectionName}>
-    <h2>
-      {sectionAction === 'rename' ? 'Rename Section' : 'Duplicate Section'}
-    </h2>
+    <h2>{sectionForm.title}</h2>
     <label class="section-field">
-      <span>New section name</span>
+      <span>{sectionForm.label}</span>
       <input
         type="text"
         class="section-input"
@@ -415,7 +503,7 @@
     <div class="section-actions">
       <Button onclick={() => getModal(sectionModalId)?.close()}>Cancel</Button>
       <Button type="submit" variant="action">
-        {sectionAction === 'rename' ? 'Rename' : 'Duplicate'}
+        {sectionForm.submit}
       </Button>
     </div>
   </form>
@@ -496,7 +584,9 @@
   summary:hover .duplicate-btn,
   summary:focus-within .duplicate-btn,
   summary:hover .delete-btn,
-  summary:focus-within .delete-btn {
+  summary:focus-within .delete-btn,
+  .param-leaf:hover .delete-btn,
+  .param-leaf:focus-within .delete-btn {
     opacity: 1;
   }
 
@@ -643,6 +733,12 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+  }
+
+  .section-add-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0.4rem;
   }
 
   .section-modal h2 {

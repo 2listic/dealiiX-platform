@@ -1,27 +1,46 @@
 /**
- * Canvas-level operations on parameter-file nodes: graph edits that mark a
- * node as a parameter file and change which parameters it exposes as ports.
+ * Canvas edits for a node's configuration values and parameter ports.
  *
  * Handle ids, port types and exposure lookups live in parameterPorts.ts.
  */
 
 import type { ParameterTree } from '../types/parameterTypes'
-import type { Edge } from '@xyflow/svelte'
-import type {
-  ParameterExposure,
-  ParameterFileMetadata,
-} from '../types/nodeTypes'
+import type { Edge, Node } from '@xyflow/svelte'
+import type { GroupPortDirection, InstanceFilePort, NodeDefinitions, ParameterExposure, StandardNodeDefinition } from '../types/nodeTypes'
 import { getEdges, getNodes, setEdges, setNodes } from '../stores/nodes.svelte'
-import { graphHistoryState } from '../stores/graphStack.svelte'
+import { graphHistoryState, graphStackState } from '../stores/graphStack.svelte'
+import { createCustomEdge } from '../graph/canvasNodeUtils'
 import { clearConnectionCache } from '../graph/connectionsValidation'
-import { parameterHandlePath } from '../graph/handleIds'
-import { findParameterExposure } from './parameterPorts'
+import { getGroupExposure, groupPortKey, instanceFilePortKey, setGroupExposure } from '../graph/groupExposure'
+import { edgeHandle, parameterHandle, parameterHandlePath } from '../graph/handleIds'
+import { portId } from '../graph/networkNode'
+import { elementaryValueConfiguration } from './primitiveConfiguration'
+import { findParameterExposure, parameterExposureForHandle } from './parameterPorts'
+
+/** Whether this configuration input is visible on the delegated stage. */
+export function isForwardedConfigurationInput(node: Node, handle: string): boolean {
+  return graphStackState.forwardsConfigurationInputs() &&
+    !!parameterExposureForHandle(node.data as StandardNodeDefinition, handle, 'input') &&
+    !getEdges().some((edge) => edge.target === node.id && edge.targetHandle === handle)
+}
+
+export function primitiveInputReadOnly(id: string): boolean {
+  const handle = parameterHandle('input', ['value'])
+  if (getEdges().some((edge) => edge.target === id && edge.targetHandle === handle)) return true
+  const node = getNodes().find((item) => item.id === id)
+  if (!node) return false
+  const context = graphStackState.getTopContext()
+  return isForwardedConfigurationInput(node, handle) || Boolean(context?.explicitGroup && (
+    context.lockedGroupPorts?.[groupPortKey(node, handle)] ||
+    getGroupExposure(node, handle) !== undefined
+  ))
+}
 
 /**
  * Returns the edges attached to parameter handles of a node that the given
  * exposures would no longer provide.
  *
- * @param nodeId    - Id of the parameter-file node.
+ * @param nodeId    - Id of the node.
  * @param exposures - The exposures the node would have.
  * @returns The edges that would be left without a handle.
  */
@@ -35,78 +54,102 @@ export const staleParameterEdges = (
  * edges whose parameter handle disappears, as one undoable graph edit. Does
  * nothing when the node is not in the current graph level.
  *
- * @param nodeId    - Id of the parameter-file node.
+ * @param nodeId    - Id of the node.
  * @param exposures - New exposures; pass a plain snapshot, not a reactive proxy.
  * @returns {void}
  */
 export const setNodeParameterExposures = (
   nodeId: string,
   exposures: ParameterExposure[],
-  storage: 'parameter_bindings' | 'configuration_exposures' = 'parameter_bindings'
-): void => replaceParameterMetadata(nodeId, { exposures }, storage)
-
-export const saveNodeConfiguration = (
-  nodeId: string,
-  configuration: ParameterTree
+  storage:
+    | 'parameter_bindings'
+    | 'configuration_exposures' = 'parameter_bindings'
 ): void => {
   if (!getNodes().some((node) => node.id === nodeId)) return
   graphHistoryState.checkpoint()
   setNodes(
     getNodes().map((node) =>
       node.id === nodeId
-        ? { ...node, data: { ...node.data, configuration } }
+        ? {
+            ...node,
+            data: {
+              ...node.data,
+              ...(storage === 'configuration_exposures' && !node.data.configuration && {
+                configuration: elementaryValueConfiguration(node.data as Parameters<typeof elementaryValueConfiguration>[0])?.configuration,
+              }),
+              [storage]: { exposures },
+            },
+          }
         : node
     )
   )
+  setEdges(getEdges().filter((edge) => !isStale(edge, nodeId, exposures)))
+  clearConnectionCache()
 }
 
-/**
- * Marks a node as a parameter file with no exposed parameters, as one
- * undoable graph edit. Does nothing when the node is not in the current
- * graph level.
- *
- * @param nodeId - Id of the string literal node naming the file.
- * @returns {void}
- */
-export const markParameterFile = (nodeId: string): void =>
-  replaceParameterMetadata(nodeId, { exposures: [] }, 'parameter_bindings')
+type FilePortUpdate = Pick<StandardNodeDefinition, 'file_inputs' | 'file_outputs' | 'arguments' | 'inputs' | 'outputs'>
 
-/**
- * Removes a node's parameter-file marker, and the edges attached to its
- * parameter handles, as one undoable graph edit. Does nothing when the node
- * is not in the current graph level. `staleParameterEdges(nodeId, [])` lists
- * the edges this removes.
- *
- * @param nodeId - Id of the parameter-file node.
- * @returns {void}
- */
-export const unmarkParameterFile = (nodeId: string): void =>
-  replaceParameterMetadata(nodeId, undefined, 'parameter_bindings')
+const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
+  new Map(data[direction].map((_, index) => {
+    const handle = `${direction.slice(0, -1)}-${index}`
+    const id = instanceFilePortKey(data, direction, handle)
+    return [id ?? portId(data, direction, handle), handle] as const
+  }))
 
-// ── Private helpers ──
+export function filePortRemovalImpact(nodeId: string, direction: GroupPortDirection, file: InstanceFilePort) {
+  const node = getNodes().find((item) => item.id === nodeId)
+  const handle = node && fileHandles(node.data as NodeDefinitions, direction).get(JSON.stringify(file))
+  if (!node || !handle) return { locked: false, connections: 0 }
+  const side = direction === 'inputs' ? 'target' : 'source'
+  return {
+    locked: Boolean(graphStackState.getTopContext()?.lockedGroupPorts?.[groupPortKey(node, handle)]),
+    connections: getEdges().filter((edge) => edge[side] === nodeId && edgeHandle(edge, side) === handle).length,
+  }
+}
 
-/** Writes or removes a node's `parameter_bindings` and drops the edges left without a handle. */
-const replaceParameterMetadata = (
+export const saveNodeConfiguration = (
   nodeId: string,
-  metadata: ParameterFileMetadata | undefined,
-  storage: 'parameter_bindings' | 'configuration_exposures'
+  configuration: ParameterTree,
+  filePorts?: FilePortUpdate
 ): void => {
-  if (!getNodes().some((node) => node.id === nodeId)) return
-  graphHistoryState.checkpoint()
-  setNodes(
-    getNodes().map((node) => {
-      if (node.id !== nodeId) return node
-      const { [storage]: _previous, ...data } = node.data
-      return {
-        ...node,
-        data: metadata ? { ...data, [storage]: metadata } : data,
+  const previous = getNodes().find((node) => node.id === nodeId)
+  if (!previous) return
+  let next: Node = { ...previous, data: { ...previous.data, configuration } }
+  const changes = new Map<string, string | undefined>()
+  if (filePorts) {
+    const updated = { ...next.data, ...filePorts } as NodeDefinitions
+    for (const direction of ['inputs', 'outputs'] as const) {
+      const remaining = fileHandles(updated, direction)
+      for (const [id, handle] of fileHandles(previous.data as NodeDefinitions, direction)) {
+        const replacement = remaining.get(id)
+        if (!replacement && !instanceFilePortKey(previous.data as NodeDefinitions, direction, handle)) {
+          const side = direction === 'inputs' ? 'target' : 'source'
+          if (getGroupExposure(next, handle) !== undefined ||
+              getEdges().some(edge => edge[side] === nodeId && edgeHandle(edge, side) === handle))
+            throw new Error('Disconnect or unexpose the aggregate file port before replacing it with individual files.')
+        }
+        if (!replacement && getGroupExposure(next, handle) !== undefined)
+          next = setGroupExposure(next, handle, undefined)
+        if (replacement !== handle) changes.set(handle, replacement)
       }
-    })
-  )
-  const exposures = metadata?.exposures ?? []
-  setEdges(getEdges().filter((edge) => !isStale(edge, nodeId, exposures)))
-  // Cached connection checks may refer to handles that came or went.
-  clearConnectionCache()
+    }
+    next = { ...next, data: { ...next.data, ...filePorts } }
+  }
+
+  graphHistoryState.checkpoint()
+  setNodes(getNodes().map((node) => node.id === nodeId ? next : node))
+  if (changes.size) {
+    setEdges(getEdges().flatMap((edge) => {
+      const source = edgeHandle(edge, 'source')
+      const target = edgeHandle(edge, 'target')
+      const sourceHandle = edge.source === nodeId && changes.has(source) ? changes.get(source) : source
+      const targetHandle = edge.target === nodeId && changes.has(target) ? changes.get(target) : target
+      if (sourceHandle === undefined || targetHandle === undefined) return []
+      if (sourceHandle === source && targetHandle === target) return [edge]
+      return [{ ...edge, ...createCustomEdge({ source: edge.source, target: edge.target, sourceHandle, targetHandle }) }]
+    }))
+  }
+  if (filePorts) clearConnectionCache()
 }
 
 const isStale = (

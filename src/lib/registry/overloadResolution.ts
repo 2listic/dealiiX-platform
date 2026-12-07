@@ -651,6 +651,7 @@ const syntheticArgument = (
     connection_type: first?.connection_type ?? ConnectionType.OUTPUT,
     name: names.join(' / ') || `port ${index}`,
     type: (types.join(' | ') || 'unavailable') as Type,
+    ...(first && argumentsAtIndex.every((argument) => argument.runtime_value) && { runtime_value: true }),
   }
 }
 

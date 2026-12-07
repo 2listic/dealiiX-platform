@@ -22,9 +22,11 @@ import {
   type NodeDefinitions,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
+import { elementaryValueConfiguration, primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
-import { handleIdToIndex, parameterHandlePath } from './handleIds'
+import { handleIdToIndex, parameterHandle, parameterHandlePath } from './handleIds'
 import {
+  findParameterExposure,
   isConfigurationInput,
   parameterAtPath,
   parameterExposureForHandle,
@@ -196,6 +198,19 @@ const cloneNodeDefinition = (
   return cloned
 }
 
+function newElementaryValue(node: NodeDefinitions) {
+  const elementary = elementaryValueConfiguration(node)
+  if (!elementary) return
+  const configurationExposures =
+    'configuration_exposures' in node ? node.configuration_exposures : undefined
+  return {
+    configuration: elementary.configuration,
+    configuration_exposures: configurationExposures ?? {
+      exposures: [{ path: ['value'], type: elementary.type, input: true, output: false }],
+    },
+  }
+}
+
 /**
  * Creates a new @xyflow `Node` from a node definition.
  * The node ID is generated automatically from the store counter.
@@ -210,6 +225,8 @@ export const createCanvasNode = (
   options?: { name?: string }
 ): Node => {
   const data = cloneNodeDefinition(nodeDefinition)
+  const elementary = newElementaryValue(data)
+  if (elementary) Object.assign(data, elementary)
 
   if (options?.name) {
     data.name = options.name
@@ -499,6 +516,56 @@ export const findCompatibleSourceNodesAsOptions = (
   return options
 }
 
+function compatibleValueInputs(
+  availableNodes: NodeDefinitions[],
+  source: NodeDefinitions,
+  sourceHandle: string,
+  sourceTypes: string[]
+): CompatibleNodeOption[] {
+  const argument = source.arguments[source.outputs[handleIdToIndex(sourceHandle)]]
+  const runtime = argument?.runtime_value === true
+  const configured = Boolean(parameterExposureForHandle(
+    source as StandardNodeDefinition, sourceHandle, 'output'
+  ) || argument?.configuration_path)
+  if (!runtime && !configured && !elementaryValueConfiguration(source)) return []
+
+  // This is a new instance, so it can have the same type as the source.
+  return availableNodes.flatMap((nodeDefinition) => {
+    const elementary = newElementaryValue(nodeDefinition)
+    if (!elementary) return []
+    const input = findParameterExposure(elementary.configuration_exposures.exposures, ['value'])
+    if (!input?.input || !sourceTypes.includes(parameterPortCoralType(input.type))) return []
+    if (runtime && !primitiveConfiguration(nodeDefinition)) return []
+    return [{ nodeDefinition, handleId: parameterHandle('input', input.path), argumentName: 'value' }]
+  })
+}
+
+function compatibleFilePaths(availableNodes: NodeDefinitions[]): CompatibleNodeOption[] {
+  return availableNodes.flatMap((definition) => {
+    if (!ORCHESTRATOR_FILE_NODES.has(definition.type) || isOverloadNodeDefinition(definition))
+      return []
+    const configuration = definition.configuration
+    const input = configuration && parameterAtPath(configuration, ['input_file'])
+    const output = configuration && parameterAtPath(configuration, ['output_file'])
+    if (!input || !output || !configuration?.path) return []
+    return [{
+      nodeDefinition: {
+        ...definition,
+        configuration: {
+          ...configuration,
+          input_file: { ...input, value: 'false' },
+          output_file: { ...output, value: 'false' },
+        },
+        configuration_exposures: { exposures: [
+          { path: ['path'], type: 'string', input: false, output: true },
+        ] },
+      },
+      handleId: parameterHandle('output', ['path']),
+      argumentName: 'path',
+    }]
+  })
+}
+
 /**
  * Resolves handle metadata and compatible node definitions for a drag-to-connect drop.
  * @param connectStartParams - The handle that initiated the connection drag.
@@ -551,11 +618,10 @@ export const resolveConnectionAndCompatibleNodes = (
       : undefined
   const compatibleOptions =
     connectStartParams.handleType === 'source'
-      ? findCompatibleTargetNodesAsOptions(
-          availableNodes,
-          connectionTypes,
-          nodeType
-        ) // 'source'
+      ? [
+          ...findCompatibleTargetNodesAsOptions(availableNodes, connectionTypes, nodeType),
+          ...compatibleValueInputs(availableNodes, data, connectStartParams.handleId, connectionTypes),
+        ]
       : findCompatibleSourceNodesAsOptions(
           availableNodes,
           connectionTypes,
@@ -563,6 +629,11 @@ export const resolveConnectionAndCompatibleNodes = (
           targetIsParameterInput,
           isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
+
+  if (targetIsParameterInput && data.workflow_inputs &&
+      parameter.path[0] === '$workflow' && connectionTypes.includes('std::string')) {
+    compatibleOptions.push(...compatibleFilePaths(availableNodes))
+  }
 
   return {
     connectionType,

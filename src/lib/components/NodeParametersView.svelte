@@ -1,0 +1,329 @@
+<script lang="ts">
+  import Button from './layout/Button.svelte'
+  import ParametersView from './ParametersView.svelte'
+  import { parameterNodeEditorState, type FilePortField } from '../stores/parameterNodeEditor.svelte'
+  import { confirmAction } from '../stores/confirmation.svelte'
+  import { toastState } from '../stores/toastsStore.svelte'
+  import type { ParameterExposure } from '../types/nodeTypes'
+  import { filePortRemovalImpact, primitiveInputReadOnly, staleParameterEdges } from '../parameters/parameterNodeCanvas'
+  import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
+  import { getNodes } from '../stores/nodes.svelte'
+  import type { StandardNodeDefinition } from '../types/nodeTypes'
+  import { graphStackState } from '../stores/graphStack.svelte'
+  import { canvasRunState } from '../stores/canvasRun.svelte'
+  import { workflowService } from '../stores/workflowService.svelte'
+
+  let document = $derived(parameterNodeEditorState.document)
+  let readOnly = $derived(document?.kind === 'resource' && !document.writable)
+  let node = $derived(getNodes().find((node) => node.id === document?.nodeId))
+  let elementary = $derived(
+    document?.kind === 'configuration' && node
+      ? elementaryValueConfiguration(node.data as StandardNodeDefinition)
+      : undefined
+  )
+  let evaluated = $derived(elementary && node ? canvasRunState.values(
+    graphStackState.generation,
+    graphStackState.qualifiedId(node.id),
+    workflowService.getRun,
+    workflowService.isRunPending
+  ) : undefined)
+
+  const fileDirections = [
+    { field: 'file_inputs', label: 'Input', reference: 'input' },
+    { field: 'file_outputs', label: 'Output', reference: 'output' },
+  ] as const
+  let portNames = $state<Record<FilePortField, string>>({ file_inputs: '', file_outputs: '' })
+  let portErrors = $state<Partial<Record<FilePortField, string>>>({})
+
+  function addFilePort(field: FilePortField) {
+    try {
+      parameterNodeEditorState.addFilePort(field, portNames[field].trim())
+      portNames[field] = ''
+      delete portErrors[field]
+    } catch (error) {
+      portErrors[field] = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  async function removeFilePort(field: FilePortField, index: number) {
+    if (document?.kind !== 'configuration' || !document.filePorts) return
+    const file = document.filePorts[field]?.[index]
+    if (file === undefined) return
+    const direction = field === 'file_inputs' ? 'inputs' : 'outputs'
+    const { locked, connections } = filePortRemovalImpact(document.nodeId, direction, file)
+    if (locked) {
+      portErrors[field] = 'Remove the connection or exposure on the parent canvas first.'
+      return
+    }
+    if (connections && !(await confirmAction({
+      message: `Saving will remove ${connections} ${connections === 1 ? 'connection' : 'connections'} from this port.`,
+      confirmText: 'Remove port',
+      confirmVariant: 'delete',
+    }))) return
+    parameterNodeEditorState.removeFilePort(field, index)
+    delete portErrors[field]
+  }
+
+  const save = async () => {
+    try {
+      await parameterNodeEditorState.save()
+      toastState.add({ message: 'Parameters saved', type: 'success' })
+    } catch (error) {
+      toastState.add({
+        message:
+          error instanceof Error ? error.message : 'Failed to save parameters',
+        type: 'error',
+      })
+    }
+  }
+
+  const changeExposures = async (
+    next: ParameterExposure[]
+  ): Promise<boolean> => {
+    if (!document) return false
+    const removed = staleParameterEdges(document.nodeId, next).length
+    if (
+      removed > 0 &&
+      !(await confirmAction({
+        message: `This removes ${removed} ${removed === 1 ? 'connection' : 'connections'} from the graph. Continue?`,
+        confirmText: 'Remove',
+        confirmVariant: 'delete',
+      }))
+    ) {
+      return false
+    }
+    parameterNodeEditorState.updateExposures(next)
+    return true
+  }
+
+  const backToGraph = async () => {
+    if (
+      document?.edited &&
+      !(await confirmAction({
+        message: 'Discard unsaved parameter changes and return to the graph?',
+        confirmText: 'Discard',
+        confirmVariant: 'delete',
+      }))
+    ) {
+      return
+    }
+    parameterNodeEditorState.close()
+  }
+</script>
+
+<div class="parameter-editor">
+  {#if document}
+    {#if document.kind === 'configuration' && document.filePorts}
+      <section class="file-ports" aria-label="File ports">
+        <h3>File ports</h3>
+        <p>{document.filePorts.file_outputs
+          ? 'Connect each port to a File node on the canvas to set its path.'
+          : 'Add file paths in argument order, then connect a File node to each input.'}</p>
+        <div class="file-port-lists">
+          {#each fileDirections.filter(direction => document?.kind === 'configuration' && document.filePorts?.[direction.field] !== undefined) as direction (direction.field)}
+            <div class="file-port-list">
+              <h4>{direction.label} files</h4>
+              <ul>
+                {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
+                  {@const name = typeof entry === 'string' ? entry : entry.id}
+                  <li>
+                    <code>{`{${direction.reference}:${name}}`}</code>
+                    {#if direction.field === 'file_inputs' && !document.filePorts.file_outputs}
+                      {#each [-1, 1] as offset (offset)}
+                        {@const neighbor = document.filePorts.file_inputs?.[index + offset]}
+                        <button
+                          type="button"
+                          aria-label={`Move ${name} ${offset < 0 ? 'up' : 'down'}`}
+                          disabled={neighbor === undefined || (document.requiredInputs?.includes(entry) && document.requiredInputs.includes(neighbor))}
+                          onclick={() => parameterNodeEditorState.moveFileInput(index, offset < 0 ? -1 : 1)}
+                        >{offset < 0 ? '↑' : '↓'}</button>
+                      {/each}
+                    {/if}
+                    <button
+                      type="button"
+                      aria-label={`Remove file ${direction.label.toLowerCase()} ${name}`}
+                      disabled={direction.field === 'file_inputs' && document.requiredInputs?.includes(entry)}
+                      title={direction.field === 'file_inputs' && document.requiredInputs?.includes(entry) ? 'Required by the executable arguments' : undefined}
+                      onclick={() => removeFilePort(direction.field, index)}
+                    >Remove</button>
+                  </li>
+                {/each}
+              </ul>
+              <form onsubmit={(event) => {
+                event.preventDefault()
+                addFilePort(direction.field)
+              }}>
+                <input
+                  aria-label={`New file ${direction.label.toLowerCase()} name`}
+                  placeholder={document.filePorts.file_outputs ? 'mesh' : 'mox.json'}
+                  bind:value={portNames[direction.field]}
+                />
+                <Button type="submit" size="small">Add file {direction.label.toLowerCase()}</Button>
+              </form>
+              {#if portErrors[direction.field]}
+                <div role="alert">{portErrors[direction.field]}</div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+    <div class="editor-content">
+      <ParametersView
+        parameters={document.parameters}
+        {readOnly}
+        openSections={document.kind === 'configuration'
+          ? document.openSections
+          : undefined}
+        exposures={document.exposures}
+        primitiveValue={elementary && node
+          ? { type: elementary.type, connected: primitiveInputReadOnly(node.id), value: evaluated?.input_value }
+          : undefined}
+        onExposureChange={document.kind === 'configuration' &&
+        document.configurationExposable === false
+          ? undefined
+          : changeExposures}
+        onChange={(next) => parameterNodeEditorState.replaceParameters(next)}
+        onEdit={() => parameterNodeEditorState.markEdited()}
+      />
+    </div>
+    <div class="editor-footer">
+      <div class="editor-actions">
+        <Button
+          variant="action"
+          size="small"
+          disabled={document.saving || readOnly}
+          onclick={save}
+        >
+          {document.saving ? 'Saving…' : 'Save'}
+        </Button>
+        <Button size="small" onclick={backToGraph}>Back to graph</Button>
+      </div>
+      <div class="editor-info">
+        {#if document.kind === 'resource'}
+          <span class="editor-label">{document.source.resource_id}</span>
+        {:else}
+          <span class="editor-label">{document.name} · Node configuration</span>
+        {/if}
+        <span>
+          {#if readOnly}
+            Read-only parameters.
+          {:else}
+            Save records these values {document.kind === 'resource'
+              ? 'in the backend'
+              : 'on this node'}.
+          {/if}
+        </span>
+        {#if evaluated?.output_value !== undefined && !document.edited}
+          <span>Evaluated output</span>
+          <output>{String(evaluated.output_value)}</output>
+        {/if}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .parameter-editor {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: var(--background-color);
+    color: var(--ternary-color);
+  }
+
+  .file-ports {
+    max-height: 45%;
+    overflow: auto;
+    padding: 1rem;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .file-ports h3,
+  .file-ports h4,
+  .file-ports p,
+  .file-ports ul {
+    margin: 0 0 0.5rem;
+  }
+
+  .file-port-lists,
+  .file-port-list form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .file-port-list {
+    flex: 1 1 15rem;
+    min-width: 0;
+  }
+
+  .file-port-list li button {
+    margin-inline-start: 0.6rem;
+  }
+
+  .file-port-list input {
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .editor-content {
+    min-height: 0;
+    flex: 1;
+  }
+
+  .editor-content :global(.parameters-view) {
+    box-sizing: border-box;
+    height: 100%;
+    /* Keeps the last rows scrollable above the footer. */
+    padding-bottom: 8rem;
+  }
+
+  .editor-footer {
+    position: absolute;
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+
+  .editor-actions {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 62rem;
+    background: var(--surface-color);
+    box-shadow: 0 0.2rem 0.8rem
+      color-mix(in srgb, var(--ternary-color) 8%, transparent);
+  }
+
+  .editor-info {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    max-width: 100%;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--surface-color);
+    font-size: 0.8rem;
+  }
+
+  .editor-label {
+    overflow: hidden;
+    font-family: monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.7;
+  }
+</style>

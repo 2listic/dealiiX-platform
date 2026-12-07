@@ -29,6 +29,8 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
               Enabled: savedLeaf('false'),
               Nested: { Mode: savedLeaf('baseline') },
               Text: savedLeaf('true'),
+              run_policy: savedLeaf('always'),
+              parameters: {},
             },
           },
         },
@@ -44,6 +46,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     const profile = process.argv[3]
     let { enabled = 'false' } = profile ? JSON.parse(fs.readFileSync(profile, 'utf8')) : {}
     const { version, operation } = request
+    const outputs = { parameters: { name: 'Parameters', type: 'independent::file' } }
     const digest = () => 'sha256:' + (enabled === 'true' ? '4' : '1').repeat(64)
     const registry_digest = 'sha256:' + '2'.repeat(64)
     const run_id = 'run-' + '3'.repeat(32)
@@ -57,14 +60,15 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       const Enabled = { value: 'false', default_value: 'false', documentation: '', pattern: '[Bool]', pattern_description: '[Bool]' }
       const Mode = ${JSON.stringify({ ...savedLeaf('baseline'), pattern: '[Selection baseline|alternate ]' })}
       const Text = ${JSON.stringify(savedLeaf('true'))}
+      const run_policy = ${JSON.stringify(savedLeaf('always'))}
       result = {
         __backend: {
           id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'validate', 'submit', 'status', 'logs'],
           configuration_digest: digest(), registry_digest, configuration_file: true, configuration: { Enabled: { ...Enabled, value: enabled } },
         },
         'independent::Check': {
-          type: 'independent::Check', node_type: 'void_function', inputs: {}, outputs: {},
-          display_name: 'Check', class_name: 'Independent', configuration: { Enabled, Nested: { Mode }, Text },
+          type: 'independent::Check', node_type: 'void_function', inputs: {}, outputs,
+          display_name: 'Check', class_name: 'Independent', configuration: { Enabled, Nested: { Mode }, Text, run_policy, parameters: {} },
           configuration_exposable: true,
         },
       }
@@ -72,10 +76,11 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       const node = request.document.workflow.nodes['0']
       result = { network: {
         version: 1, registry: 'independent',
-        registries: { independent: { [node.type]: { inputs: {}, outputs: {} } } },
+        registries: { independent: { [node.type]: { inputs: {}, outputs } } },
         workflow: { nodes: { 0: { kind: 'registered', type: node.type, name: node.name,
           configuration: { Enabled: node.configuration.Enabled.value,
-            Nested: { Mode: node.configuration.Nested.Mode.value }, Text: node.configuration.Text.value },
+            Nested: { Mode: node.configuration.Nested.Mode.value }, Text: node.configuration.Text.value,
+            run_policy: node.configuration.run_policy.value, parameters: {} },
         } }, edges: {} },
       }, changes: [] }
     } else if (operation === 'validate') {
@@ -88,6 +93,9 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
           !request.request_key || node.kind !== 'registered' || node.configuration?.Enabled !== 'true' ||
           node.configuration?.Nested?.Mode !== 'alternate' ||
           node.configuration?.Text !== 'true' ||
+          node.configuration?.run_policy !== 'always' ||
+          node.configuration?.parameters?.['Time step'] !== '0.002' ||
+          node.configuration?.parameters?.['Solver settings']?.['Solver kind'] !== 'direct' ||
           node.configuration_exposures.exposures[0].type !== 'bool' ||
           !node.configuration_exposures.exposures[0].input ||
           enabled !== 'true' || request.configuration_digest !== digest() ||
@@ -166,6 +174,9 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
+    const configured = page.getByRole('group', { name: 'Opened check', exact: true })
+    await expect(configured.locator('[data-handleid="output-0"]')).toBeVisible()
+    await expect(configured.getByText('Parameters', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Configure Opened check' }).click()
     const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
     const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
@@ -176,6 +187,23 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
       'true'
     )
+    await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Parameter name' }).fill('Time step')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Time step' }).fill('0.002')
+    await page.getByRole('button', { name: 'Add section', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Section name' }).fill('Solver settings')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
+    await page
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: 'Solver settings' }) })
+      .last()
+      .getByRole('button', { name: 'Add parameter', exact: true })
+      .click()
+    await page.getByRole('textbox', { name: 'Parameter name' }).fill('Solver kind')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Solver kind' }).fill('direct')
     await page.getByTitle('Expose Enabled as a graph input').click()
     await expect(enabled).toBeDisabled()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -184,6 +212,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(enabled).toBeChecked()
     await expect(enabled).toBeDisabled()
     await expect(mode).toHaveValue('alternate')
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue('0.002')
     await page.getByRole('button', { name: 'Back to graph' }).click()
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page.getByRole('button', { name: 'Download Graph', exact: true }).click()
@@ -191,6 +220,11 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Configure Opened check' })).toBeVisible()
+    await page.getByRole('button', { name: 'Configure Opened check' }).click()
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue('0.002')
+    await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
+    await expect(page.getByRole('textbox', { name: 'Solver kind' })).toHaveValue('direct')
+    await page.getByRole('button', { name: 'Back to graph' }).click()
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Validate graph', exact: true }).click()
     await expect(page.getByText('Workflow is valid',{exact:true})).toBeVisible()
