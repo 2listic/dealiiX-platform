@@ -18,7 +18,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
-- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Validate canvas connections against the published limits on input and output ports.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Validate canvas connections against published port limits. Dragging a selection input onto the canvas creates a connected dropdown with the accepted choices.
 
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Use the existing graph editor, palette and configuration panels with the workflow service. Submit the saved graph and display the backend's run status and logs.
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Show exposed parameter inputs on the parent CORAL node so they can be connected from the orchestrator graph.

@@ -17,6 +17,13 @@
 └──────────────────────────────────────────────┘
 ```
 
+## Build a group from the inside
+
+Choose **Add empty group** on the canvas, enter its name, then open the group.
+Add its nodes and connections there. Double-click the child handles you want
+to expose and choose **Back** to wire the group on the parent canvas. Groups
+can contain other groups and can be saved while empty.
+
 ## Header
 
 ### Name

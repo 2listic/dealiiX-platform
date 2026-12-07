@@ -27,6 +27,7 @@ export type InheritanceMetadata = {
 }
 
 export type Argument = {
+  choices?: string[]
   port_id?: string
   connection_type: ConnectionType
   name: string
@@ -37,6 +38,7 @@ export type Argument = {
 
 /** The four scalar types that can be exposed by a frontend parameter port. */
 export type ParameterPortType =
+  | 'selection'
   | 'string'
   | 'int'
   | 'unsigned int'
@@ -45,6 +47,7 @@ export type ParameterPortType =
 
 /** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
+  choices?: string[]
   path: string[]
   type: ParameterPortType
   input: boolean
@@ -125,6 +128,7 @@ export const nodeColors = {
 export const PARAMETER_FILE_COLOR = 'darkorange'
 
 export enum Type {
+  SELECTION = 'selection',
   ORCHESTRATOR_FILE = 'orchestrator::file',
   INT = 'int',
   UNSIGNED = 'unsigned',
@@ -197,6 +201,8 @@ export const isTypeCompatible = (
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
 export type StandardNodeDefinition = {
+  selection_source?: true
+  choices?: string[]
   stable_id?: string
   type: string
   arguments: Argument[]
@@ -341,6 +347,7 @@ export type NetworkEdges = {
  * For subgraph nodes in the protocol, use {@link SubGraphNodeDefinition}.
  */
 export type LeanStandardNode = {
+  choices?: string[]
   stable_id?: string
   type: string
   derived?: string[]
@@ -360,6 +367,7 @@ export type LeanStandardNode = {
  */
 export type SubGraphNodeDefinition = {
   group_ports?: { inputs: string[]; outputs: string[] }
+  group_bindings?: GroupBindings
   stable_id?: string
   type: string
   node_type: NodeType.NETWORK
@@ -376,6 +384,13 @@ export type SubGraphNodeDefinition = {
   position?: { x: number; y: number }
   is_valid?: boolean
 }
+
+export type GroupPortDirection = 'inputs' | 'outputs'
+
+export type GroupBindings = Record<
+  GroupPortDirection,
+  { node: string; port: string }[]
+>
 
 /**
  * Union of all node definition types that can be placed on the canvas —

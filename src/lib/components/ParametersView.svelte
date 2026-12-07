@@ -76,10 +76,13 @@
       )
       .map((exposure) => ({ ...exposure, path: [...exposure.path] }))
 
+    const choices = isSelectionParameter(leaf)
+      ? parameterSelectionOptions(parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {}, leaf)
+      : undefined
     const updated: ParameterExposure = {
       path: [...path],
-      type:
-        current?.type ??
+      ...(choices && { choices }),
+      type: choices ? 'selection' : current?.type ??
         (isBooleanParameter(leaf)
           ? 'bool'
           : parameterPortType(leaf.pattern_description)),

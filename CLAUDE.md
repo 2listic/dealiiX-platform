@@ -72,13 +72,9 @@ Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touche
 
 ## Data Flow & Protocols
 
-The application uses two JSON protocols to communicate with CORAL:
+The desktop discovers a workflow service through `describe`. Its registry publishes named input and output ports. The desktop saves and submits the canonical [workflow document](schemas/workflow-v1.schema.json). A backend adapter translates that document to its execution engine. The [v1 contract](schemas/workflow-contract-v1.md) defines discovery, named ports, validation and execution.
 
-1. **Registry Protocol** (`RegisteredNodes` type) - Defines available node types with their arguments, inputs/outputs, and metadata. Loaded at startup and used to populate the sidebar.
-
-2. **Network Protocol** (`Network` type) - Represents a computational graph with nodes and edges. Used for saving/loading projects and sending to CORAL for execution.
-
-Both are specified as JSON Schemas in `schemas/` (see `schemas/README.md`): `registry.schema.json`, `network.schema.json` (the saved form, with parameter handles), `network-execution.schema.json` (the materialized form a backend runs), `parameters.schema.json` and the shared `common.schema.json`. Vitest validates examples, fixtures, and materialized graphs against the schemas. The [register-only protocol mock](test_files/protocol-mock/README.md) exercises the existing local CORAL registration and graph import path in the CI test suite. Export, save, and graph submission can attach the synced registry identity for the selected execution location.
+The canvas and CORAL adapter also work with the [native registry](schemas/native-registry.schema.json) and [native network](schemas/network.schema.json). The positional examples below describe this representation.
 
 **Key conversion functions** in `src/lib/graph/graphParser.ts`:
 
@@ -144,6 +140,8 @@ Connection validation (`src/lib/graph/connectionsValidation.ts`) enforces type c
 The computational graph system connects nodes through edges, with strict type validation to ensure correct data flow.
 
 #### Node Structure
+
+The following positional conventions describe native CORAL data and canvas internals. Service discovery uses the [named port contract](schemas/workflow-contract-v1.md#discovery).
 
 Each node in the system has:
 

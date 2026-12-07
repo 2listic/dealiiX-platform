@@ -17,6 +17,7 @@
   import '@xyflow/svelte/dist/base.css'
   import {
     getEdgesSnapshot,
+    getNextNodeId,
     getNodes,
     getEdges,
     setNodes,
@@ -30,6 +31,8 @@
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
+  import { clearConnectedExposures, groupPortKey } from '../graph/groupExposure'
+  import { createNetworkNodeDefinition, isShareableGroupOutput } from '../graph/networkNode'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
     graphStackState,
@@ -45,7 +48,7 @@
     isTargetHandleConnected,
   } from '../graph/connectionsValidation'
   import { onDragOver, onDrop } from '../graph/dragAndDrop'
-  import { NodeType } from '../types/nodeTypes'
+  import { NodeType, type NodeDefinitions } from '../types/nodeTypes'
   import { returnNodeName } from '../graph/canvasNodeUtils'
   import EditIcon from './icons/EditIcon.svelte'
   import Button from './layout/Button.svelte'
@@ -79,7 +82,7 @@
   let canvasElement = $state<HTMLDivElement>()
   let connectStartParams: ConnectStartParams | null = null
   let connectedNodeDraft = $state<ConnectedNodeDraft | null>(null)
-  type SelectionSubgraphMode = 'create' | 'merge'
+  type SelectionSubgraphMode = 'empty' | 'create' | 'merge'
   let selectionSubgraphMode = $state<SelectionSubgraphMode>('create')
 
   const createNetworkNodeModalId = 'create-network-node'
@@ -179,10 +182,21 @@
     getModal(createNetworkNodeModalId)?.open()
   }
 
-  const createSubnetworkFromSelection = async (
+  const createSubnetwork = async (
     name: string,
     mode: SelectionSubgraphMode = 'create'
   ) => {
+    if (mode === 'empty') {
+      const bounds = canvasElement!.getBoundingClientRect()
+      const position = screenToFlowPosition({
+        x: bounds.left + bounds.width / 2,
+        y: bounds.top + bounds.height / 2,
+      })
+      const data = createNetworkNodeDefinition(name, [], [], new Map())
+      graphHistoryState.checkpoint()
+      addNode({ id: String(getNextNodeId()), type: NodeType.NETWORK, position, data })
+      return
+    }
     const result = await collapseSelectionToSubnetwork(name, mode)
     if (!result) return
     graphHistoryState.checkpoint()
@@ -249,6 +263,17 @@
     const node = getNode(connectStartParams.nodeId)
     if (!node) {
       console.warn('onconnectend: could not find node', connectStartParams)
+      connectStartParams = null
+      return
+    }
+    if (
+      connectStartParams.handleId &&
+      !isShareableGroupOutput(node.data as NodeDefinitions, connectStartParams.handleId) &&
+      Object.hasOwn(
+        graphStackState.getTopContext()?.lockedGroupPorts ?? {},
+        groupPortKey(node, connectStartParams.handleId)
+      )
+    ) {
       connectStartParams = null
       return
     }
@@ -343,13 +368,14 @@
       )
 
       addNode(newNode)
-      addEdge(
-        buildEdgeForNewNode(
-          connectedNodeDraft.connectStartParams,
-          newNode.id,
-          option.handleId
-        )
+      const edge = buildEdgeForNewNode(
+        connectedNodeDraft.connectStartParams,
+        newNode.id,
+        option.handleId
       )
+      addEdge(edge)
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), edge))
       clearConnectionCache()
 
       connectedNodeDraft = null
@@ -403,8 +429,13 @@
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
-    onconnect={() => {
+    onbeforeconnect={(connection) => {
       graphHistoryState.checkpoint()
+      return connection
+    }}
+    onconnect={(connection) => {
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), connection))
       clearConnectionCache()
       connectStartParams = null
     }}
@@ -424,6 +455,7 @@
   >
     <Panel position="bottom-left">
       <div class="graph-nav">
+        <button class="nav-button" onclick={() => openCreateSelectionNetworkModal('empty')}>Add empty group</button>
         {#if graphStackState.canGoBack}
           <button class="nav-button" onclick={() => loadParentGraph()}>
             Back
@@ -512,10 +544,11 @@
   modalId={createNetworkNodeModalId}
   title={selectionSubgraphMode === 'merge'
     ? 'Merge Subgraphs'
-    : 'Create Subgraph'}
+    : selectionSubgraphMode === 'empty' ? 'Add empty group' : 'Create Subgraph'}
+  registerName={selectionSubgraphMode !== 'empty'}
   submitText={selectionSubgraphMode === 'merge' ? 'Merge' : 'Create'}
   onCreate={(name) =>
-    createSubnetworkFromSelection(name, selectionSubgraphMode)}
+    createSubnetwork(name, selectionSubgraphMode)}
 />
 
 <style>

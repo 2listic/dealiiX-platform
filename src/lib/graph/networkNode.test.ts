@@ -32,6 +32,11 @@ import {
   createNetworkNodeDefinition,
   analyzeNetworkBoundary,
 } from './networkNode'
+import {
+  clearConnectedExposures,
+  explicitGroupExposure,
+  setGroupExposure,
+} from './groupExposure'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
 
 const makeCanvasNode = (
@@ -97,6 +102,34 @@ const protoEdgeToCanvas = (edge: {
 const STEP1_SUBGRAPH_IDS = new Set(['3', '5', '8', '10', '11'])
 
 describe('networkNode utilities', () => {
+  it('clears only the connected direction when a group port is wired internally', () => {
+    const data = defaultRegistry[
+      'Triangulation<2>::refine_global'
+    ] as unknown as StandardNodeDefinition
+    const source = setGroupExposure(
+      setGroupExposure(makeCanvasNode('5', data), 'input-0', 'in'),
+      'output-0',
+      'out'
+    )
+    const target = setGroupExposure(
+      makeCanvasNode('6', data),
+      'input-0',
+      'next'
+    )
+    const edge = makeEdge('5', 'output-0', '6', 'input-0')
+    const nodes = clearConnectedExposures([source, target], edge)
+    const exposed = explicitGroupExposure(nodes, [])
+
+    // Disconnecting later does not resurrect the previous exposure.
+    expect([...exposed]).toEqual([['5::input-0', 'in']])
+    const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
+    expect(group.group_ports).toEqual({ inputs: ['in'], outputs: [] })
+    expect(group.group_bindings).toEqual({
+      inputs: [{ node: '5', port: 'triangulation' }],
+      outputs: [],
+    })
+  })
+
   it('finds no boundary ports in an empty graph', () => {
     expect(analyzeNetworkBoundary([], [])).toMatchObject({
       argumentsArray: [],

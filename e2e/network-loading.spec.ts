@@ -38,9 +38,9 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
       reply({ __backend: { id: 'loading-test', version: 'test', operations: ['describe', 'migrate', 'validate', 'submit', 'status'],
         registry_digest: digest, configuration_digest: '' },
         int: { type: 'int', node_type: 'elementary_constructor', class_name: 'Loading fixture',
-          value: '0', arguments: [], inputs: [], outputs: [-1] },
+          value: '0', inputs: {}, outputs: { self: { name: 'self', type: 'int' } } },
         'fixture::Stage': { type: 'fixture::Stage', node_type: 'void_function',
-          arguments: [], inputs: [], outputs: [] },
+          inputs: {}, outputs: {} },
       })
     } else if (operation === 'validate') {
       const wait = setInterval(() => {

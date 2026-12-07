@@ -68,6 +68,12 @@ The desktop first discovers the backend with `backend exchange`.
 **Backend Settings** is enabled when the backend advertises `configure`.
 Saving sends the settings and their revision to the backend. A node’s gear
 edits the settings of that instance, which are saved with the workflow.
+
+Drag a selection input onto an empty part of the canvas to create and connect
+a dropdown with the choices accepted by that input. Changing the dropdown edits
+the node’s saved value. A selection can feed another input when every choice
+it offers is accepted there.
+
 **Import settings from file** opens the matching settings editor with a draft
 for review. Both settings dialogs also offer **Import from file**.
 Backend imports require a [settings document](schemas/backend-settings.schema.json)

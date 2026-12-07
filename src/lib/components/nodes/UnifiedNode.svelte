@@ -58,7 +58,6 @@
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
   import DualisticActivity from '../layout/DualisticActivity.svelte'
   import {
-    Handle,
     Position,
     useSvelteFlow,
     type NodeProps,
@@ -111,6 +110,7 @@
   import ExplosionIcon from '../icons/ExplosionIcon.svelte'
   import MarkIcon from '../icons/MarkIcon.svelte'
   import ParameterFilePorts from './ParameterFilePorts.svelte'
+  import GroupPortHandle from './GroupPortHandle.svelte'
   import {
     isParameterFileName,
     isParameterLeaf,
@@ -701,11 +701,13 @@
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
         >
-          <Handle
+          <GroupPortHandle
+            nodeId={id}
             id={`input-${index}`}
             type="target"
             position={Position.Left}
-            class={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            portType={inputPortTypes(i, index).join(' | ')}
+            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label">
@@ -726,14 +728,31 @@
           class="port-label output-port"
           style="grid-row: {(argumentPortRows.outputs[index] ?? index) + 1};"
         >
-          <Handle
+          <GroupPortHandle
+            nodeId={id}
             id={`output-${index}`}
             type="source"
             position={Position.Right}
-            class={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            portType={output?.types.join(' | ') ?? ''}
+            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
           />
           {#if output}
-            {#if selection}
+            {#if 'selection_source' in data && data.selection_source}
+              <select
+                class="output-choice nodrag"
+                aria-label={output.name}
+                value={valueForNode()}
+                onmousedown={(event) => event.stopPropagation()}
+                onchange={(event) => {
+                  graphHistoryState.checkpoint()
+                  updateNodeData(id, { value: event.currentTarget.value })
+                }}
+              >
+                {#each data.choices ?? data.arguments[i]?.choices ?? [] as choice (choice)}
+                  <option value={choice}>{choice}</option>
+                {/each}
+              </select>
+            {:else if selection}
               <select
                 class="output-choice nodrag"
                 aria-label={output.name}

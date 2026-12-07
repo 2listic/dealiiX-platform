@@ -6,8 +6,10 @@
  */
 
 import type { Connection, Edge, Node } from '@xyflow/svelte'
-import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
+import { getNodes, getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
 import {
+  acceptsSelection,
+  selectionDomain,
   getInputTypeAndName,
   getOutputTypeAndName,
   resolveInputArgument,
@@ -29,10 +31,23 @@ import {
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
 import { isConfigurationInput } from '../parameters/parameterPorts'
+import { graphStackState } from '../stores/graphStack.svelte'
+import { connectionPorts, groupPortKey } from './groupExposure'
+import { isShareableGroupOutput } from './networkNode'
 
 let connectionCache = new Map<string, boolean>()
 
 const isValidConnection = (connection: Connection | Edge): boolean => {
+  const locked = graphStackState.getTopContext()?.lockedGroupPorts
+  if (
+    locked &&
+    connectionPorts(connection).some(([id, handle]) => {
+      const node = getNodes().find((item) => item.id === id)
+      return node && Object.hasOwn(locked, groupPortKey(node, handle)) &&
+        !isShareableGroupOutput(node.data as NodeDefinitions, handle)
+    })
+  )
+    return false
   // Create a cache key from the connection
   const cacheKey = `${connection.source}-${connection.sourceHandle}-${connection.target}-${connection.targetHandle}`
   // Return cached result if available
@@ -79,6 +94,9 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     connectionCache.set(cacheKey, false)
     return false
   }
+  const accepted = selectionDomain(targetNode.data, targetHandle)
+  const offered = selectionDomain(sourceNode.data, sourceHandle)
+  if (accepted && !acceptsSelection(offered, accepted)) return false
   const targetParameter = parameterHandlePath(targetHandle)
   const sourceParameter = parameterHandlePath(sourceHandle)
   const outputArgument =
@@ -101,6 +119,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     targetParameter?.direction === 'input' &&
     !sourceParameter &&
     !outputArgument?.configuration_path &&
+    !offered &&
     sourceNode.data.node_type !== NodeType.ELEMENTARY_CONSTRUCTOR &&
     sourceNode.data.node_type !== NodeType.PRIMITIVE &&
     !isCanvasSubnetworkParameterOutput(sourceNode, sourceHandle)
@@ -150,7 +169,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     } expects ${expectedInputType?.toString()}, source provides ${sourceType?.toString()}`
   )
   const exact = isConfigurationInput(targetNode.data, targetHandle)
-  const isValid = sourceTypes.some((type) =>
+  const isValid = Boolean(accepted && offered) || (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) || sourceTypes.some((type) =>
     exact
       ? type === expectedInputType
       : isTypeCompatible(type, expectedInputType)

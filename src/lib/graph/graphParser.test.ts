@@ -51,6 +51,21 @@ describe('validateGraphData', () => {
   let graph: Network
   let graphNetworkNode: Network
 
+  it('loads a workflow-owned subgroup without a reusable registry entry', () => {
+    const subgroup = {
+      type: 'coral::Network',
+      node_type: NodeType.NETWORK as const,
+      name: 'Input preparation',
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      group_bindings: { inputs: [], outputs: [] },
+      value: { version: 1, author: '', date_time_utc: '', workflow: { nodes: {}, edges: {} } },
+    }
+    const [node] = nodesFromProtocolToFlow({ '85': subgroup })
+    expect(node.data).toMatchObject(subgroup)
+  })
+
   describe('graph structure validation', () => {
     it('throws when no graph data is provided', () => {
       expect(() => validateGraphData(null as unknown as Network)).toThrow(

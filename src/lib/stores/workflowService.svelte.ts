@@ -1,3 +1,4 @@
+import { canvasRegistry } from '../../../protocol/registry.mjs'
 import { editorDefinitions, editorSource, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
 import { bundledEditorRegistry, editorRegistry, setServiceRegistry } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
@@ -213,7 +214,7 @@ export const workflowService = {
       const stopProgress = bridge.subscribeRegistryProgress?.((batch) => {
         if (!paletteLoading || registry) return
         Object.assign(nodes, batch.nodes)
-        setServiceRegistry({ ...nodes, __backend: batch.backend })
+        setServiceRegistry(canvasRegistry({ ...nodes, __backend: batch.backend }))
       })
       try {
         await workflowService.refreshRegistry()
@@ -383,6 +384,7 @@ function acceptRegistry(document: RegistryDocument) {
     unavailableStatus = {}
     canvasRunState.clear()
   }
+  document = canvasRegistry(document)
   registry = document
   const skipped = setServiceRegistry(openSource ? editorDefinitions(openSource, document) : document)
   if (skipped.length)

@@ -6,6 +6,7 @@
     getNodesSnapshot,
     setNodes,
   } from '../../stores/nodes.svelte'
+  import { tick } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
@@ -49,7 +50,7 @@
     workflowService,
   } from '../../stores/workflowService.svelte'
 
-  const { fitView } = useSvelteFlow()
+  const { fitView, getInternalNode } = useSvelteFlow()
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
@@ -474,6 +475,32 @@
     }
   }
 
+  let elasticPending = $state(false)
+  const handleElasticLayout = async () => {
+    if (elasticPending || !getNodes().length) return
+    elasticPending = true
+    const nodes = getNodes()
+    const edges = getEdges()
+    const handles = new Map(nodes.flatMap(({ id }) => {
+      const bounds = getInternalNode(id)?.internals.handleBounds
+      return bounds ? [[id, bounds] as const] : []
+    }))
+    try {
+      const { applyElasticLayout } = await import('../../graph/elasticLayout')
+      const placedNodes = await applyElasticLayout(nodes, edges, handles)
+      if (getNodes() !== nodes || getEdges() !== edges) return
+      graphHistoryState.checkpoint()
+      setNodes(placedNodes)
+      await tick()
+      await fitView({ maxZoom: 1 })
+    } catch (error) {
+      console.error('Failed to apply elastic layout:', error)
+      toastState.add({ message: 'Failed to apply elastic layout', type: 'error' })
+    } finally {
+      elasticPending = false
+    }
+  }
+
   /**
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
@@ -732,6 +759,11 @@
         <SidebarGroupButtonItem
           label="Vertical"
           onclick={() => handleAutoLayout('TB')}
+        />
+        <SidebarGroupButtonItem
+          label="Elastic layout"
+          disabled={elasticPending}
+          onclick={handleElasticLayout}
         />
         <SidebarGroupButtonItem
           label="Undo"
