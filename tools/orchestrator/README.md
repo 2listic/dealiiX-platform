@@ -185,6 +185,43 @@ Python interpreter as `binary` to publish a reusable script node. Each instance
 selects a configured host, a relative `.py` path and a JSON array of argument
 strings. Omit fixed `argv` for this target.
 
+Slurm allocation settings come from the host. With host
+`mpi.coral_mode=application`, the backend allocates the selected Slurm tasks
+and runs CORAL once with its MPI support disabled. The application receives
+`DEALIIX_MPI_ENABLED` (`true` or `false`), `DEALIIX_MPI_PROCESSES` (the selected
+rank count, or `1` when disabled) and `DEALIIX_MPI_LAUNCHER` (the configured
+command). It owns the MPI launch and interprets the launcher's options.
+A workflow edge from port 0 (**Completed**) to port 0 (**After**) requires a
+successful predecessor. Independent stages can run concurrently. When both
+stages use the same Slurm connection, the orchestrator can submit them together
+with `afterok` if the upstream stage has no declared outputs. A stage with
+declared outputs must finish the orchestrator's file checks before its
+dependents are submitted.
+
+`pause RUN_ID` stops admission of new stages. Running stages finish,
+including output checks. For pending Slurm jobs it uses `scontrol hold` and
+waits for confirmation before reporting `scheduling.state: paused`. Jobs that
+start before Slurm accepts the hold are treated as running and allowed to
+finish. `resume RUN_ID` releases the orchestrator's holds with `scontrol release`
+and continues the same workflow without rerunning completed stages. Slurm
+retains the job ID and dependencies. Queue priority and projected start
+time follow cluster policy. Cancellation remains available while paused.
+
+Each run has a private orchestration record with the network, root configuration,
+effective inputs, invocation and node states. Each stage gets its own execution
+directory on the target, where it writes logs and outputs. The CLI mirrors CORAL
+touch markers and emits its own stage markers. Standalone parameter files are
+written from the node's effective tree. In saved CORAL graphs, marked parameter
+files are copied from the target and simple JSON or PRM bindings are resolved
+within each graph level. CORAL child graphs already materialized by another
+client can be submitted directly.
+
+The run-time messages are provisional. The detached worker survives the client
+exiting. Slurm keeps jobs already submitted if the desktop shuts down, and the
+prototype does not resume the worker after an OS restart. Bindings through
+CORAL subnetwork boundaries and automatic filesystem discovery are follow-up
+work.
+
 ## Declared files
 
 The palette includes **LocalFile** and **RemoteFile**. Add one to the root
@@ -224,6 +261,83 @@ select one explicitly.
 - `workflowdir` uses the collection configured on the execution host.
   Published outputs use the same overwrite setting as `workdir`.
 - `auto` chooses `rundir` for a Parameters output and `workdir` otherwise.
+
+### File references
+
+In a delegated graph, choose **Use connected File…** on a string literal.
+A named input such as `settings` yields `{input:settings}` and follows
+the connected File across path changes. See the [desktop example](../../docs/parameter-files-in-runs.md).
+
+| Placeholder | Resolved value |
+| --- | --- |
+| `{input:inputs/file.csv}` | The path of the connected input File with declared path `inputs/file.csv`. |
+| `{input_dir:inputs/file.csv}` | The parent directory of that connected input. |
+| `{output:solution.vtu}` | The fresh output path inside the current stage's run directory. |
+
+Use these placeholders in executable arguments, parameter values or delegated
+CORAL string literals. An input reference matches the relative path of a File
+connected to the current stage. An output reference matches the relative path
+declared for the current stage, for example `{output:bulk-grid.vtk}`. Before
+launch, the Python backend substitutes the absolute path in that stage’s run
+directory. Outputs declared by the executable or delegated workflow are
+available as references even when they have no downstream File connection.
+
+A producer writes to its stage directory. Consumers receive the published path
+for a permanent output. A generated file can be shared directly among stages
+on the same execution host. Use **Transfer** to copy it to a different path or
+host. Use `{outputs.name}` in an executable’s declared `argv` to refer to an
+output by port ID. The editor stores these references in the corresponding
+[configuration value](../../README.md#elementary-values-and-connections).
+
+Validation checks required external inputs and verifies that the producer and
+consumer relationships are acyclic. Inputs with a producer are checked before
+their consumers run. A missing optional file is allowed. A required output
+must be created even if the program exits with code zero. If it is missing,
+the stage fails and stages depending on it are cancelled.
+
+The default stage policy `always` runs the program. Set `run_policy` to
+`if_missing` to reuse a successful stage with permanent outputs. The required
+outputs must be readable and their SHA-256 digests must match the run record.
+The stage fingerprint includes declared input contents, effective parameters,
+programs, arguments and target settings. Runs with `rundir` outputs execute
+every time. A permanent output with no matching record is preserved and a
+new publication to its path fails unless its File explicitly enables `overwrite`.
+
+For a multi-file result, set every output File of a stage to `workdir`
+and give them the same relative `workdir_collection` (for example,
+`virtual-human-cache/liver-grid`). The stage runs in a fresh
+`{workdir}/<collection>/<run-id>/<stage-id>/`. The backend retains the
+complete directory, including meshes referenced by a parameter deck, VTK
+pieces and partitioned checkpoints. A successful `if_missing` match binds
+consumers to the original generation after verifying its directory digest.
+Older input variants remain reusable. A blank collection uses the ordinary
+single-file publication and overwrite settings.
+
+`replay` uses the saved execution plan and effective parameter documents from
+a successful run. The original target and files must still be accessible.
+Changed declared inputs or executable bytes fail the affected stage before it
+starts. The original permanent-output policy applies. An `exclusive` stage
+waits for other active stages in the workflow to finish and runs alone. The
+status names that wait separately from graph dependencies.
+
+## Transfer files
+
+Connect **LocalFile** or **RemoteFile** to the **Source file** port of a
+**Transfer** node. Connect the **Destination file** port to another
+**LocalFile** or **RemoteFile**. For example, a Slurm stage can produce a
+`RemoteFile` in its run directory, and a transfer can copy it to a
+`LocalFile` in `workdir` for later use.
+
+Copies on the same machine use `cp` when both endpoints are local or share
+one SSH connection. Copies between local and remote use `scp`. Between
+different SSH connections the orchestrator streams
+directly from the source connection into the destination connection through
+a pipe, without staging a local file. Each connection uses its configured
+port, user, identity and verified host key. The stream passes through the
+orchestrator, so the remote hosts need no SSH access to each other. Transfers
+run independently of the scheduler used by the producing stage. A destination is checked and published like any other
+stage output. The copy cannot replace an existing permanent file. Set the
+transfer's `run_policy` to `if_missing` to reuse a valid permanent copy.
 
 ## Contract review
 
