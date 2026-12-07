@@ -387,6 +387,8 @@ function acceptRegistry(document: RegistryDocument) {
   document = canvasRegistry(document)
   registry = document
   const skipped = setServiceRegistry(openSource ? editorDefinitions(openSource, document) : document)
+  for (const [target, reason] of Object.entries(document.__backend.unavailable_targets ?? {}))
+    toastState.add({ message: `Discovery skipped ${target}: ${reason}`, type: 'warning' })
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,

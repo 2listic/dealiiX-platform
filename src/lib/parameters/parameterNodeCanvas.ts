@@ -6,10 +6,11 @@
 
 import type { ParameterTree } from '../types/parameterTypes'
 import type { Edge, Node } from '@xyflow/svelte'
-import type { GroupPortDirection, InstanceFilePort, NodeDefinitions, ParameterExposure, StandardNodeDefinition } from '../types/nodeTypes'
+import type { GroupPortDirection, InstanceFilePort, NodeDefinitions, ParameterExposure, RunCondition, StandardNodeDefinition } from '../types/nodeTypes'
 import { getEdges, getNodes, setEdges, setNodes } from '../stores/nodes.svelte'
 import { graphHistoryState, graphStackState } from '../stores/graphStack.svelte'
-import { createCustomEdge } from '../graph/canvasNodeUtils'
+import type { SelectionValue } from './selectionValue'
+import { acceptsSelection, createCustomEdge, selectionDomain } from '../graph/canvasNodeUtils'
 import { clearConnectionCache } from '../graph/connectionsValidation'
 import { getGroupExposure, groupPortKey, instanceFilePortKey, setGroupExposure } from '../graph/groupExposure'
 import { edgeHandle, parameterHandle, parameterHandlePath } from '../graph/handleIds'
@@ -87,6 +88,33 @@ export const setNodeParameterExposures = (
   clearConnectionCache()
 }
 
+/** Check an edited domain against each existing consumer or producer. */
+export function checkSelectionConnections(node: Node, handle: string, choices: string[]): void {
+  const output = handle.startsWith('output-') || handle.startsWith('parameter-output-')
+  const previous = selectionDomain(node.data as NodeDefinitions, handle)
+  const compatible = (other: string[] | undefined) =>
+    other && (output ? acceptsSelection(choices, other) : acceptsSelection(other, choices))
+  const side = output ? 'source' : 'target'
+  const peer = output ? 'target' : 'source'
+  for (const edge of getEdges()) {
+    if (edge[side] !== node.id || edgeHandle(edge, side) !== handle) continue
+    const target = getNodes().find(item => item.id === edge[peer])
+    if (!target || !compatible(selectionDomain(target.data as NodeDefinitions, edgeHandle(edge, peer))))
+      throw new Error('These choices are incompatible with a connected port.')
+  }
+  if (graphStackState.getTopContext()?.lockedGroupPorts?.[groupPortKey(node, handle)] &&
+      !compatible(previous))
+    throw new Error('Disconnect the port on the parent canvas before changing its domain.')
+}
+
+export function saveSelectionValue(node: Node, selection: SelectionValue): void {
+  checkSelectionConnections(node, 'output-0', selection.choices)
+  graphHistoryState.checkpoint()
+  setNodes(getNodes().map(item => item.id === node.id
+    ? { ...item, data: { ...item.data, ...selection } } : item))
+  clearConnectionCache()
+}
+
 type FilePortUpdate = Pick<StandardNodeDefinition, 'file_inputs' | 'file_outputs' | 'arguments' | 'inputs' | 'outputs'>
 
 const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
@@ -110,11 +138,16 @@ export function filePortRemovalImpact(nodeId: string, direction: GroupPortDirect
 export const saveNodeConfiguration = (
   nodeId: string,
   configuration: ParameterTree,
-  filePorts?: FilePortUpdate
+  filePorts?: FilePortUpdate,
+  exposures?: ParameterExposure[],
+  runWhen?: RunCondition | null
 ): void => {
   const previous = getNodes().find((node) => node.id === nodeId)
   if (!previous) return
   let next: Node = { ...previous, data: { ...previous.data, configuration } }
+  if (runWhen === null) delete next.data.run_when
+  else if (runWhen) next.data.run_when = runWhen
+  if (exposures) next.data.configuration_exposures = { exposures }
   const changes = new Map<string, string | undefined>()
   if (filePorts) {
     const updated = { ...next.data, ...filePorts } as NodeDefinitions
@@ -138,8 +171,9 @@ export const saveNodeConfiguration = (
 
   graphHistoryState.checkpoint()
   setNodes(getNodes().map((node) => node.id === nodeId ? next : node))
-  if (changes.size) {
+  if (changes.size || exposures) {
     setEdges(getEdges().flatMap((edge) => {
+      if (exposures && isStale(edge, nodeId, exposures)) return []
       const source = edgeHandle(edge, 'source')
       const target = edgeHandle(edge, 'target')
       const sourceHandle = edge.source === nodeId && changes.has(source) ? changes.get(source) : source
@@ -149,7 +183,7 @@ export const saveNodeConfiguration = (
       return [{ ...edge, ...createCustomEdge({ source: edge.source, target: edge.target, sourceHandle, targetHandle }) }]
     }))
   }
-  if (filePorts) clearConnectionCache()
+  if (filePorts || exposures) clearConnectionCache()
 }
 
 const isStale = (

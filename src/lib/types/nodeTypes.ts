@@ -34,6 +34,7 @@ export type Argument = {
   connection_type: ConnectionType
   name: string
   type: Type
+  min_connections?: number
   max_connections?: number | null
   configuration_path?: string[]
 } & InheritanceMetadata
@@ -55,6 +56,14 @@ export type ParameterFileMetadata = {
   exposures: ParameterExposure[]
 }
 
+/** Syntax offered by the adapter for file references in child workflows. */
+export type FileReferenceTemplates = {
+  file_type: string
+  inputs: string
+  outputs: string
+  input_directory?: string
+  declared_outputs?: Record<string, string>
+}
 /** An instance file port with a fixed path or a path supplied by a File node. */
 export type InstanceFilePort = string | { id: string }
 export type InstanceFilePorts = {
@@ -202,10 +211,21 @@ export const isTypeCompatible = (
  * Contains complete metadata for rendering and wiring the node on the canvas.
  * Stored in {@link RegisteredNodes}, keyed by node type identifier.
  */
+export type RunCondition = { path: string[]; equals: string }
+
+export type ParameterFileGenerator = {
+  template_port: string
+  output_port: string
+  default_filename: string
+  defaults: ParameterTree
+}
+
 export type StandardNodeDefinition = {
+  parameter_file?: ParameterFileGenerator
+  supports_run_when?: boolean
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
-  run_when?: { path: string[]; equals: string }
+  run_when?: RunCondition
   selection_source?: true
   choices?: string[]
   stable_id?: string
@@ -243,6 +263,7 @@ export type StandardNodeDefinition = {
   configuration_exposures?: ParameterFileMetadata
   parameter_resource?: string
   configuration_exposable?: boolean
+  file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
   hidden?: boolean
 } & InheritanceMetadata
@@ -354,7 +375,7 @@ export type NetworkEdges = {
 export type LeanStandardNode = {
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
-  run_when?: { path: string[]; equals: string }
+  run_when?: RunCondition
   choices?: string[]
   stable_id?: string
   type: string
@@ -374,6 +395,8 @@ export type LeanStandardNode = {
  * Stored in {@link RegisteredSubGraphNodes}, keyed by node name.
  */
 export type SubGraphNodeDefinition = {
+  supports_run_when?: boolean
+  run_when?: RunCondition
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
   group_ports?: { inputs: string[]; outputs: string[] }
@@ -384,6 +407,7 @@ export type SubGraphNodeDefinition = {
   configuration?: ParameterTree
   parameter_resource?: string
   configuration_exposable?: boolean
+  file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
   hidden?: boolean
   value: Network

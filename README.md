@@ -87,8 +87,9 @@ the same menu.
   inputs and reusable stages in green. **Run new job** submits the open graph.
   **Replay** uses the saved graph from the original run. The job table shows
   state, logs and per-node status.
-- Use a node's gear to edit or expose a configuration entry. Open a CORAL
-  subnetwork to edit its parameter files. Free exposed inputs appear on the
+- Use a node's gear to edit or expose a configuration entry. Inside a CORAL
+  subnetwork, a string can select a File connected to the parent stage.
+  See [Use a parameter file in a workflow](docs/parameter-files-in-runs.md). Free exposed inputs appear on the
   parent stage and can be connected from the orchestrator graph.
 - On a VTK File or string node, the cube button opens the dataset in the
   configured visualizer using a path relative to its shared data directory.

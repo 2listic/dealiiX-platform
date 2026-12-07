@@ -572,6 +572,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         outputs: data.outputs,
         value: networkNodeData.value,
         ...(data.configuration && { configuration: data.configuration }),
+        ...(data.run_when && { run_when: data.run_when }),
         position: obj.position,
       }
     } else {

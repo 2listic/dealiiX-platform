@@ -20,12 +20,13 @@ vi.mock('../stores/nodes.svelte', () => ({
 }))
 vi.mock('../stores/graphStack.svelte', () => ({
   graphHistoryState: { checkpoint: () => checkpoint() },
+  graphStackState: { getTopContext: () => undefined },
 }))
 vi.mock('../graph/connectionsValidation', () => ({
   clearConnectionCache: () => clearConnectionCache(),
 }))
 
-const { saveNodeConfiguration, setNodeParameterExposures, staleParameterEdges } = await import(
+const { saveSelectionValue, saveNodeConfiguration, setNodeParameterExposures, staleParameterEdges } = await import(
   './parameterNodeCanvas'
 )
 
@@ -112,6 +113,22 @@ describe('setNodeParameterExposures', () => {
     expect(checkpoint).not.toHaveBeenCalled()
     expect(clearConnectionCache).not.toHaveBeenCalled()
   })
+})
+
+it('checks all choices against each connected input before saving a selector', () => {
+  const position = { x: 0, y: 0 }
+  const offered = ['4', '5']
+  const selector = { id: 'source', position, data: { selection_source: true, choices: offered,
+    value: '5', arguments: [{ type: 'selection', choices: ['first', 'second'] }], outputs: [0] } }
+  nodes = [selector, ...[['4', '5', '6'], offered].map((choices, i) => ({
+    id: String(i), position, data: { inputs: [0], arguments: [{ type: 'selection', choices }] },
+  }))]
+  edges = nodes.slice(1).map(target => ({ id: target.id, source: selector.id, target: target.id }))
+  expect(() => saveSelectionValue(selector, { choices: ['4', '6'], value: '4' })).toThrow('incompatible')
+  expect(nodes[0]).toBe(selector)
+  saveSelectionValue(selector, { choices: ['5', '4'], value: '4' })
+  expect(nodes[0].data).toEqual({ ...selector.data, choices: ['5', '4'], value: '4' })
+  expect(edges).toHaveLength(2)
 })
 
 it('removes only the selected file ports and keeps later wires connected to the same files', () => {

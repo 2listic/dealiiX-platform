@@ -1,11 +1,14 @@
 <script lang="ts">
   import Button from './layout/Button.svelte'
+  import RunConditionFields from './RunConditionFields.svelte'
+  import SelectionFields from './SelectionFields.svelte'
+  import { parameterHandle } from '../graph/handleIds'
   import ParametersView from './ParametersView.svelte'
   import { parameterNodeEditorState, type FilePortField } from '../stores/parameterNodeEditor.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
-  import { filePortRemovalImpact, primitiveInputReadOnly, staleParameterEdges } from '../parameters/parameterNodeCanvas'
+  import { checkSelectionConnections, filePortRemovalImpact, primitiveInputReadOnly, staleParameterEdges } from '../parameters/parameterNodeCanvas'
   import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
   import { getNodes } from '../stores/nodes.svelte'
   import type { StandardNodeDefinition } from '../types/nodeTypes'
@@ -14,7 +17,7 @@
   import { workflowService } from '../stores/workflowService.svelte'
 
   let document = $derived(parameterNodeEditorState.document)
-  let readOnly = $derived(document?.kind === 'resource' && !document.writable)
+  let readOnly = $derived(document?.kind === 'resource' ? !document.writable : document?.generator?.loading)
   let node = $derived(getNodes().find((node) => node.id === document?.nodeId))
   let elementary = $derived(
     document?.kind === 'configuration' && node
@@ -78,9 +81,23 @@
   }
 
   const changeExposures = async (
-    next: ParameterExposure[]
+    next: ParameterExposure[],
+    withParameterEdit = false
   ): Promise<boolean> => {
     if (!document) return false
+    if (node) {
+      for (const exposure of next) {
+        if (exposure.type !== 'selection' || !exposure.choices) continue
+        const previous = document.exposures.find(item =>
+          item.path.length === exposure.path.length && item.path.every((part, i) => part === exposure.path[i]))
+        if (previous?.type === 'selection' && previous.choices?.length === exposure.choices.length &&
+            previous.choices.every(choice => exposure.choices?.includes(choice))) continue
+        for (const direction of ['input', 'output'] as const) {
+          if (exposure[direction])
+            checkSelectionConnections(node, parameterHandle(direction, exposure.path), exposure.choices)
+        }
+      }
+    }
     const removed = staleParameterEdges(document.nodeId, next).length
     if (
       removed > 0 &&
@@ -92,7 +109,7 @@
     ) {
       return false
     }
-    parameterNodeEditorState.updateExposures(next)
+    parameterNodeEditorState.updateExposures(next, withParameterEdit)
     return true
   }
 
@@ -113,10 +130,18 @@
 
 <div class="parameter-editor">
   {#if document}
+    {#if document.kind === 'configuration' && document.generator}
+      <section class="file-ports" aria-label="Parameter file destination">
+        <h3>Parameter file destination</h3>
+        <code>{document.generator.destination}</code>
+        {#if document.generator.loading}<p>Reading template…</p>{/if}
+        {#if document.generator.notice}<p>{document.generator.notice}</p>{/if}
+      </section>
+    {/if}
     {#if document.kind === 'configuration' && document.filePorts}
       <section class="file-ports" aria-label="File ports">
         <h3>File ports</h3>
-        <p>{document.filePorts.file_outputs
+        <p>{(document.filePorts.file_outputs || document.generator)
           ? 'Connect each port to a File node on the canvas to set its path.'
           : 'Add file paths in argument order, then connect a File node to each input.'}</p>
         <div class="file-port-lists">
@@ -168,7 +193,14 @@
         </div>
       </section>
     {/if}
+    {#if document.kind === 'configuration' && document.runWhen !== undefined}
+      <RunConditionFields condition={document.runWhen} parameters={document.parameters}
+        exposures={document.exposures} onchange={parameterNodeEditorState.setRunCondition} />
+    {/if}
     <div class="editor-content">
+      {#if document.kind === 'configuration' && document.selection}
+        <SelectionFields selection={document.selection} onEdit={() => parameterNodeEditorState.markEdited()} />
+      {:else}
       <ParametersView
         parameters={document.parameters}
         {readOnly}
@@ -186,6 +218,7 @@
         onChange={(next) => parameterNodeEditorState.replaceParameters(next)}
         onEdit={() => parameterNodeEditorState.markEdited()}
       />
+      {/if}
     </div>
     <div class="editor-footer">
       <div class="editor-actions">

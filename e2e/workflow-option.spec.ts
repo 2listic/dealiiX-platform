@@ -103,9 +103,9 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     const option = page.getByRole('group', { name: 'Option', exact: true })
     const checked = option.getByRole('checkbox', { name: 'Toggle Option' })
     await expect(checked).toBeChecked()
-    await expect(
-      option.getByRole('button', { name: 'Configure Option' })
-    ).toHaveCount(0)
+    await option.getByRole('button', { name: 'Configure Option' }).click()
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await expect(checked).toBeChecked()
     await option.getByTitle('Toggle Option').click()
     await expect(checked).not.toBeChecked()
     await choose('Layout', 'Undo')

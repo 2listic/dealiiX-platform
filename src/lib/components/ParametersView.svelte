@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SelectionFields from './SelectionFields.svelte'
+  import { validateSelection, type SelectionValue } from '../parameters/selectionValue'
   import Button from './layout/Button.svelte'
   import ToggleSwitch from './layout/ToggleSwitch.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
@@ -44,7 +46,8 @@
     primitiveValue?: { type: ParameterPortType; connected: boolean; value?: string | number | boolean }
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
-      _exposures: ParameterExposure[]
+      _exposures: ParameterExposure[],
+      _withParameterEdit?: boolean
     ) => boolean | Promise<boolean>
   }
 
@@ -83,7 +86,7 @@
 
     const choices = isSelectionParameter(leaf)
       ? parameterSelectionOptions(parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {}, leaf)
-      : undefined
+      : current?.choices
     const updated: ParameterExposure = {
       path: [...path],
       ...(choices && { choices }),
@@ -139,6 +142,37 @@
   const editorId = $props.id()
   const sectionModalId = `${editorId}-parameter-section-modal`
   const sectionErrorId = `${sectionModalId}-error`
+  const selectionModalId = `${editorId}-selection-input`
+  let selectionInput = $state<SelectionValue>({ choices: [], value: '' })
+  let selectionPath: string[] = []
+  let selectionError = $state('')
+
+  function editSelectionInput(path: string[], leaf: ParameterLeaf) {
+    const current = exposureAt(path)
+    selectionPath = path
+    selectionInput = { choices: [...(current?.choices ?? [leaf.value])], value: leaf.value }
+    selectionError = ''
+    getModal(selectionModalId)?.open()
+  }
+
+  async function applySelectionInput() {
+    try {
+      validateSelection(selectionInput)
+      const current = exposureAt(selectionPath)
+      const next = exposures.filter(item => item !== current)
+      next.push({ path: selectionPath, type: 'selection', input: true,
+        output: current?.output ?? false, choices: [...selectionInput.choices] })
+      if (!(await onExposureChange?.(next, true))) return
+      const updated = $state.snapshot(parameters)
+      const parent = parameterTreeAtPath(updated, selectionPath.slice(0, -1))
+      const leaf = parent?.[selectionPath[selectionPath.length - 1]]
+      if (isParameterLeaf(leaf)) leaf.value = selectionInput.value
+      setParameters(updated)
+      getModal(selectionModalId)?.close()
+    } catch (error) {
+      selectionError = error instanceof Error ? error.message : String(error)
+    }
+  }
   const isWithin = (path: string[], prefix: string[]) =>
     prefix.length <= path.length &&
     prefix.every((key, index) => key === path[index])
@@ -297,7 +331,7 @@
           {@const exposure = exposureAt([...path, key])}
           {@const primitiveInput = primitiveValue && path.length === 0 && key === 'value'}
           {@const inputLocked = readOnly || (primitiveInput ? primitiveValue?.connected : Boolean(exposure?.input))}
-          {@const inputType = isSelectionParameter(val)
+          {@const inputType = isSelectionParameter(val) || exposure?.type === 'selection'
             ? 'selection'
             : isBooleanParameter(val) || exposure?.type === 'bool'
               ? 'bool'
@@ -345,7 +379,7 @@
                     onchange={(event) => updateBoolean(val, event)}
                   />
                 {:else if inputType === 'selection'}
-                  {@const options = parameterSelectionOptions(tree, val)}
+                  {@const options = exposure?.choices ?? parameterSelectionOptions(tree, val)}
                   <select
                     value={val.value}
                     disabled={inputLocked}
@@ -410,6 +444,10 @@
                   />
                 {/if}
               </div>
+            {/if}
+            {#if canAdd && onExposureChange && !isSelectionParameter(val)}
+              <button type="button" class="duplicate-btn" aria-label={`Configure selection input for ${key}`}
+                onclick={() => editSelectionInput([...path, key], val)}>Selection input…</button>
             {/if}
             {#if canAdd}
               <button
@@ -482,6 +520,16 @@
     {@render renderTree(parameters, 0, [])}
   </div>
 </div>
+
+<Modal id={selectionModalId} size="sm">
+  <h2>Configure selection input</h2>
+  <SelectionFields selection={selectionInput} />
+  {#if selectionError}<p role="alert">{selectionError}</p>{/if}
+  <div class="section-actions">
+    <Button onclick={() => getModal(selectionModalId)?.close()}>Cancel</Button>
+    <Button variant="action" onclick={applySelectionInput}>Apply selection</Button>
+  </div>
+</Modal>
 
 <Modal id={sectionModalId} size="sm">
   <form class="section-modal" onsubmit={confirmSectionName}>

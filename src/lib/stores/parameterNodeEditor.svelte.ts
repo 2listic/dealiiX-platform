@@ -9,10 +9,12 @@ import {
   type InstanceFilePorts,
   type NodeDefinitions,
   type ParameterExposure,
+  type RunCondition,
 } from '../types/nodeTypes'
 import { withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 import {
   saveNodeConfiguration,
+  saveSelectionValue,
   setNodeParameterExposures,
 } from '../parameters/parameterNodeCanvas'
 import { getNodes } from './nodes.svelte'
@@ -20,6 +22,11 @@ import { workflowService } from './workflowService.svelte'
 import type { ParameterSource } from '../types/executionService'
 
 import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
+
+import { conditionFields, validateRunCondition } from '../parameters/runCondition'
+import { validateSelection, type SelectionValue } from '../parameters/selectionValue'
+
+import { explicitParameters, generatorFiles, inheritedParameters } from '../parameters/parameterGenerator'
 
 type ParameterDocument = {
   nodeId: string
@@ -39,11 +46,15 @@ type ResourceDocument = ParameterDocument & {
 type ConfigurationDocument = ParameterDocument & {
   kind: 'configuration'
   name: string
+  runWhen?: RunCondition | null
+  generator?: { destination: string; defaults: ParameterTree; overrides: ParameterTree; notice: string; loading: boolean }
+  selection?: SelectionValue
   configurationExposable?: boolean
   openSections: string[][]
   filePorts?: InstanceFilePorts
   requiredInputs?: InstanceFilePort[]
   editedFilePorts?: boolean
+  pendingExposures?: boolean
 }
 
 export type FilePortField = 'file_inputs' | 'file_outputs'
@@ -92,6 +103,10 @@ export const parameterNodeEditorState = {
       ...result,
     }
   },
+  openSelection(name: string, nodeId: string, choices: string[], value: string): void {
+    document = { kind: 'configuration', name, nodeId, selection: { choices, value },
+      parameters: {}, openSections: [], exposures: [], edited: false, saving: false }
+  },
   openConfiguration(
     name: string,
     parameters: ParameterTree,
@@ -112,7 +127,8 @@ export const parameterNodeEditorState = {
       return arg?.type === 'orchestrator::file' && (arg.port_id ?? arg.name) === 'Input files'
     })
     const instanceInputs = node && 'file_inputs' in node ? node.file_inputs : undefined
-    const filePorts = delegated || acceptsOrderedInputs || orderedInputs?.length
+    const generator = registered && 'parameter_file' in registered ? registered.parameter_file : undefined
+    const filePorts = generator || delegated || acceptsOrderedInputs || orderedInputs?.length
       ? {
           file_inputs: $state.snapshot(instanceInputs ?? orderedInputs ?? []),
           ...(delegated && { file_outputs: $state.snapshot(delegated.file_outputs ?? []) }),
@@ -123,6 +139,8 @@ export const parameterNodeEditorState = {
       name,
       nodeId,
       configurationExposable,
+      runWhen: node && 'run_when' in node && node.run_when
+        ? $state.snapshot(node.run_when) : registered?.supports_run_when ? null : undefined,
       filePorts,
       requiredInputs: delegated ? undefined : orderedInputs,
       openSections: template ? openSections(template) : [],
@@ -135,13 +153,44 @@ export const parameterNodeEditorState = {
       edited: false,
       saving: false,
     }
+    if (generator && node) {
+      const { template: source, destination } = generatorFiles(nodeId, generator)
+      const overrides = parameters.parameters
+      const defaults = source ? {} : $state.snapshot(generator.defaults)
+      const view = document
+      view.generator = { destination, defaults, overrides: isParameterTree(overrides) ? overrides : {},
+        notice: '', loading: false }
+      const apply = (tree: ParameterTree) => {
+        if (document !== view || !view.generator) return
+        view.generator.defaults = tree
+        view.parameters.parameters = inheritedParameters(tree, view.generator.overrides)
+      }
+      apply(defaults)
+      if (source) {
+        if (source.resource && !source.produced && (!source.target || source.target === 'auto' || source.target === node.type.split('::').at(-1))
+            && workflowService.operations.includes('read_parameters')) {
+          view.generator.loading = true
+          void workflowService.readParameters(node.type, source.resource).then(reply => apply(reply.parameters))
+            .catch(error => { if (view.generator) view.generator.notice = String(error) })
+            .finally(() => { if (view.generator) view.generator.loading = false })
+        } else {
+          view.generator.notice = 'Template resolved by the backend at execution. Edit explicit overrides here.'
+        }
+      }
+    }
   },
-  updateExposures(exposures: ParameterExposure[]): void {
+  updateExposures(exposures: ParameterExposure[], withParameterEdit = false): void {
     if (!document) return
     document.exposures = exposures.map((exposure) => ({
       ...exposure,
       path: [...exposure.path],
     }))
+    // A user-defined selection port and its configuration leaf must be saved together.
+    if (document.kind === 'configuration' && (withParameterEdit || document.pendingExposures)) {
+      document.pendingExposures = true
+      document.edited = true
+      return
+    }
     // Through the nodes store, which holds the graph level the editor was
     // opened from: the canvas is unmounted while the editor is open.
     setNodeParameterExposures(
@@ -156,7 +205,7 @@ export const parameterNodeEditorState = {
     if (document?.kind !== 'configuration' || !document.filePorts) return
     const ports = document.filePorts[field]
     if (!ports) return
-    const alias = document.filePorts.file_outputs !== undefined
+    const alias = document.generator !== undefined || document.filePorts.file_outputs !== undefined
     if (!id.trim()) throw new Error('Enter a file name.')
     if (alias && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) {
       throw new Error('Use letters, digits or underscores, starting with a letter or underscore.')
@@ -190,6 +239,11 @@ export const parameterNodeEditorState = {
     document.editedFilePorts = true
     document.edited = true
   },
+  setRunCondition(condition: RunCondition | null): void {
+    if (document?.kind !== 'configuration' || document.runWhen === undefined) return
+    document.runWhen = condition
+    document.edited = true
+  },
   replaceParameters(parameters: ParameterTree): void {
     if (!document) return
     document.parameters = parameters
@@ -211,22 +265,51 @@ export const parameterNodeEditorState = {
           $state.snapshot(document.parameters)
         )
         document.revision = updated.revision
+      } else if (document.selection) {
+        const node = getNodes().find(item => item.id === document?.nodeId)
+        const selection = $state.snapshot(document.selection)
+        validateSelection(selection)
+        if (node) saveSelectionValue(node, selection)
       } else {
         const current = getNodes().find((node) => node.id === document?.nodeId)
         const ports = document.editedFilePorts ? $state.snapshot(document.filePorts) : undefined
         const definition = ports && typeof current?.data.type === 'string'
           ? withInstanceFilePorts(getNodeData(current.data.type), ports)
           : undefined
+        const condition = $state.snapshot(document.runWhen)
+        if (condition) validateRunCondition(condition, conditionFields(document.parameters, document.exposures))
+        const configuration = $state.snapshot(document.parameters)
+        if (document.generator && isParameterTree(configuration.parameters)) {
+          const generator = document.generator
+          configuration.parameters = explicitParameters(configuration.parameters, generator.defaults, generator.overrides)
+          // An exposed leaf needs a value even if it matches its template.
+          for (const { path } of document.exposures) {
+            if (path[0] !== 'parameters') continue
+            let target = configuration.parameters
+            let source = document.parameters.parameters as ParameterTree
+            for (const [index, key] of path.slice(1).entries()) {
+              if (index === path.length - 2) target[key] = $state.snapshot(source[key])
+              else {
+                target[key] ??= {}
+                target = target[key] as ParameterTree
+                source = source[key] as ParameterTree
+              }
+            }
+          }
+        }
         saveNodeConfiguration(
           document.nodeId,
-          $state.snapshot(document.parameters),
+          configuration,
           definition && {
             ...ports,
             arguments: definition.arguments,
             inputs: definition.inputs,
             outputs: definition.outputs,
-          }
+          },
+          document.pendingExposures ? $state.snapshot(document.exposures) : undefined,
+          condition
         )
+        document.pendingExposures = false
       }
       document.edited = false
     } finally {

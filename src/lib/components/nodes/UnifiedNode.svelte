@@ -132,6 +132,7 @@
     returnNodeName,
   } from '../../graph/canvasNodeUtils'
   import { displayTypeName, variantLabels } from '../../registry/nodePalette'
+  import { delegatedFileReferences, unresolvedFileReferences } from '../../graph/delegatedFileReferences'
   import { isVtkFileName } from '../../vtk/vtkFileFormat'
   import { openVtkFile } from '../../vtk/vtkActions'
   import {
@@ -352,7 +353,7 @@
   const runStatusLabel = $derived(
     runStatus &&
       (runStatus.error
-        ? `${stateLabels[runStatus.state]}. ${runStatus.error.message}`
+        ? (runStatus.error.code === 'not_produced' ? runStatus.error.message : `${stateLabels[runStatus.state]}. ${runStatus.error.message}`)
         : runStatus.reused
           ? 'Succeeded (reused existing outputs)'
           : stateLabels[runStatus.state])
@@ -421,6 +422,14 @@
 
   const literalInputValue = () => elementary?.configuration.value.value ?? valueForNode()
 
+  const fileReferences = $derived(
+    isLiteral && [Type.STRING, Type.STR, 'string'].includes(data.type) &&
+      !connectedPrimitive && !hasLegacyParameterResource ? delegatedFileReferences() : undefined
+  )
+  const unresolved = $derived(fileReferences
+    ? unresolvedFileReferences(literalInputValue() ?? '', fileReferences.templates, fileReferences.valid)
+    : [])
+
   const updateLiteralInput = (value: string) => {
     if (elementary && 'configuration' in data && data.configuration) {
       const current = elementary.configuration
@@ -433,6 +442,11 @@
   }
 
   const openConfiguration = () => {
+    if ('selection_source' in data && data.selection_source) {
+      parameterNodeEditorState.openSelection(nodeDisplayName, id,
+        [...(data.choices ?? data.arguments[data.outputs[0]].choices ?? [])], valueForNode() ?? '')
+      return
+    }
     if (!configuration) {
       if (hasLegacyParameterResource)
         void openLegacyParameterResource(id, data as StandardNodeDefinition)
@@ -623,7 +637,7 @@
       {/if}
     </div>
     <div class="node-buttons">
-      {#if configuration || hasLegacyParameterResource}
+      {#if configuration || hasLegacyParameterResource || ('selection_source' in data && data.selection_source)}
         <button
           class="node-button nodrag"
           title={configurationUnavailable ?? 'Configure node'}
@@ -843,7 +857,9 @@
         <input
           type="text"
           aria-label={`Input value for ${nodeDisplayName}`}
-          class:is-invalid={!isValid}
+          class:is-invalid={!isValid || unresolved.length > 0}
+          aria-invalid={!isValid || unresolved.length > 0}
+          aria-describedby={unresolved.length ? 'file-warning-' + id : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
           value={literalInputValue()}
           readonly={hasLegacyParameterResource}
@@ -855,6 +871,22 @@
         />
       {/if}
     </div>
+    {#if fileReferences?.choices.size}
+      <select class="nodrag" aria-label="Insert connected File"
+        onchange={(event) => {
+          graphHistoryState.checkpoint()
+          updateLiteralInput(event.currentTarget.value)
+          event.currentTarget.selectedIndex = 0
+        }}>
+        <option value="" selected disabled>Use connected File…</option>
+        {#each fileReferences.choices as [token, label] (token)}
+          <option value={token}>{label}</option>
+        {/each}
+      </select>
+    {/if}
+    {#if unresolved.length}
+      <small id={'file-warning-' + id}>Unresolved File reference: {unresolved.join(', ')}. Check the stage’s File connections.</small>
+    {/if}
   {/if}
 </div>
 

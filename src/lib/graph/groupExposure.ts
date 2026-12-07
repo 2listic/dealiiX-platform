@@ -12,15 +12,17 @@ export const directionFor = (handle: string): GroupPortDirection =>
     : 'inputs'
 
 /** An instance file keeps its identity when another declared file is removed. */
-export function instanceFilePortKey(data: NodeDefinitions, direction: GroupPortDirection, handle: string) {
-  const name = portId(data, direction, handle)
-  const prefix = `${direction.slice(0, -1)}-file-`
-  if (!name?.startsWith(prefix)) return
+export function instanceFilePort(data: NodeDefinitions, direction: GroupPortDirection, port?: string) {
+  const prefix = direction.slice(0, -1) + '-file-'
+  if (!port?.startsWith(prefix)) return
   const files = direction === 'inputs'
-    ? 'file_inputs' in data && data.file_inputs
-    : 'file_outputs' in data && data.file_outputs
-  const file = files && files[Number(name.slice(prefix.length)) - 1]
-  return file === undefined || file === false ? undefined : JSON.stringify(file)
+    ? ('file_inputs' in data ? data.file_inputs : undefined)
+    : ('file_outputs' in data ? data.file_outputs : undefined)
+  return files?.[Number(port.slice(prefix.length)) - 1]
+}
+
+export function instanceFilePortKey(data: NodeDefinitions, direction: GroupPortDirection, handle: string) {
+  return JSON.stringify(instanceFilePort(data, direction, portId(data, direction, handle)))
 }
 
 const exposureKey = (data: NodeDefinitions, handle: string) => {

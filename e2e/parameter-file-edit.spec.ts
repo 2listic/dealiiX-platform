@@ -100,8 +100,9 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     })
     await expect(source.getByRole('textbox')).toHaveValue('0.004')
     await expect(
-      source.getByRole('button', { name: /Configure|parameters/ })
-    ).toHaveCount(0)
+      source.getByRole('button', { name: 'Configure Time from orchestrator' })
+    ).toBeVisible()
+    await expect(source.getByRole('textbox')).toBeEditable()
     const parent = page.getByRole('group', { name: 'ADAN56', exact: true })
     const openChild = () => parent.getByTitle('Open subnetwork').click()
     const back = () =>

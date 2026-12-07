@@ -1,28 +1,22 @@
-# Parameter files in runs
+# Use a parameter file in a workflow
 
-Open the node's **Configure** gear to edit its parameter tree. A workflow
-stores inline values in `configuration`. An existing backend-owned resource
-opens in the same editor and is read and written through the backend with a
-revision check. A bare string literal can still carry a file path.
+## Pass a generated file to CORAL
 
-## Generate a parameter file
+For example, to give a CORAL solver a file called `case.prm`:
 
-The Python backend's **Parameters** node produces a normal File output.
-Configure the node from its gear and connect its **Output files** port to a
-File node with the declared output path. Connect that File node to every
-solver that reads it. The backend can seed the values from a PRM, JSON or YAML
-template. The template and output format are installation settings. Without a
-template, the default **Parameters** entry starts with an empty tree and writes
-`parameters.json`.
+1. Add **Parameters**. Open its gear and enter the parameters. To start from an existing PRM, JSON or YAML file, connect a File to **Template**. The gear stores your overrides. The backend reads the template on the execution host.
+2. Connect **Parameter file** to **Produced by** on a File. In the File's gear set `path` to `case.prm`, enable `output_file` for the producer and `input_file` for consumers. Choose `rundir` for a per-run file or `workdir` for a persistent one. The filename extension selects the output format. For a fixed persistent path, `overwrite` permits replacing an existing file after successful generation.
+3. On the CORAL stage, add a named input File port with ID `settings`. Connect **Read by** on the File to this port.
+4. Open the CORAL subnetwork. Add a string, choose **Use connected File… → Input · settings — case.prm**, and wire its output to the solver's filename input. The string contains `{input:settings}`. The Python adapter resolves it to the file's path on the execution host. Changing the File's path on the parent canvas updates the solver input on the next run.
 
-## Use an existing CORAL parameter resource
+For a CORAL writer, add a named **output** File port, wire it to a File's **Produced by**, and choose the output in the writer's filename string. The backend publishes the result after the stage succeeds. A string containing an unresolved reference shows a warning on the child canvas.
 
-For a workflow with an explicit resource binding, expose entries from the
-gear to connect values. At submit the Python CORAL adapter writes a run copy
-with the connected values and passes the copy's absolute path to the solver.
-The adapter preserves unrelated members when the resource sits inside a CORAL
-request. A missing resource stops validation or submission with its path.
+## Pass one value
 
-On the main canvas, **Import / Export → Save** writes the workflow back to its
-local file or remote collection. **Download Graph** creates a local copy. Each
-run keeps its own resolved parameter file.
+For a value supplied by the parent workflow, expose the matching input from the child node's gear and connect a compatible literal or configuration output on the parent canvas. This works for individual entries of an explicitly bound parameter resource as well.
+
+For JSON generated during execution, **Read JSON field** extracts a typed value by JSON Pointer. For example, `/result` reads the number in `{"result": 2.5}`. Its **Result** can feed a run-time primitive input. The Python backend resolves forwarded CORAL configuration inputs before execution. To use an upstream run-time result in CORAL, pass the generated file through a File port and read it in the delegated graph.
+
+## Open a workflow with an existing parameter binding
+
+The gear still opens a string with an explicit `parameter_bindings` resource in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.

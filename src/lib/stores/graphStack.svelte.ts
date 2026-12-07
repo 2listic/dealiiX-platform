@@ -154,8 +154,8 @@ export const graphStackState = {
     return graphStack.some((context) => context.forwardsConfigurationInputs)
   },
 
-  getParentContext(): GraphContext | undefined {
-    return graphStack.at(-2)
+  getParentContext(levelsUp = 1): GraphContext | undefined {
+    return graphStack.at(-1 - levelsUp)
   },
 
   // ---- Mutators ----

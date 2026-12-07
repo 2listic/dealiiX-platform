@@ -33,6 +33,7 @@ export type RegistryDocument = Record<string, unknown> & {
   __backend: BackendIdentity & {
     configuration?: ParameterTree
     features?: string[]
+    unavailable_targets?: Record<string, string>
     configuration_section_renames?: ConfigurationSectionRename[]
     configuration_digest: string
     configuration_file?: true
