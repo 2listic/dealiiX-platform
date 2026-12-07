@@ -13,6 +13,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report execution progress for grouped workflows so the canvas can show their current state.
 - [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report the files, values and reusable stages that pass validation without running.
 - [#276](https://github.com/2listic/dealiiX-platform/pull/276) Configure the MPI launcher, Slurm defaults and workflow collections on each execution host.
+- [#TBD](https://github.com/2listic/dealiiX-platform/pull/TBD) When a stage's permanent output already exists, the error names the file and lists the ways to run again instead of showing a raw system error.
 
 ### Canvas-graph
 

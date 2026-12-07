@@ -1425,6 +1425,10 @@ class OrchestratorTest(unittest.TestCase):
         failure = self.invoke("run", self.network, success=False)
         state = self.invoke("status", failure["run_id"])
         self.assertEqual(state["nodes"]["0"]["error"]["code"], "output_publish_failed")
+        self.assertIn(
+            f"mesh.msh already exists at {final}", state["nodes"]["0"]["error"]["message"]
+        )
+        self.assertIn("run_policy to if_missing", state["nodes"]["0"]["error"]["message"])
         self.assertEqual(final.read_text(), "permanent")
 
     def test_reuse_requires_matching_inputs_parameters_and_output(self):
