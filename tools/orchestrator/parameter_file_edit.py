@@ -122,7 +122,7 @@ print(json.dumps(response, allow_nan=False))
 """
 
 
-def source_path(target, value):
+def source_path(target, value, *, generator):
     root = target.directory
     for prefix, folder in (
         ("{workdir}/", target.directory),
@@ -135,7 +135,7 @@ def source_path(target, value):
     parts = value.split("/")
     if (not root or any(part in {"", ".", ".."} for part in parts)
         or any(char in value for char in "\0\r\n{}\\")
-        or PurePosixPath(value).suffix not in ({".prm", ".json", ".yaml", ".yml"} if target.parameter_generator else {".prm", ".json"})):
+        or PurePosixPath(value).suffix not in ({".prm", ".json", ".yaml", ".yml"} if generator else {".prm", ".json"})):
         raise Error(
             "invalid_parameter_path",
             "Use a supported relative parameter file path in a configured workdir or workflowdir",
@@ -143,12 +143,16 @@ def source_path(target, value):
     return root, parts
 
 
-def access_parameter_file(config, request):
+def access_parameter_file(config, request, *, template_owner=None):
     target = config.targets.get(request["target_type"])
     template = target and target.parameter_generator and request["operation"] == "read_parameters"
     if not target or not (target.plugin or template):
         raise Error("unknown_parameter_target", "Select an installed CORAL target")
-    root, parts = source_path(target, request["resource_id"])
+    if template_owner is not None:
+        if not template:
+            raise Error("invalid_parameter_target", "Only a template preview can use a separate File owner")
+        target = template_owner
+    root, parts = source_path(target, request["resource_id"], generator=template)
     payload = {"operation": "read_parameter_file", "parts": parts}
     if root == target.directory and target.parameter_directory:
         payload["parameter_directory"] = target.parameter_directory

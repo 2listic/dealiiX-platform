@@ -1,6 +1,36 @@
 """Translate native argument conventions at the service boundary."""
 
+import re
+
 from file_ports import LEGACY_FILE_INPUT, ordered_file_inputs
+
+
+def editor_tree(tree):
+    """Translate native parameter hints once, at discovery."""
+    result = {}
+    for key, entry in tree.items():
+        if not isinstance(entry, dict):
+            result[key] = entry
+        elif not isinstance(entry.get("value"), str):
+            result[key] = editor_tree(entry)
+        elif "editor" in entry or entry.get("selection_options"):
+            result[key] = entry
+        else:
+            pattern = entry.get("pattern_description", "")
+            if pattern.startswith("[Selection "):
+                choices = [value.strip() for value in pattern.removeprefix("[Selection ").removesuffix("]").split("|") if value.strip()]
+                editor = {"kind": "selection", "choices": list(dict.fromkeys(choices))} if choices else {"kind": "text"}
+            elif pattern.startswith(("[Integer", "[Double")):
+                editor = {"kind": "integer" if pattern.startswith("[Integer") else "number"}
+                bounds = re.search(r"range ([+-]?\d+)\.{2,3}([+-]?\d+)", pattern)
+                if bounds:
+                    editor.update(minimum=int(bounds[1]), maximum=int(bounds[2]))
+                    if editor["kind"] == "integer" and int(bounds[1]) >= 0 and int(bounds[2]) > 2147483647:
+                        editor["port_type"] = "unsigned int"
+            else:
+                editor = {"kind": "boolean" if pattern == "[Bool]" else "text"}
+            result[key] = {**entry, "editor": editor}
+    return result
 
 
 def named_ports(definition, side):
@@ -34,6 +64,8 @@ def public_registry(registry):
             result[key] = node
             continue
         entry = {k: v for k, v in node.items() if k not in {"arguments", "_file_inputs"}}
+        if "configuration" in entry:
+            entry["configuration"] = editor_tree(entry["configuration"])
         definition = ordered_file_inputs(node, node["_file_inputs"]) if node.get("_file_inputs") else node
         if node.get("_file_inputs"):
             entry["file_inputs"] = node["_file_inputs"]
@@ -42,7 +74,10 @@ def public_registry(registry):
         if LEGACY_FILE_INPUT in entry["inputs"]:
             entry["inputs"][LEGACY_FILE_INPUT]["name"] = "Input file"
         if isinstance(node.get("value"), dict) and "registry" in node["value"]:
-            entry["value"] = {"registry": public_registry(node["value"]["registry"])}
+            child = public_registry(node["value"]["registry"])
+            if "__backend" in child:
+                child["__backend"] = {**child["__backend"], "type_matching": "coral-cpp"}
+            entry["value"] = {"registry": child}
         if node.get("selection_source"):
             entry.pop("configuration", None)
             entry.pop("configuration_exposable", None)

@@ -2,7 +2,7 @@
 
 import json
 
-from file_ports import FILE_INPUT_ID, LEGACY_FILE_INPUT, instance_file_outputs, ordered_file_inputs
+from file_ports import instance_file_declarations, LEGACY_FILE_INPUT, instance_file_outputs, ordered_file_inputs
 from public_registry import named_ports
 from protocol import Error, check, leaf
 from workflow_groups import boundary
@@ -66,27 +66,34 @@ def resolve(document, registry):
                 )
                 error.node_path = paths[qid]
                 raise error
+            if "run_when" in item and not definition.get("supports_run_when"):
+                error = Error("unsupported_feature", "This node does not support run_when", qualified_id=qid)
+                error.node_path = paths[qid]
+                raise error
             if definition.get("selection_source") and "configuration" in item:
                 raise Error("invalid_parameters", "Selection literals store choices and value on the instance",
                             qualified_id=qid)
-            file_inputs = item.get("file_inputs")
-            if file_inputs is not None and kind != "delegated" and "parameter_file" not in definition and LEGACY_FILE_INPUT not in named_ports(definition, "inputs"):
-                raise Error("incompatible_port", f"{qid}: this node does not accept ordered file inputs",
-                            qualified_id=qid)
-            if file_inputs is None and LEGACY_FILE_INPUT not in signatures.get(typename, {}).get("inputs", {}):
-                file_inputs = definition.get("_file_inputs")
-            if file_inputs:
-                definition = ordered_file_inputs(definition, file_inputs)
-            file_outputs = item.get("file_outputs")
-            if file_outputs:
-                definition = instance_file_outputs(definition, file_outputs)
-            interfaces[key] = definition
+            if any(item.get("instance_ports", {}).values()):
+                raise Error("incompatible_port", f"{qid}: this backend does not offer named instance port families", qualified_id=qid)
             node = {"type": typename}
-            if file_inputs:
-                node.update({field: definition[field] for field in ("arguments", "inputs", "outputs")})
-                node["file_inputs"] = file_inputs
-            if file_outputs:
-                node["file_outputs"] = file_outputs
+            for side, apply in (("inputs", ordered_file_inputs), ("outputs", instance_file_outputs)):
+                field = f"file_{side}"
+                entries = item.get(field)
+                if entries is None and side == "inputs" and LEGACY_FILE_INPUT not in signatures.get(typename, {}).get("inputs", {}):
+                    entries = definition.get("_file_inputs")
+                if not entries:
+                    continue
+                recorded = signatures.get(typename, {}).get("dynamic_ports", {}).get(side)
+                family = definition.get("dynamic_ports", {}).get(side, {})
+                if recorded and any(recorded[key] != family.get(key) for key in ("type", "binding")):
+                    raise Error("incompatible_port", f"{qid}: incompatible instance {side}", qualified_id=qid)
+                try:
+                    definition = apply(definition, entries)
+                except ValueError as exc:
+                    raise Error("incompatible_port", f"{qid}: {exc}", qualified_id=qid) from exc
+                node[field] = entries
+                node.update({key: definition[key] for key in ("arguments", "inputs", "outputs")})
+            interfaces[key] = definition
             for field in (
                 "name",
                 "position",
@@ -147,7 +154,7 @@ def resolve(document, registry):
                         for side, direction, index in SIDES
                     }
                     native_ports = boundary(node, definitions, populate=True)
-                    if scope == document["registry"] and any(
+                    if any(
                         binding not in native_ports["source"] for binding in bindings["source"].values()
                     ):
                         native_ports = boundary(node, definitions, populate=True, shared_outputs=True)
@@ -182,10 +189,7 @@ def resolve(document, registry):
             recorded = (
                 signatures.get(definition["type"], {}).get(direction, {}).get(port, {})
             )
-            instance_port = (
-                direction == "inputs" and "file_inputs" in saved["nodes"][key] and port.startswith(FILE_INPUT_ID)
-                or direction == "outputs" and "file_outputs" in saved["nodes"][key] and port.startswith("output-file-")
-            )
+            instance_port = port in instance_file_declarations(direction, saved["nodes"][key].get(f"file_{direction}", ()))
             if instance_port:
                 recorded = {"type": current[1]} if current else {}
             if current is None or current[1] != recorded.get("type"):
@@ -198,10 +202,19 @@ def resolve(document, registry):
                 raise error
             return key, index, current[0]
 
+        group_uses = {}
         for edge_key, edge in saved["edges"].items():
             native = {}
             for side, direction, index in SIDES:
                 key, field, value = endpoint(edge[side], side, direction, index)
+                if side == "source" and saved["nodes"][key]["kind"] == "group":
+                    group = nodes[key]
+                    limit = group["arguments"][group["outputs"][value]].get("max_connections")
+                    address = key, value
+                    group_uses[address] = group_uses.get(address, 0) + 1
+                    if limit is not None and group_uses[address] > limit:
+                        raise Error("invalid_edge", "Group output exceeds its connection limit",
+                                    qualified_id=prefix + key)
                 native[side] = int(key)
                 native[field] = value
             edges[edge_key] = native

@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "registry": "test",
+  "registries": {
+    "test": {
+      "Emit": {
+        "inputs": {},
+        "outputs": {
+          "out": {
+            "type": "double",
+            "max_connections": 2,
+            "name": "out"
+          }
+        }
+      },
+      "Sink": {
+        "inputs": {
+          "in": {
+            "type": "double",
+            "name": "in"
+          }
+        },
+        "outputs": {}
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "group",
+        "inputs": {},
+        "outputs": {
+          "flow": {
+            "node": "0",
+            "port": "flow"
+          }
+        },
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "group",
+              "inputs": {},
+              "outputs": {
+                "flow": {
+                  "node": "0",
+                  "port": "out"
+                }
+              },
+              "workflow": {
+                "nodes": {
+                  "0": {
+                    "kind": "registered",
+                    "type": "Emit"
+                  },
+                  "1": {
+                    "kind": "registered",
+                    "type": "Sink"
+                  }
+                },
+                "edges": {
+                  "0": {
+                    "source": {
+                      "node": "0",
+                      "port": "out"
+                    },
+                    "target": {
+                      "node": "1",
+                      "port": "in"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "edges": {}
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "Sink"
+      },
+      "2": {
+        "kind": "registered",
+        "type": "Sink"
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "flow"
+        },
+        "target": {
+          "node": "1",
+          "port": "in"
+        }
+      }
+    }
+  }
+}

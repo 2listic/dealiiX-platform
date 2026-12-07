@@ -6,6 +6,7 @@ export function canvasRegistry(registry) {
       const node = {
         node_type: 'function',
         ...entry,
+        type_matching: registry.__backend?.type_matching ?? 'exact',
         arguments: [],
         inputs: [],
         outputs: [],
@@ -25,11 +26,13 @@ export function canvasRegistry(registry) {
             )
           const argument = node.arguments[index]
           // The canvas shares a row only when both endpoint declarations agree.
+          const input = entry.inputs[id]
+          const { passthrough_input, ...output } = port
           if (
-            id === port.passthrough_input &&
-            argument.type === port.type &&
-            argument.max_connections === port.max_connections &&
-            JSON.stringify(argument.choices) === JSON.stringify(port.choices)
+            id === passthrough_input &&
+            Object.keys(input).length === Object.keys(output).length &&
+            Object.keys(input).every(key => Object.hasOwn(output, key) &&
+              JSON.stringify(input[key]) === JSON.stringify(output[key]))
           ) {
             argument.connection_type = 'pass_through'
             node.outputs.push(index)
@@ -53,7 +56,7 @@ export function publicRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
       if (key.startsWith('__')) return [key, entry]
-      const { arguments: args, ...node } = entry
+      const { arguments: args, type_matching: _scope, ...node } = entry
       for (const side of ['inputs', 'outputs']) {
         const ids = new Set()
         node[side] = Object.fromEntries(

@@ -11,13 +11,14 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from graphlib import CycleError, TopologicalSorter
+from urllib.parse import urlsplit
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
 
 from executable_ports import (
     argument_at, arguments_for, expand_arguments, normalize_profile, parse_interface, relative_path,
 )
-from file_ports import FILE_PORT, LEGACY_FILE_INPUT, input_paths, instance_file_declarations, ordered_file_inputs
+from file_ports import FILE_PORT, LEGACY_FILE_INPUT, dynamic_file_family, input_paths, instance_file_declarations, ordered_file_inputs
 from public_registry import public_registry
 
 from jsonschema import Draft202012Validator
@@ -40,7 +41,7 @@ BACKEND_VERSION = "1"
 OPERATIONS = [
     "describe", "configure", "validate", "submit", "status", "logs", "outputs",
     "cancel", "pause", "resume", "replay", "migrate", "artifact",
-    "read_parameters", "write_parameters",
+    "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
 DIRECTORY_VARIABLES = ("workdir", "rundir", "workflowdir")
@@ -193,6 +194,7 @@ class Target:
     allow_exclusive: bool = False
     dependency_ports: bool = True
     visualizer_root: str = ""
+    visualizer_url: str = ""
     script_directory: str = ""
     host_name: str = ""
     script_path: str = ""
@@ -228,6 +230,7 @@ class Host:
     slurm: dict
     visualizer_root: str
     display_name: str = ""
+    visualizer_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -290,7 +293,7 @@ def structured_hosts(group):
     hosts = {}
     for name, record in group.items():
         if (not ID.fullmatch(name) or len(name) > 64 or not isinstance(record, dict)
-            or record.keys() - {"address", "display_name", "ssh", "workdir", "rundir", "workflowdir", "visualizer_root",
+            or record.keys() - {"address", "display_name", "ssh", "workdir", "rundir", "workflowdir", "visualizer_root", "visualizer_url",
                                 "parameter_directory", "scheduler", "mpi", "slurm", "workflow_locations"}
             or any(not isinstance(value, str) for key, value in record.items()
                    if key not in {"ssh", "mpi", "slurm", "workflow_locations"})):
@@ -304,6 +307,18 @@ def structured_hosts(group):
         parameters = record.get("parameter_directory", "")
         visualizer = record.get("visualizer_root", "")
         label = f"Hosts.{name}"
+        viewer = record.get("visualizer_url", "")
+        if viewer:
+            try:
+                base = urlsplit(viewer)
+                valid = (visualizer and base.scheme in {"http", "https"} and base.hostname
+                         and base.username is None and base.password is None and not base.query and not base.fragment
+                         and not any(ch.isspace() or ch == chr(92) for ch in viewer))
+                base.port  # Parse and validate an optional explicit port.
+            except ValueError:
+                valid = False
+            if not valid:
+                raise Error("invalid_configuration", f"{label}.visualizer_url requires an HTTP(S) base URL and visualizer_root")
         scheduler = record.get("scheduler", "none")
         if scheduler not in {"none", "slurm"}:
             raise Error("invalid_configuration", f"{label}.scheduler must be none or slurm")
@@ -333,7 +348,7 @@ def structured_hosts(group):
             absolute(parameters, f"Hosts.{name}.parameter_directory") if parameters else "",
             scheduler, launcher, coral_mode, slurm,
             absolute(visualizer, f"{label}.visualizer_root") if visualizer else "",
-            record.get("display_name", "").strip(),
+            record.get("display_name", "").strip(), viewer,
         )
     return hosts
 
@@ -530,7 +545,7 @@ def configuration(tree):
             mpi_processes=processes,
             allow_exclusive=allow_exclusive == "true",
             dependency_ports=dependency_ports == "true",
-            visualizer_root=host.visualizer_root,
+            visualizer_root=host.visualizer_root, visualizer_url=host.visualizer_url,
             script_directory=script_directory,
             host_name=host.name,
             legacy_file_ports=legacy == "true",
@@ -571,6 +586,7 @@ def configuration(tree):
             registry_labels={"palette_subsection": host.display_name or host.name} if host else {},
             run_directory=host.rundir if host else "", host_name=host_name,
             workflow_directory=host.workflowdir if host else "", visualizer_root=host.visualizer_root if host else "",
+            visualizer_url=host.visualizer_url if host else "",
         )
     names = {target.name: target for target in targets.values()}
     if len(names) != len(targets):
@@ -680,6 +696,7 @@ def describe(config, discovery, progress=None):
     for type_name, value in LITERAL_DEFAULTS.items():
         registry[type_name] = {
             "type": type_name,
+            "scalar": {"bool": "boolean", "int": "integer", "double": "number", "std::string": "string"}[type_name],
             "node_type": "elementary_constructor",
             "arguments": [],
             "inputs": [],
@@ -849,6 +866,18 @@ def describe(config, discovery, progress=None):
             "outputs": outputs,
             "_file_inputs": input_paths(target.argv) if target.legacy_file_ports else [],
         }
+        families = {}
+        if target.plugin or target.parameter_generator or target.legacy_file_ports:
+            families["inputs"] = dynamic_file_family(
+                "inputs", "alias" if target.plugin or target.parameter_generator else "path",
+                [LEGACY_FILE_INPUT] if target.legacy_file_ports and not target.parameter_generator else [],
+            )
+        if target.plugin or (target.legacy_file_ports and not target.parameter_generator):
+            families["outputs"] = dynamic_file_family(
+                "outputs", "alias" if target.plugin else "path",
+                ["Output files"] if target.legacy_file_ports else [])
+        if families:
+            definition["dynamic_ports"] = families
         definition = {
             **definition,
             "configuration": defaults(target, {} if target.plugin else discovered, config.hosts),
@@ -869,8 +898,6 @@ def describe(config, discovery, progress=None):
             definition["file_references"] = {
                 "file_type": FILE_PORT, "inputs": "{input:{id}}", "outputs": "{output:{id}}",
                 "input_directory": "{input_dir:{id}}",
-                "declared_outputs": {name: port["path"] for name, port in target.interface.get("outputs", {}).items()
-                                     if port["type"] == FILE_PORT and "path" in port},
             }
         definitions[key] = definition
         if progress is not None:
@@ -1099,6 +1126,8 @@ def native_graph(network, registry):
     for key, node in nodes.items():
         qid = node["qualified_id"]
         definition = registry.get(node["type"])
+        if "run_when" in node:
+            raise Error("unsupported_feature", "Native CORAL nodes do not support run_when", qualified_id=qid)
         if node.get("node_type") == "network":
             if node["type"] not in GROUP_TYPES and definition is None:
                 raise Error("unknown_node", f"{qid}: unknown CORAL subnetwork type {node['type']}",
@@ -1319,6 +1348,21 @@ def file_target(config, file_type, binding, requested, producer, consumers):
     )
 
 
+def file_location(options, default_location, qid):
+    path = options.get("path", "")
+    location = options.get("location", "auto")
+    if location == "auto":
+        location = default_location
+    for keyword in DIRECTORY_VARIABLES:
+        prefix = "{" + keyword + "}/"
+        if path.startswith(prefix):
+            location, path = keyword, path.removeprefix(prefix)
+            break
+    if not relative_path(path) or location not in DIRECTORY_VARIABLES:
+        raise Error("invalid_file", f"{qid}: specify a relative file path and a supported location", qualified_id=qid)
+    return path, location
+
+
 def file_declaration(node, definition, supplied, readers, writers, default_location="workdir"):
     qid = node["qualified_id"]
     if (
@@ -1331,23 +1375,7 @@ def file_declaration(node, definition, supplied, readers, writers, default_locat
             qualified_id=qid,
         )
     options = values(merge_choices(definition["configuration"], supplied, qid))
-    path = options["path"]
-    location = default_location if options["location"] == "auto" else options["location"]
-    for keyword in DIRECTORY_VARIABLES:
-        prefix = "{" + keyword + "}/"
-        if path.startswith(prefix):
-            location, path = keyword, path.removeprefix(prefix)
-            break
-    if (
-        not path
-        or any(ch in path for ch in "\x00\n\r{}\\")
-        or PurePosixPath(path).is_absolute()
-        or any(part in {"", ".", ".."} for part in path.split("/"))
-    ):
-        raise Error(
-            "invalid_file", f"{qid}: specify a relative file path without traversal",
-            qualified_id=qid,
-        )
+    path, location = file_location(options, default_location, qid)
     flags = [options[name] for name in ("input_file", "output_file", "optional", "overwrite")]
     if any(value not in {"true", "false"} for value in flags):
         raise Error(
@@ -1355,11 +1383,6 @@ def file_declaration(node, definition, supplied, readers, writers, default_locat
             qualified_id=qid,
         )
     input_file, output_file, optional, overwrite = (value == "true" for value in flags)
-    if location not in DIRECTORY_VARIABLES:
-        raise Error(
-            "invalid_file", f"{qid}: location must be workdir, rundir or workflowdir",
-            qualified_id=qid,
-        )
     label = node.get("name") or path
     if writers and not output_file:
         raise Error("invalid_file", f"{label} ({qid}): enable output_file in the File node's settings "
@@ -1395,7 +1418,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
     def declared_files(stage, direction):
         paths = stage.node.get(f"file_{direction}")
         if paths:
-            return instance_file_declarations(direction, paths)
+            return {**stage.target.interface.get(direction, {}), **instance_file_declarations(direction, paths)}
         return stage.target.interface.get(direction, {})
 
     def publication(stage, path, qid):
@@ -1558,12 +1581,12 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             if not connected:
                 raise Error("missing_input", f"{stage.qid}: connect input {port_id}", qualified_id=stage.qid)
 
-        missing = [
-            entry if isinstance(entry, str) else entry["id"]
-            for entry in stage.node.get("file_inputs", ())
-            if (entry not in stage.inputs if isinstance(entry, str)
-                else entry["id"] not in stage.file_aliases["input"])
-        ]
+        missing = []
+        for port in instance_file_declarations("inputs", stage.node.get("file_inputs", ())).values():
+            if "path" in port and port["path"] not in stage.inputs:
+                missing.append(port["path"])
+            elif "alias" in port and port["alias"] not in stage.file_aliases["input"]:
+                missing.append(port["alias"])
         if missing:
             raise Error("invalid_file", f"{stage.qid}: connect the input file {missing[0]}",
                         qualified_id=stage.qid)
@@ -1637,12 +1660,12 @@ def script_target(target, choices, hosts, qid):
         target, directory=host.workdir, launcher=host.launcher, scheduler=host.scheduler,
         ssh=host.ssh, workflow_directory=host.workflowdir, run_directory=host.rundir,
         parameter_directory=host.parameter_directory, slurm=host.slurm,
-        visualizer_root=host.visualizer_root, host_name=host.name, script_path=script,
+        visualizer_root=host.visualizer_root, visualizer_url=host.visualizer_url, host_name=host.name, script_path=script,
         argv=[script, *arguments],
     )
 
 
-def plan(network, config, registry, discover_child):
+def plan(network, config, registry, discover_child, skipped=None):
     from json_values import pointer_parts, selection_options
     from parameter_files import bind_configuration, entry, validate_selections
     from file_ports import instance_file_outputs
@@ -1675,12 +1698,18 @@ def plan(network, config, registry, discover_child):
         node = workflow["nodes"][key]
         condition = node.get("run_when")
         if condition is not None:
+            if not registry.get(node["type"], {}).get("supports_run_when"):
+                raise Error("unsupported_feature", "This node does not support run_when", qualified_id=node["qualified_id"])
             effective = configuration_bindings.get(key, node.get("configuration", {}))
             selected = entry(effective, condition["path"], node["qualified_id"])["value"]
             if selected != condition["equals"]:
                 inactive.add(key)
+                if skipped is not None:
+                    skipped[node["qualified_id"]] = "condition_false"
         if all_parents[key] & inactive:
             inactive.add(key)
+            if skipped is not None:
+                skipped.setdefault(node["qualified_id"], "dependency_skipped")
     if inactive:
         workflow = {**workflow, "nodes": {key: node for key, node in workflow["nodes"].items()
                                          if key not in inactive}}
@@ -1753,20 +1782,26 @@ def plan(network, config, registry, discover_child):
             target = script_target(target, choices, config.hosts, qid)
         expected_definition = registry[node["type"]]
         ordered_paths = node.get("file_inputs")
-        instance_files = [*(ordered_paths or ()), *node.get("file_outputs", ())]
-        if any(isinstance(entry, dict) for entry in instance_files) and not (target.plugin or target.parameter_generator):
-            raise Error("invalid_file", f"{qid}: File-bound instance ports require a delegated workflow or a parameter generator",
-                        qualified_id=qid)
-        if ordered_paths:
-            required_paths = input_paths(target.argv)
-            if [path for path in ordered_paths if isinstance(path, str) and path in required_paths] != required_paths:
-                raise Error("incompatible_port", f"{qid}: ordered input files disagree with command-line arguments",
-                            qualified_id=qid)
-            expected_definition = ordered_file_inputs(expected_definition, ordered_paths)
-        if node.get("file_outputs"):
-            if not target.plugin:
-                raise Error("invalid_file", f"{qid}: instance file outputs require a CORAL workflow", qualified_id=qid)
-            expected_definition = instance_file_outputs(expected_definition, node["file_outputs"])
+        for side in ("inputs", "outputs"):
+            entries = node.get(f"file_{side}")
+            if not entries:
+                continue
+            family = expected_definition.get("dynamic_ports", {}).get(side)
+            if not family:
+                raise Error("incompatible_port", f"{qid}: this node does not accept instance file {side}", qualified_id=qid)
+            try:
+                declared = instance_file_declarations(side, entries)
+                if family["binding"] == "path" and any("alias" in port for port in declared.values()):
+                    raise ValueError("this stage requires relative paths for its file ports")
+                if side == "inputs":
+                    required = input_paths(target.argv)
+                    if [port.get("path") for port in declared.values() if port.get("path") in required] != required:
+                        raise ValueError("ordered input files disagree with command-line arguments")
+                    expected_definition = ordered_file_inputs(expected_definition, entries)
+                else:
+                    expected_definition = instance_file_outputs(expected_definition, entries)
+            except ValueError as exc:
+                raise Error("incompatible_port", f"{qid}: {exc}", qualified_id=qid) from exc
         for field in ("arguments", "inputs", "outputs"):
             expected = expected_definition[field]
             actual = node.get(field, expected)

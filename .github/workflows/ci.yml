@@ -25,7 +25,7 @@ jobs:
       - name: Install schema validator
         run: npm ci --ignore-scripts
       - name: Exercise the protocol mock
-        run: node --test test_files/protocol-mock/exchange.test.cjs
+        run: node --test test_files/protocol-mock/*.test.cjs
 
   check-and-test:
     runs-on: ubuntu-latest

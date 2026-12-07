@@ -1,6 +1,7 @@
 """Resolve the boundary ports of editor groups in orchestrator workflows."""
 
 import json
+from collections import Counter
 from urllib.parse import quote, unquote
 
 from parameter_files import LITERAL_TYPES, workflow_input_ports
@@ -37,7 +38,7 @@ def report_group_states(nodes, groups, *, require_all=False):
             continue
         phases = {child["state"] for child in children}
         state = next(
-            phase for phase in ("failed", "running", "queued", "cancelled", "succeeded")
+            phase for phase in ("failed", "running", "queued", "cancelled", "succeeded", "skipped")
             if phase in phases
         )
         record = {"qualified_id": qid, "state": state}
@@ -99,32 +100,41 @@ def node_ports(node, registry):
 def boundary(group, registry, *, populate=False, shared_outputs=False):
     """Recover the serialized boundary in the order used to create the group."""
     workflow = group["value"]["workflow"]
-    occupied = {side: set() for side in PORT_FIELDS}
+    occupied = {side: Counter() for side in PORT_FIELDS}
     for edge in workflow["edges"].values():
         for side, field in PORT_FIELDS.items():
             port = edge[field] if field in edge else unquote(edge[side + "_handle"])
-            occupied[side].add((str(edge[side]), port))
+            occupied[side][str(edge[side]), port] += 1
 
     free = {}
+    descriptors = {}
     output_limits = {}
     # The canvas serializes positional ports using numeric node order,
     # visiting ordinary ports before the configuration and parameter ports.
     for key, node in sorted(workflow["nodes"].items(), key=lambda item: int(item[0])):
         for side, field, port, argument in node_ports(node, registry):
             identity = unquote(port) if isinstance(port, str) else port
-            can_share = (
-                shared_outputs and side == "source" and argument.get("max_connections") is None
-            )
-            if (key, identity) not in occupied[side] or can_share:
-                signature = key, argument["name"], argument["type"], base_types(argument), tuple(argument.get("choices", []))
+            used = occupied[side][key, identity]
+            limit = argument.get("max_connections")
+            reduced_output = side == "source" and used and limit is not None
+            if (not used or shared_outputs and side == "source") and (limit is None or used < limit):
+                if isinstance(port, str):
+                    native_id = identity.split("-", 2)[2]
+                else:
+                    definition = {**registry.get(node["type"], {}), **node}
+                    native_id = definition["outputs" if side == "source" else "inputs"][port]
+                signature = key, native_id, bool(reduced_output)
+                descriptors[signature] = argument
                 free.setdefault(signature, {}).setdefault(side, (key, field, port))
                 if side == "source" and "max_connections" in argument:
-                    output_limits.setdefault(signature, argument["max_connections"])
+                    output_limits.setdefault(signature, limit - used if limit is not None else None)
 
     arguments, inputs, outputs, limits = [], [], [], []
     mappings = {side: [] for side in PORT_FIELDS}
     for signature, endpoints in free.items():
-        _, name, kind, bases, choices = signature
+        descriptor = descriptors[signature]
+        name, kind = descriptor["name"], descriptor["type"]
+        bases, choices = base_types(descriptor), tuple(descriptor.get("choices", []))
         if "target" in endpoints:
             inputs.append(len(arguments))
             mappings["target"].append(endpoints["target"])
@@ -143,7 +153,7 @@ def boundary(group, registry, *, populate=False, shared_outputs=False):
             arguments=[{"name": name, "type": kind, "connection_type": direction,
                         **({"bases": list(bases)} if bases else {}),
                         **({"choices": list(choices)} if choices else {}),
-                        **({"max_connections": limit} if shared_outputs and limit is not None else {})}
+                        **({"max_connections": limit} if limit is not None else {})}
                        for (name, kind, direction, bases, choices), limit in zip(arguments, limits)],
         )
         return mappings

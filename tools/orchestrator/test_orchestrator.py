@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from execution import (
-    Machine, SlurmHold, materialize, slurm_input_failure, stage_argv, stream_copy,
+    Machine, SlurmHold, SlurmQueue, materialize, slurm_input_failure, stage_argv, stream_copy,
     submit_slurm, sync_slurm_hold,
 )
 from file_artifacts import resolve_references
@@ -65,6 +65,19 @@ def file_edge(source, target, *, produced):
 
 
 class OrchestratorTest(unittest.TestCase):
+    def test_batch_slurm_observations(self):
+        machine = unittest.mock.Mock()
+        machine.call.return_value = SimpleNamespace(returncode=0, stdout=b"10|RUNNING|None|1\n11|PENDING|Resources|2\n")
+        queue = SlurmQueue()
+        with patch("execution.time.monotonic", return_value=0):
+            self.assertEqual(queue.observe(machine, "10")[0], "RUNNING")
+            self.assertIs(queue.observe(machine, "11"), False)
+        with patch("execution.time.monotonic", return_value=1):
+            self.assertEqual(queue.observe(machine, "11")[0], "PENDING")
+            self.assertEqual(queue.observe(machine, "10")[0], "RUNNING")
+        self.assertEqual(machine.call.call_count, 2)
+        self.assertIn("10,11", machine.call.call_args.args[0])
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="orchestrator-tests-")
         self.addCleanup(temporary.cleanup)
@@ -537,10 +550,12 @@ printf 'message to stderr' >&2
         self.assertEqual(result["state"], "succeeded")
         self.assertEqual(result["nodes"]["0"], {"qualified_id": "0", "state": "succeeded"})
         self.assertIsInstance(self.exchange("logs", run_id=run_id)["result"]["logs"]["0"], str)
-        self.assertEqual(self.exchange("outputs", run_id=run_id)["result"]["outputs"], {
-            "0": [{"name": "copied.json", "media_type": "application/json"}]
-        })
-        artifact = self.exchange("artifact", run_id=run_id, qualified_id="0", name="copied.json", offset=0)["result"]
+        listing = self.exchange("outputs", run_id=run_id)["result"]["outputs"]
+        self.assertEqual(set(listing), {"0"})
+        entry, = listing["0"]
+        self.assertEqual((entry["name"], entry["media_type"]), ("copied.json", "application/json"))
+        artifact = self.exchange("artifact", run_id=run_id, qualified_id="0", name=entry["name"],
+                                 artifact_revision=entry["artifact_revision"], offset=0)["result"]
         self.assertEqual(artifact["media_type"], "application/json")
         self.assertIsNone(artifact["next_offset"])
         self.assertEqual(self.exchange("artifact", run_id=run_id, qualified_id="0", name="../plan.json", offset=0)["error"]["code"], "unknown_output")
@@ -644,16 +659,36 @@ printf 'message to stderr' >&2
         (self.runs / source / "plan.json").unlink()
         self.assertEqual(self.exchange("replay", run_id=source)["error"]["code"], "replay_unavailable")
 
+    def test_remote_viewer_reference_for_a_pvd_collection(self):
+        tree = read(self.config)
+        tree["Hosts"]["local"].update({
+            "visualizer_url": leaf("https://viewer.example/render", "[Anything]", ""),
+            "visualizer_root": leaf(str(self.jobs), "[DirectoryName]", ""),
+        })
+        write(self.config, tree)
+        self.write_target("Dataset", 'mkdir -p pieces && touch "steps 1.pvd" pieces/step.vtu')
+        self.write_graph({"0": stage("Dataset")}, {})
+        run = self.invoke("run", self.network)["run_id"]
+        files = self.exchange("outputs", run_id=run)["result"]["outputs"]["0"]
+        collection = next(entry for entry in files if entry["name"] == "steps 1.pvd")
+        self.assertEqual(collection["viewer_url"], f"https://viewer.example/render/api/open?file={run}%2F0%2Fsteps+1.pvd")
+        tree["Hosts"]["local"]["visualizer_url"]["value"] = "file:///tmp/viewer"
+        with self.assertRaisesRegex(Error, "HTTP"):
+            configuration(tree)
+
     def test_artifact_replacement_between_chunks(self):
         self.write_target("Large", 'dd if=/dev/zero of=large.bin bs=1048576 count=2 2>/dev/null')
         self.write_graph({"0": stage("Large")}, {})
         run = self.invoke("run", self.network)["run_id"]
         args = {"run_id": run, "name": "large.bin", "qualified_id": "0"}
-        chunk = self.exchange("artifact", **args, offset=0)["result"]
+        listed = self.exchange("outputs", run_id=run)["result"]["outputs"]["0"]
+        revision = next(item["artifact_revision"] for item in listed if item["name"] == "large.bin")
+        chunk = self.exchange("artifact", **args, offset=0, artifact_revision=revision)["result"]
         self.assertIsNotNone(chunk["next_offset"])
         (self.jobs / run / "0/large.bin").write_bytes(b"replacement")
-        self.assertEqual(self.exchange("artifact", **args, offset=chunk["next_offset"],
-                         artifact_revision=chunk["artifact_revision"])["error"]["code"], "artifact_changed")
+        for offset in (0, chunk["next_offset"]):
+            self.assertEqual(self.exchange("artifact", **args, offset=offset,
+                             artifact_revision=revision)["error"]["code"], "artifact_changed")
         fresh = self.exchange("artifact", **args, offset=0)["result"]
         self.assertNotEqual(fresh["artifact_revision"], chunk["artifact_revision"])
 
@@ -927,9 +962,9 @@ printf 'message to stderr' >&2
                          ["Input file 1 · left.txt", "Input file 2 · right.txt"])
 
         children = {
-            "0": {"kind": "registered", "type": reader, "file_inputs": names},
+            "0": {"kind": "registered", "type": reader, "file_inputs": [{"port_id": key, "path": name} for key, name in zip(("lhs", "rhs"), names)]},
         }
-        inputs = {f"file-{i}": {"node": "0", "port": f"input-file-{i}"} for i in (1, 2)}
+        inputs = {f"file-{i}": {"node": "0", "port": key} for i, key in enumerate(("lhs", "rhs"), 1)}
         nodes = {"2": {"kind": "group", "inputs": inputs, "outputs": {},
                        "workflow": {"nodes": children, "edges": {}}}}
         edges = {}
@@ -1003,6 +1038,36 @@ printf 'message to stderr' >&2
                     self.assertIn("set enabled = true", text)
                 else:
                     self.assertEqual(json.loads(text)["solver"]["steps"]["value"], "8")
+
+    def test_preview_reads_the_template_on_the_file_owner(self):
+        tree = read(self.config)
+        tree["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        other_root = self.root / "other"
+        other_root.mkdir()
+        (other_root / "template.yaml").write_text("steps: 3\n")
+        tree["Hosts"]["other"] = self.host(other_root)
+        tree["Executables"]["Success"]["target"] = leaf("other", "[Anything]", "")
+        write(self.config, tree)
+        source = file_node("template.yaml", input_file=True, kind="LocalFile", target="Success")
+        dest = file_node("solver.prm", output_file=True)
+        dest["configuration"]["workdir_collection"] = leaf("grids", "[Anything]", "")
+        def peer(node):
+            return {key: node[key] for key in ("type", "configuration")}
+
+        connections = {"inputs": {"template": [peer(source)]}, "outputs": {"Output files": [peer(dest)]}}
+        from protocol import configuration_digest
+
+        def preview():
+            return self.exchange("resolve_files", target_type="orchestrator::Parameters",
+                                 configuration_digest=configuration_digest(configuration(tree)),
+                                 connections=connections)["result"]
+        result = preview()
+        self.assertEqual(result["destination"], "{workdir}/grids/<run>/<stage>/solver.prm")
+        self.assertEqual(result["template"]["parameters"]["steps"]["value"], "3")
+        source["configuration"]["output_file"]["value"] = "true"
+        self.assertIn("execution", preview()["template"]["notice"])
+        connections["inputs"]["template"] = []
+        self.assertNotIn("template", preview())
 
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = read(self.config)
@@ -1422,6 +1487,15 @@ printf 'message to stderr' >&2
         }}
         registry = describe(config, {name: native if name == key else {} for name in config.targets})
         templates = registry[key]["file_references"]
+        from file_preview import resolve_files
+        peer = {"type": "orchestrator::LocalFile", "configuration": {"path": leaf("{workdir}/case.prm", "[Anything]", "")}}
+        references = resolve_files(config, key, {
+            "file_inputs": [{"id": "settings", "port_id": "keep"}], "inputs": {"keep": [peer]},
+            "file_outputs": ["mesh.vtk"], "outputs": {},
+        })
+        self.assertEqual(references["choices"], [{"token": "{input:settings}", "label": "Input · settings — case.prm"}])
+        self.assertEqual(set(references["valid"]), {"{input:settings}", "{input:case.prm}", "{input_dir:case.prm}",
+                                                   "{input_dir:settings}", "{output:mesh.vtk}"})
         child = {"workflow": {"nodes": {
             "0": {"type": "std::string", "value": templates["inputs"].replace("{id}", "settings")},
             "1": {"type": "std::string", "value": templates["outputs"].replace("{id}", "mesh")},
@@ -1568,7 +1642,42 @@ printf 'message to stderr' >&2
         )
         self.assertEqual(state["nodes"]["0"]["exit_code"], 3)
         blocked = self.exchange("status", run_id=error["run_id"])["result"]["nodes"]["1"]
+        self.assertEqual(blocked["outcome"], "blocked")
         self.assertEqual((blocked["error"]["code"], blocked["error"]["qualified_id"]), ("dependency_failed", "0"))
+
+    def test_nested_group_retains_the_finite_capacity_of_its_producer(self):
+        from canonical_workflow import resolve
+        document = read(CLI.parents[2] / "test_files/group-output-capacity.json")
+        registry = {"__backend": {"id": "test"},
+                    "Emit": {"type": "Emit", "inputs": [], "outputs": [0],
+                             "arguments": [{"name": "out", "type": "double", "max_connections": 2}]},
+                    "Sink": {"type": "Sink", "inputs": [0], "outputs": [],
+                             "arguments": [{"name": "in", "type": "double"}]}}
+        network, _ = resolve(document, registry)
+        group = network["workflow"]["nodes"]["0"]
+        self.assertEqual(group["arguments"][group["outputs"][0]]["max_connections"], 1)
+        document["workflow"]["edges"]["1"] = {"source": {"node": "0", "port": "flow"},
+                                            "target": {"node": "2", "port": "in"}}
+        with self.assertRaisesRegex(Error, "connection limit"):
+            resolve(document, registry)
+
+    def test_conditional_and_dependent_stages_remain_visible(self):
+        self.write_graph(
+            {"0": stage("Failure", configuration={"run_policy": leaf("always", "[Anything]", "")},
+                        run_when={"path": ["run_policy"], "equals": "if_missing"}),
+             "1": stage("Failure"), "2": stage("Success")},
+            {"0": linkage(0, 1)},
+        )
+        header = self.exchange("describe")["result"]["__backend"]
+        checked = self.exchange("validate", network=read(self.network), **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertEqual(checked["result"]["nodes"]["0"]["state"], "skipped")
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        nodes = result["nodes"]
+        self.assertEqual((nodes["0"]["state"], nodes["0"]["outcome"]), ("skipped", "condition_false"))
+        self.assertEqual((nodes["1"]["state"], nodes["1"]["outcome"]), ("skipped", "dependency_skipped"))
+        self.assertEqual(nodes["2"]["state"], "succeeded")
 
     def test_cyclic_network_is_rejected_before_launch(self):
         self.write_graph(

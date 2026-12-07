@@ -34,7 +34,8 @@ solver runs its own checks during execution.
 `run` waits for completion. `submit` accepts the same arguments and returns a
 `run_id` immediately after validation, materialization and worker startup. Use
 that ID with `status`, `logs`, `outputs` and `cancel`. `logs` also accepts a
-qualified node ID to select one stage. Commands return JSON on stdout except
+qualified node ID to select one stage. Pass `--limit BYTES` to change the
+64 KiB log page size and `--cursor TOKEN` to continue a previous page. Commands return JSON on stdout except
 `register`, which writes the registry file. Errors exit nonzero and emit
 `{"error":{"code":"…","message":"…"}}` on stderr. Failed synchronous runs include
 the ID in the error for subsequent inspection.
@@ -86,7 +87,12 @@ opaque revision in the execution service.
 `logs`, `outputs`, `cancel` and `replay` use the returned `run_id`. The wire status exposes
 state and diagnostics while the CLI run record retains execution provenance.
 
-Node states are keyed by qualified ID. A checked external input and a bound
+Each public status snapshot has a monotonic revision scoped to the run.
+For canonical workflows, locate nodes and diagnostics by their `node_path`.
+Nodes pruned by a false condition remain observable with state `skipped`.
+Their outcome distinguishes the condition itself from a skipped dependency.
+A blocked stage and an unproduced file carry the outcomes `blocked` and
+`not_produced`, respectively. A checked external input and a bound
 Selection are already `succeeded` when a run enters the queue. Output files
 follow their producer until the backend checks the actual files. If the
 producer fails or is cancelled, a pending output reports `cancelled` with
@@ -247,7 +253,7 @@ values and scalar inputs from the child workflow through the editor's
 configuration exposure mechanism. The same registry entry can open graphs
 with different interfaces.
 
-Use an object such as `{"id": "mesh"}` in either file list to take the path
+Use an object such as `{"port_id": "volume-out", "id": "mesh"}` in either file list to take the path
 from a connected File node. Use `{output:mesh}` in the producer and
 `{input:mesh}` in the consumer. Change the File node's `path` to rename the
 artifact without editing either stage. A File node can also expose its
@@ -336,8 +342,13 @@ of each `{input:...}` or `{input_dir:...}` reference in the configured
 argument list. A saved stage may specify its ordered `file_inputs` list
 for an instance-configured Python script or for files consumed through a
 solver deck. It must keep referenced files in argument order. Use endpoint
-IDs such as `input-file-1` in edges and group bindings. The backend checks
-that each port receives the file listed at its position.
+IDs from each entry's `port_id` in edges and group bindings. A path entry
+such as `{"port_id":"flow","path":"mox.csv"}` keeps the same wires when moved.
+The backend checks the relative path of the file connected to that ID.
+Discovery advertises editable directions through `dynamic_ports`. Delegated
+workflows offer alias inputs and outputs, parameter generators offer alias
+inputs alongside the fixed template, and legacy command targets offer path
+inputs and outputs. Explicit static executable interfaces keep their declared ports.
 
 A file can have one producer and several consumers. Enable both file roles
 for an intermediate file.
@@ -495,7 +506,12 @@ selects the orchestrator's local records directory, separate from the stage
 directories. `workflowdir` controls the corresponding stage placeholder.
 `visualizer_root` maps the host's mount of the frontend's configured
 visualizer data directory. The service reports a relative viewing path for
-artifacts inside that subtree.
+artifacts inside that subtree. Set `Hosts.<host>.visualizer_url` to an HTTP(S)
+base URL such as `https://viewer.example/coral/` to publish a portable
+`viewer_url`. The desktop opens `GET /coral/api/open?file=<encoded-relative-path>`;
+the viewer reads the selected PVD or PVTU and its pieces from the shared subtree.
+Use a base URL without credentials, query or fragment. The desktop needs network
+access to that viewer.
 
 Host-level execution settings:
 
@@ -516,4 +532,17 @@ exposes one read-only collection.
 
 ### Edit existing CORAL parameter files
 
+The read-only `resolve_files` operation previews unsaved graph edits. The Python
+adapter interprets connected File configuration and the stage's port declarations.
+It resolves a connected template on its File owner's host and directory, parses it
+as PRM, JSON or YAML, and returns inherited fields. An upstream-produced template
+becomes available at execution. For CORAL it returns token choices and aliases,
+including fixed outputs and input-directory references. Desktop clients pass the
+configuration digest on every request. See the [protocol contract](../../schemas/workflow-contract-v1.md#connected-file-previews).
+
 The optional `read_parameters` and `write_parameters` operations exchange a JSON parameter tree and revision. The Python adapter resolves the resource ID within its configured target, parses PRM and JSON, and preserves unrelated members of wrapped CORAL requests. The client sends its expected revision on save.
+
+
+The discovery adapter translates native parameter patterns into JSON editor descriptors.
+Stage preflight checks connection minima and execution-condition support on imported workflows as well as interactively authored ones.
+Within a run, active stages on the same SSH target share a Slurm queue observation per poll interval. After a job leaves the queue the worker reads its exit status and falls back to accounting if necessary.

@@ -184,11 +184,12 @@ function checkIdentity(target, header) {
   }
 }
 
-const { flattenGroups } = require('../../protocol/workflow.mjs')
+const { flattenGroups, withInstanceFilePorts } = require('../../protocol/workflow.mjs')
 
 function prepare(network, registry, resource) {
   const nodes = {}
   const work = []
+  const dependents = {}
   const files = {}
   const effective = {}
   const fileInputs = new Map()
@@ -204,11 +205,16 @@ function prepare(network, registry, resource) {
     const domains = {}
     const connections = new Map()
 
+    const interfaces = Object.fromEntries(Object.entries(graphNodes).map(([key, item]) => [
+      key, definitions[item.type] && withInstanceFilePorts(definitions[item.type], item),
+    ]))
     for (const [key, item] of Object.entries(graphNodes)) {
       const qualified_id = prefix + key
-      const definition = definitions[item.type]
+      const definition = interfaces[key]
       if (!definition?.arguments)
         fail('unknown_node', 'Unknown type: ' + item.type, qualified_id)
+      if (item.run_when !== undefined)
+        fail('unsupported_feature', 'This node does not support run_when', qualified_id)
       if (item.qualified_id !== undefined && item.qualified_id !== qualified_id)
         fail(
           'invalid_network',
@@ -242,7 +248,7 @@ function prepare(network, registry, resource) {
         parameters[key].choice.value = value
       }
       if (item.parameter_bindings || definition.parameter_resource) {
-        if ((definition.parameter_resource ?? item.value) !== 'demo-controls')
+        if ((definition.parameter_resource?.resource_id ?? item.value) !== 'demo-controls')
           fail('unknown_resource', 'Unknown parameter resource', qualified_id)
         parameters[key] = structuredClone(resource)
         for (const { path, value } of fileInputs.get(qualified_id) ?? [])
@@ -258,7 +264,7 @@ function prepare(network, registry, resource) {
         ['target', target, edge.target, edge.target_input, 'inputs', 1],
       ]) {
         if (index === undefined) continue
-        const definition = definitions[node.type]
+        const definition = interfaces[key]
         const argument = definition[field][index]
         const qualifiedId = prefix + key
         if (argument === undefined)
@@ -279,8 +285,8 @@ function prepare(network, registry, resource) {
       if (edge.source_handle || edge.target_handle) {
         bindings.push(edge)
       } else {
-        const out = definitions[source.type]
-        const into = definitions[target.type]
+        const out = interfaces[edge.source]
+        const into = interfaces[edge.target]
         const output = out.outputs[edge.source_output]
         const input = into.inputs[edge.target_input]
         const type = output === -1 ? source.type : out.arguments[output]?.type
@@ -289,6 +295,17 @@ function prepare(network, registry, resource) {
         if (!type || type !== into.arguments[input]?.type)
           fail('invalid_edge', 'Edge ports are incompatible')
         runtime.push(edge)
+      }
+    }
+
+    for (const [key, item] of Object.entries(graphNodes)) {
+      const definition = interfaces[key]
+      for (const [side, field] of [['source', 'outputs'], ['target', 'inputs']]) {
+        definition[field].forEach((arg, index) => {
+          const minimum = definition.arguments[arg]?.min_connections ?? 0
+          if ((connections.get(side + ':' + key + ':' + index) ?? 0) < minimum)
+            fail('invalid_edge', field + ' port requires at least ' + minimum + ' connections', prefix + key)
+        })
       }
     }
 
@@ -352,6 +369,9 @@ function prepare(network, registry, resource) {
 
     }
 
+    for (const {source, target} of runtime)
+      (dependents[prefix + source] ??= []).push(prefix + target)
+
     for (const key of order(keys, runtime)) {
       const item = graphNodes[key]
       const qualified_id = prefix + key
@@ -390,7 +410,7 @@ function prepare(network, registry, resource) {
   if (!validator('network')(network))
     fail('invalid_network', 'Invalid saved workflow')
   walk(network, registry)
-  return { nodes, work, files, effective }
+  return { nodes, work, files, effective, dependents }
 }
 
 module.exports = { fail, checkIdentity, prepare }
