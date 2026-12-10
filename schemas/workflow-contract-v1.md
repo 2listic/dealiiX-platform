@@ -117,6 +117,7 @@ of the types used in that scope so the editor can display the graph offline.
 Each endpoint names a stable port ID within its direction. The adapter maps
 IDs to native indices. An added optional port or a reordered definition
 leaves graphs using compatible ports executable.
+
 ### Optional ports on a placed node
 
 Publish `dynamic_ports.inputs`, `dynamic_ports.outputs`, or both to offer
@@ -129,11 +130,11 @@ Other static ports remain available. A family may list
 static endpoint IDs in `replace` to replace an aggregate when individual
 ports are present.
 
-| Binding | Saved instance field | Meaning |
-| --- | --- | --- |
-| `name` | `instance_ports.inputs` or `.outputs` | Named ports of the declared wire type |
-| `path` | `file_inputs` or `file_outputs` | Ordered relative paths checked by the adapter |
-| `alias` | `file_inputs` or `file_outputs` | Named file roles bound to connected File nodes |
+| Binding | Saved instance field                  | Meaning                                        |
+| ------- | ------------------------------------- | ---------------------------------------------- |
+| `name`  | `instance_ports.inputs` or `.outputs` | Named ports of the declared wire type          |
+| `path`  | `file_inputs` or `file_outputs`       | Ordered relative paths checked by the adapter  |
+| `alias` | `file_inputs` or `file_outputs`       | Named file roles bound to connected File nodes |
 
 For example, `"dynamic_ports": {"inputs": {"type": "double", "label": "Measurement", "binding": "name"}}`
 offers numeric inputs. A placed node saves
@@ -269,14 +270,14 @@ includes an attributable diagnostic when available. Run phase distinguishes
 queued, active and terminal outcomes. A terminal snapshot is stable.
 A transport failure leaves the last known state in place.
 
-| Node observation | Wire representation |
-| --- | --- |
-| Condition evaluated false | `state: skipped`, `outcome: condition_false` |
-| Required branch skipped | `state: skipped`, `outcome: dependency_skipped` |
-| Excluded by accepted preflight | `outcome: excluded` |
-| Dependency failed | `outcome: blocked`, with the cause in the diagnostic |
-| Producer could not supply a file | `outcome: not_produced` |
-| Cached results verified | `state: succeeded`, `reused: true` |
+| Node observation                 | Wire representation                                  |
+| -------------------------------- | ---------------------------------------------------- |
+| Condition evaluated false        | `state: skipped`, `outcome: condition_false`         |
+| Required branch skipped          | `state: skipped`, `outcome: dependency_skipped`      |
+| Excluded by accepted preflight   | `outcome: excluded`                                  |
+| Dependency failed                | `outcome: blocked`, with the cause in the diagnostic |
+| Producer could not supply a file | `outcome: not_produced`                              |
+| Cached results verified          | `state: succeeded`, `reused: true`                   |
 
 Discovery advertises optional controls and their input requirements.
 `cancel` requests cancellation of a run. Its acknowledgement is distinct
