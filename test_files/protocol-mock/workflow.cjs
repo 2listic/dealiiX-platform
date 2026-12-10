@@ -259,9 +259,9 @@ function prepare(network, registry, resource) {
       const source = graphNodes[edge.source]
       const target = graphNodes[edge.target]
       if (!source || !target) fail('invalid_edge', 'Edge endpoint is absent')
-      for (const [direction, node, key, index, field, fallback] of [
-        ['source', source, edge.source, edge.source_output, 'outputs', null],
-        ['target', target, edge.target, edge.target_input, 'inputs', 1],
+      for (const [direction, key, index, field, fallback] of [
+        ['source', edge.source, edge.source_output, 'outputs', null],
+        ['target', edge.target, edge.target_input, 'inputs', 1],
       ]) {
         if (index === undefined) continue
         const definition = interfaces[key]
@@ -298,7 +298,7 @@ function prepare(network, registry, resource) {
       }
     }
 
-    for (const [key, item] of Object.entries(graphNodes)) {
+    for (const key of Object.keys(graphNodes)) {
       const definition = interfaces[key]
       for (const [side, field] of [['source', 'outputs'], ['target', 'inputs']]) {
         definition[field].forEach((arg, index) => {

@@ -635,7 +635,7 @@ function dispatch(profilePath, request, useDefaults) {
     result.node_paths = Object.fromEntries(Object.keys(result[request.operation]).filter(k => run.paths[k]).map(k => [k,run.paths[k]]))
   if (result.error?.qualified_id && run.paths?.[result.error.qualified_id])
     result.error.node_path = run.paths[result.error.qualified_id]
-  for (const [k, v] of Object.entries(result.nodes ?? {})) {
+  for (const v of Object.values(result.nodes ?? {})) {
     if (v.error && run.paths?.[v.error.qualified_id]) v.error.node_path = run.paths[v.error.qualified_id]
   }
   if (['status', 'pause', 'resume', 'cancel'].includes(request.operation) && previous !== canonical(run.status)) {

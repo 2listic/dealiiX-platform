@@ -56,6 +56,7 @@ export function publicRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
       if (key.startsWith('__')) return [key, entry]
+      // eslint-disable-next-line no-unused-vars
       const { arguments: args, type_matching: _scope, ...node } = entry
       for (const side of ['inputs', 'outputs']) {
         const ids = new Set()

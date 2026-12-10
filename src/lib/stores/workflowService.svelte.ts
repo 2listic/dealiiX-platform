@@ -1,7 +1,16 @@
 import { pendingSubmit } from './pendingSubmit'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
-import { editorDefinitions, editorSource, openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
-import { bundledEditorRegistry, editorRegistry, setServiceRegistry } from './registryStore.svelte'
+import {
+  editorDefinitions,
+  editorSource,
+  openWorkflow,
+  saveWorkflow,
+} from '../../../protocol/workflow.mjs'
+import {
+  bundledEditorRegistry,
+  editorRegistry,
+  setServiceRegistry,
+} from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
 import { graphStackState } from './graphStack.svelte'
@@ -48,6 +57,7 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
   write_parameters: 'Saving parameters',
 }
 
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- in-flight request cache, never read reactively
 const pendingFileRequests = new Map<string, Promise<ResolvedFiles>>()
 
 let enabled = $state(false)
@@ -60,9 +70,14 @@ let unavailableStatus = $state<Record<string, true>>({})
 export const workflowService = {
   saveDocument(network: WorkflowDocument) {
     const source = network[editorSource]
-    const live = registry ?? (source ? bundledEditorRegistry() : editorRegistry())
+    const live =
+      registry ?? (source ? bundledEditorRegistry() : editorRegistry())
     // Saved signatures can include nested metadata from the reactive registry.
-    return JSON.parse(JSON.stringify(saveWorkflow(network, source ? editorDefinitions(source, live) : live))) as SavedWorkflow
+    return JSON.parse(
+      JSON.stringify(
+        saveWorkflow(network, source ? editorDefinitions(source, live) : live)
+      )
+    ) as SavedWorkflow
   },
   openDocument(document: WireWorkflow) {
     if (!('registries' in document)) {
@@ -70,7 +85,10 @@ export const workflowService = {
       openSource = undefined
       return document
     }
-    const definitions = editorDefinitions(document, registry ?? bundledEditorRegistry())
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
     const { network } = openWorkflow(document, definitions, true)
     setServiceRegistry(definitions)
     openSource = document
@@ -167,24 +185,29 @@ export const workflowService = {
 
   async resolveFiles(target_type: string, connections: FileConnections) {
     if (!registry?.__backend.operations?.includes('resolve_files')) return
-    const request = { operation: 'resolve_files' as const, target_type, connections,
-      configuration_digest: registry.__backend.configuration_digest }
+    const request = {
+      operation: 'resolve_files' as const,
+      target_type,
+      connections,
+      configuration_digest: registry.__backend.configuration_digest,
+    }
     const key = JSON.stringify([registry.__backend.id, request])
     const pending = pendingFileRequests.get(key)
     if (pending) return pending
-    const response = exchange(request).then(reply => {
-      if (reply.operation !== 'resolve_files') throw new Error('Expected connected file information')
-      return reply.result
-    }).finally(() => pendingFileRequests.delete(key))
+    const response = exchange(request)
+      .then((reply) => {
+        if (reply.operation !== 'resolve_files')
+          throw new Error('Expected connected file information')
+        return reply.result
+      })
+      .finally(() => pendingFileRequests.delete(key))
     pendingFileRequests.set(key, response)
     return response
   },
 
   async readParameters(target_type: string, resource_id: string) {
     if (!registry)
-      throw new Error(
-        'Sync a backend that supports parameters before editing'
-      )
+      throw new Error('Sync a backend that supports parameters before editing')
     const source = {
       target_type,
       resource_id,
@@ -234,7 +257,9 @@ export const workflowService = {
       const stopProgress = bridge.subscribeRegistryProgress?.((batch) => {
         if (!paletteLoading || registry) return
         Object.assign(nodes, batch.nodes)
-        setServiceRegistry(canvasRegistry({ ...nodes, __backend: batch.backend }))
+        setServiceRegistry(
+          canvasRegistry({ ...nodes, __backend: batch.backend })
+        )
       })
       try {
         await workflowService.refreshRegistry()
@@ -279,7 +304,11 @@ export const workflowService = {
 
   getConfiguration() {
     const backend = registry?.__backend
-    if (!backend?.configuration_digest || !backend.configuration || !backend.operations?.includes('configure'))
+    if (
+      !backend?.configuration_digest ||
+      !backend.configuration ||
+      !backend.operations?.includes('configure')
+    )
       return
     return {
       parameters: $state.snapshot(backend.configuration),
@@ -310,10 +339,16 @@ export const workflowService = {
     acceptRegistry(reply.result)
   },
 
-  async openGraph(): Promise<{ network: WorkflowDocument; source: LocalWorkflowSource } | null> {
+  async openGraph(): Promise<{
+    network: WorkflowDocument
+    source: LocalWorkflowSource
+  } | null> {
     const opened = await window.electron.workflow.openWorkflow()
     if (opened === null) return null
-    return { network: await migrateGraph(JSON.parse(opened.content)), source: opened.source }
+    return {
+      network: await migrateGraph(JSON.parse(opened.content)),
+      source: opened.source,
+    }
   },
 
   async validate(network: WorkflowDocument): Promise<ValidationResult> {
@@ -323,7 +358,10 @@ export const workflowService = {
     return reply.result
   },
 
-  async submit(network: WorkflowDocument, consent?: string): Promise<RunStatus> {
+  async submit(
+    network: WorkflowDocument,
+    consent?: string
+  ): Promise<RunStatus> {
     const reply = await graphRequest('submit', network, consent)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
@@ -358,7 +396,9 @@ export const workflowService = {
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
     return Object.entries(reply.result.outputs).map(([key, files]) => ({
-      key, files, path: reply.result.node_paths?.[key],
+      key,
+      files,
+      path: reply.result.node_paths?.[key],
     }))
   },
 
@@ -374,12 +414,17 @@ export const workflowService = {
   },
 
   async logs(run_id: string, cursor?: string) {
-    const reply = await exchange({ operation: 'logs', run_id, ...(cursor && { cursor }) })
+    const reply = await exchange({
+      operation: 'logs',
+      run_id,
+      ...(cursor && { cursor }),
+    })
     if (reply.operation !== 'logs') throw new Error('Expected the run logs')
     const { logs, node_paths, next_cursor } = reply.result
     return {
-      text: Object.entries(logs).map(([key, log]) =>
-        `${node_paths?.[key]?.join(' → ') ?? key}\n${log}`).join('\n'),
+      text: Object.entries(logs)
+        .map(([key, log]) => `${node_paths?.[key]?.join(' → ') ?? key}\n${log}`)
+        .join('\n'),
       cursor: next_cursor,
     }
   },
@@ -407,9 +452,16 @@ function acceptRegistry(document: RegistryDocument) {
   }
   document = canvasRegistry(document)
   registry = document
-  const skipped = setServiceRegistry(openSource ? editorDefinitions(openSource, document) : document)
-  for (const [target, reason] of Object.entries(document.__backend.unavailable_targets ?? {}))
-    toastState.add({ message: `Discovery skipped ${target}: ${reason}`, type: 'warning' })
+  const skipped = setServiceRegistry(
+    openSource ? editorDefinitions(openSource, document) : document
+  )
+  for (const [target, reason] of Object.entries(
+    document.__backend.unavailable_targets ?? {}
+  ))
+    toastState.add({
+      message: `Discovery skipped ${target}: ${reason}`,
+      type: 'warning',
+    })
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,
@@ -432,18 +484,28 @@ async function graphRequest(
   consent?: string
 ) {
   if (!registry)
-    throw new Error('Select a backend that supports workflow validation or execution')
+    throw new Error(
+      'Select a backend that supports workflow validation or execution'
+    )
   const { configuration_digest, registry_digest } = registry.__backend
   const saved = workflowService.saveDocument(network)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)
   try {
-    const reply = await exchange({ operation, ...args, ...(attempt.consent && { accept_partial: attempt.consent }), request_key: attempt.key })
+    const reply = await exchange({
+      operation,
+      ...args,
+      ...(attempt.consent && { accept_partial: attempt.consent }),
+      request_key: attempt.key,
+    })
     attempt.acknowledge()
     return reply
   } catch (error) {
-    if (error instanceof WorkflowRequestError && error.diagnostic.code !== 'backend_unavailable')
+    if (
+      error instanceof WorkflowRequestError &&
+      error.diagnostic.code !== 'backend_unavailable'
+    )
       attempt.acknowledge()
     throw error
   }
@@ -467,8 +529,12 @@ async function exchange(
 
 function record(run: RunStatus): RunStatus {
   const previous = runs[run.run_id]
-  if (previous && (run.revision <= previous.revision ||
-    (['succeeded', 'failed', 'cancelled'].includes(previous.state) && run.state !== previous.state))) {
+  if (
+    previous &&
+    (run.revision <= previous.revision ||
+      (['succeeded', 'failed', 'cancelled'].includes(previous.state) &&
+        run.state !== previous.state))
+  ) {
     return previous
   }
   delete unavailableStatus[run.run_id]
