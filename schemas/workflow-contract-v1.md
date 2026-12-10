@@ -57,7 +57,7 @@ connection. To assemble independent values into one ordered list, use a stage
 which declares how its inputs are ordered.
 
 Public type IDs match exactly by default. A backend can publish accepted base types on its outputs.
-The native CORAL adapter may advertise `__backend.type_matching: "coral-cpp"` in its scope to enable its compiler spelling aliases and numeric conversions.
+A scope that advertises `__backend.type_matching: "coral-cpp"` also matches native C++ types that differ only in spelling: whitespace, `const`, the ABI namespaces `__cxx11::` and `__1::`, `std::basic_string<char, …>` read as `std::string`, and `, std::monostate` in a template argument list. `coral-cpp` converts no values: an `int` output does not feed an `unsigned int` or `double` input.
 A definition's optional `scalar` selects its literal editor independently of its type ID.
 
 A parameter leaf can describe its editor in JSON, for example
