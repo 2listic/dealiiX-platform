@@ -68,6 +68,8 @@ An explicit descriptor takes precedence over native pattern hints. The backend v
 
 The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` forwards child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
+A backend offers only the authoring features its definitions declare, and a client offers each one only where it is declared. The following are optional: a `dynamic_ports` family with `binding: "name"` (saved as `instance_ports`), the `path` and `alias` File bindings (saved as `file_inputs` and `file_outputs`), a registry-declared `parameter_resource`, the `parameter_file` generator, and the `resolve_files`, `read_parameters` and `write_parameters` operations. Validation rejects a saved `instance_ports` on a node whose definition declares no `name` family.
+
 ### Connected File previews
 
 The optional `resolve_files` operation previews authoring state without requiring a
