@@ -30,6 +30,7 @@
           "type": "string"
         },
         "default_value": {
+          "description": "The default the native program declares for this entry. Informational: clients display it and keep it unchanged when writing; `value` is what the program reads.",
           "type": "string"
         },
         "documentation": {
