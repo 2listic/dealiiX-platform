@@ -101,7 +101,10 @@
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <JobsTable />
+        <!-- The jobs table floats over the top of the view, where the configuration editor starts -->
+        {#if !isParameterEditorOpen}
+          <JobsTable />
+        {/if}
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
         </div>
