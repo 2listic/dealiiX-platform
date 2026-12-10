@@ -107,7 +107,7 @@ A registry node can advertise `parameter_file` with `template_port` and `output_
 
 The gear displays inherited values and stores explicit instance overrides under `configuration.parameters`. A connected template takes precedence over registry defaults. A template produced upstream is read after its producer succeeds. The backend merges the overrides, resolves bound file references and serializes the result. The frontend edits the same JSON tree for every supported format.
 
-A connected output File owns its destination. Its path, location and publication settings are edited once, on that File. The generator gear displays the destination read-only. Without an output connection the generator materializes its default filename in its run directory. The Python backend exposes `location` and `overwrite` through the File's ordinary configuration. For a persistent destination the default preserves an existing file and reports a publication failure. Explicit overwrite permits atomic replacement of a regular file. Downstream stages consume the version produced by their own run.
+A connected output File owns its destination. Its path, location and publication settings are edited once, on that File. The generator gear displays the destination read-only. Without an output connection the generator materializes its default filename in its run directory. The backend exposes the destination's location and overwrite policy in the File's ordinary configuration. For a persistent destination the default preserves an existing file and reports a publication failure. Explicit overwrite permits atomic replacement of a regular file. Downstream stages consume the version produced by their own run.
 
 ## Saved workflow
 
@@ -211,8 +211,7 @@ registered type. The editor enables this exposure when creating an elementary
 node and keeps the exposure on the saved node instance.
 
 An output marked `runtime_value` becomes available when its stage succeeds.
-The Python backend schedules typed primitive consumers after that value has
-been produced. Preflight leaves those values unresolved. Run status reports
+A primitive connected to it is scheduled after that value has been produced. Preflight leaves those values unresolved. Run status reports
 the result in `output_value` and the connected primitive's input in
 `input_value`.
 
