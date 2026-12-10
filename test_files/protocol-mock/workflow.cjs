@@ -46,16 +46,30 @@ function selectionChoices(template, values, path) {
   const declaration = parameter(template, path)
   if (declaration?.selection_options) {
     const parent = parameter(values, path.slice(0, -1))
-    return parent?.[declaration.selection_options]?.value.split('|').map(option => option.trim()).filter(Boolean)
+    return parent?.[declaration.selection_options]?.value
+      .split('|')
+      .map((option) => option.trim())
+      .filter(Boolean)
   }
   const pattern = [declaration?.pattern_description, declaration?.pattern]
-    .map(text => text?.match(/^\[Selection\s+(.*?)\]$/)).find(Boolean)
-  return pattern?.[1].split('|').map(option => option.trim()).filter(Boolean)
+    .map((text) => text?.match(/^\[Selection\s+(.*?)\]$/))
+    .find(Boolean)
+  return pattern?.[1]
+    .split('|')
+    .map((option) => option.trim())
+    .filter(Boolean)
 }
 
 function checkDomain(offered, accepted, id) {
-  if (accepted && (!offered?.length || !offered.every(choice => accepted.includes(choice))))
-    fail('invalid_edge', 'Selection output offers choices outside the input domain', id)
+  if (
+    accepted &&
+    (!offered?.length || !offered.every((choice) => accepted.includes(choice)))
+  )
+    fail(
+      'invalid_edge',
+      'Selection output offers choices outside the input domain',
+      id
+    )
 }
 
 function literalValue(item, definition, qualified_id) {
@@ -69,7 +83,10 @@ function literalValue(item, definition, qualified_id) {
         'Literal does not match its registry definition',
         qualified_id
       )
-  if ('configuration' in item || (item.parameter_bindings && item.type !== 'std::string'))
+  if (
+    'configuration' in item ||
+    (item.parameter_bindings && item.type !== 'std::string')
+  )
     fail('invalid_network', 'Literal nodes use value', qualified_id)
 
   const value = item.value ?? definition.value
@@ -184,7 +201,10 @@ function checkIdentity(target, header) {
   }
 }
 
-const { flattenGroups, withInstanceFilePorts } = require('../../protocol/workflow.mjs')
+const {
+  flattenGroups,
+  withInstanceFilePorts,
+} = require('../../protocol/workflow.mjs')
 
 function prepare(network, registry, resource) {
   const nodes = {}
@@ -195,7 +215,10 @@ function prepare(network, registry, resource) {
   const fileInputs = new Map()
   const walk = (graph, definitions, prefix = '') => {
     checkIdentity(graph.backend, definitions.__backend)
-    const { nodes: graphNodes, edges: graphEdges } = flattenGroups(graph.workflow, definitions)
+    const { nodes: graphNodes, edges: graphEdges } = flattenGroups(
+      graph.workflow,
+      definitions
+    )
     const keys = Object.keys(graphNodes)
     const edges = Object.values(graphEdges)
     const runtime = []
@@ -205,26 +228,31 @@ function prepare(network, registry, resource) {
     const domains = {}
     const connections = new Map()
 
-    const interfaces = Object.fromEntries(Object.entries(graphNodes).map(([key, item]) => [
-      key, definitions[item.type] && withInstanceFilePorts(definitions[item.type], item),
-    ]))
+    const interfaces = Object.fromEntries(
+      Object.entries(graphNodes).map(([key, item]) => [
+        key,
+        definitions[item.type] &&
+          withInstanceFilePorts(definitions[item.type], item),
+      ])
+    )
     for (const [key, item] of Object.entries(graphNodes)) {
       const qualified_id = prefix + key
       const definition = interfaces[key]
       if (!definition?.arguments)
         fail('unknown_node', 'Unknown type: ' + item.type, qualified_id)
       if (item.run_when !== undefined)
-        fail('unsupported_feature', 'This node does not support run_when', qualified_id)
+        fail(
+          'unsupported_feature',
+          'This node does not support run_when',
+          qualified_id
+        )
       if (item.qualified_id !== undefined && item.qualified_id !== qualified_id)
         fail(
           'invalid_network',
           'Qualified ID does not match the workflow level',
           qualified_id
         )
-      if (
-        item.configuration_exposures &&
-        !definition.configuration_exposable
-      )
+      if (item.configuration_exposures && !definition.configuration_exposable)
         fail(
           'invalid_parameters',
           'Node cannot expose configuration',
@@ -237,18 +265,35 @@ function prepare(network, registry, resource) {
         ...structuredClone(item.configuration ?? {}),
       }
       if (item.choices && !definition.selection_source)
-        fail('invalid_parameters', 'Only a selection literal can specialize its choices', qualified_id)
+        fail(
+          'invalid_parameters',
+          'Only a selection literal can specialize its choices',
+          qualified_id
+        )
       if (definition.selection_source) {
         const supplied = item.choices !== undefined || item.value !== undefined
-        const options = supplied ? (item.choices ?? definition.arguments[0].choices)
-          : selectionChoices(definition.configuration, parameters[key], ['choice'])
-        const value = supplied ? (item.value ?? definition.value) : parameters[key].choice.value
-        if (!options?.includes(value)) fail('invalid_parameters', 'Selection value is outside its choices', qualified_id)
+        const options = supplied
+          ? (item.choices ?? definition.arguments[0].choices)
+          : selectionChoices(definition.configuration, parameters[key], [
+              'choice',
+            ])
+        const value = supplied
+          ? (item.value ?? definition.value)
+          : parameters[key].choice.value
+        if (!options?.includes(value))
+          fail(
+            'invalid_parameters',
+            'Selection value is outside its choices',
+            qualified_id
+          )
         domains[key] = options
         parameters[key].choice.value = value
       }
       if (item.parameter_bindings || definition.parameter_resource) {
-        if ((definition.parameter_resource?.resource_id ?? item.value) !== 'demo-controls')
+        if (
+          (definition.parameter_resource?.resource_id ?? item.value) !==
+          'demo-controls'
+        )
           fail('unknown_resource', 'Unknown parameter resource', qualified_id)
         parameters[key] = structuredClone(resource)
         for (const { path, value } of fileInputs.get(qualified_id) ?? [])
@@ -279,7 +324,7 @@ function prepare(network, registry, resource) {
           fail(
             'invalid_edge',
             direction + ' port accepts at most ' + limit + ' connections',
-            qualifiedId,
+            qualifiedId
           )
       }
       if (edge.source_handle || edge.target_handle) {
@@ -291,7 +336,11 @@ function prepare(network, registry, resource) {
         const input = into.inputs[edge.target_input]
         const type = output === -1 ? source.type : out.arguments[output]?.type
         if (into.arguments[input]?.type === 'selection')
-          checkDomain(domains[edge.source] ?? out.arguments[output]?.choices, into.arguments[input].choices, prefix + edge.target)
+          checkDomain(
+            domains[edge.source] ?? out.arguments[output]?.choices,
+            into.arguments[input].choices,
+            prefix + edge.target
+          )
         if (!type || type !== into.arguments[input]?.type)
           fail('invalid_edge', 'Edge ports are incompatible')
         runtime.push(edge)
@@ -300,11 +349,18 @@ function prepare(network, registry, resource) {
 
     for (const key of Object.keys(graphNodes)) {
       const definition = interfaces[key]
-      for (const [side, field] of [['source', 'outputs'], ['target', 'inputs']]) {
+      for (const [side, field] of [
+        ['source', 'outputs'],
+        ['target', 'inputs'],
+      ]) {
         definition[field].forEach((arg, index) => {
           const minimum = definition.arguments[arg]?.min_connections ?? 0
           if ((connections.get(side + ':' + key + ':' + index) ?? 0) < minimum)
-            fail('invalid_edge', field + ' port requires at least ' + minimum + ' connections', prefix + key)
+            fail(
+              'invalid_edge',
+              field + ' port requires at least ' + minimum + ' connections',
+              prefix + key
+            )
         })
       }
     }
@@ -318,8 +374,7 @@ function prepare(network, registry, resource) {
       )) {
         const inputPath = parameterPath(edge.target_handle, 'input')
         const address =
-          inputPath[0] === '$workflow' &&
-          definitions[item.type].workflow_inputs
+          inputPath[0] === '$workflow' && definitions[item.type].workflow_inputs
             ? inputPath[1]
             : undefined
         const input =
@@ -343,8 +398,26 @@ function prepare(network, registry, resource) {
             ? source.type
             : undefined)
         const path = output?.path ?? output?.configuration_path
-        const offered = domains[edge.source] ?? (path ? selectionChoices(definition.configuration, parameters[edge.source], path) : output?.choices)
-        checkDomain(offered, selectionChoices(address === undefined ? definitions[item.type].configuration : resource, config, input.path) ?? input.choices, prefix + key)
+        const offered =
+          domains[edge.source] ??
+          (path
+            ? selectionChoices(
+                definition.configuration,
+                parameters[edge.source],
+                path
+              )
+            : output?.choices)
+        checkDomain(
+          offered,
+          selectionChoices(
+            address === undefined
+              ? definitions[item.type].configuration
+              : resource,
+            config,
+            input.path
+          ) ?? input.choices,
+          prefix + key
+        )
         if (sourceType === 'selection') sourceType = 'std::string'
         const value = path
           ? parameter(parameters[edge.source], path)?.value
@@ -366,10 +439,9 @@ function prepare(network, registry, resource) {
           fileInputs.set(qualified_id, values)
         }
       }
-
     }
 
-    for (const {source, target} of runtime)
+    for (const { source, target } of runtime)
       (dependents[prefix + source] ??= []).push(prefix + target)
 
     for (const key of order(keys, runtime)) {

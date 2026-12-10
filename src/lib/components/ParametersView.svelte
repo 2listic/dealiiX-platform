@@ -1,6 +1,9 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
-  import { validateSelection, type SelectionValue } from '../parameters/selectionValue'
+  import {
+    validateSelection,
+    type SelectionValue,
+  } from '../parameters/selectionValue'
   import Button from './layout/Button.svelte'
   import ToggleSwitch from './layout/ToggleSwitch.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
@@ -43,7 +46,11 @@
     openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
     exposures?: ParameterExposure[]
-    primitiveValue?: { type: ParameterPortType; connected: boolean; value?: string | number | boolean }
+    primitiveValue?: {
+      type: ParameterPortType
+      connected: boolean
+      value?: string | number | boolean
+    }
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -85,16 +92,26 @@
       .map((exposure) => ({ ...exposure, path: [...exposure.path] }))
 
     const choices = isSelectionParameter(leaf)
-      ? parameterSelectionOptions(parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {}, leaf)
+      ? parameterSelectionOptions(
+          parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {},
+          leaf
+        )
       : current?.choices
     const updated: ParameterExposure = {
       path: [...path],
       ...(choices && { choices }),
-      type: leaf.editor?.port_type ?? (choices ? 'selection' : primitiveValue?.type ?? current?.type ??
-        (isBooleanParameter(leaf)
-          ? 'bool'
-          : leaf.editor ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ?? 'string')
-            : parameterPortType(leaf.pattern_description))),
+      type:
+        leaf.editor?.port_type ??
+        (choices
+          ? 'selection'
+          : (primitiveValue?.type ??
+            current?.type ??
+            (isBooleanParameter(leaf)
+              ? 'bool'
+              : leaf.editor
+                ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ??
+                  'string')
+                : parameterPortType(leaf.pattern_description)))),
       input: current?.input ?? false,
       output: current?.output ?? false,
     }
@@ -132,7 +149,11 @@
       label: 'Parameter name',
       submit: 'Add',
     },
-    'add-section': { title: 'Add Section', label: 'Section name', submit: 'Add' },
+    'add-section': {
+      title: 'Add Section',
+      label: 'Section name',
+      submit: 'Add',
+    },
   }
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
@@ -151,7 +172,10 @@
   function editSelectionInput(path: string[], leaf: ParameterLeaf) {
     const current = exposureAt(path)
     selectionPath = path
-    selectionInput = { choices: [...(current?.choices ?? [leaf.value])], value: leaf.value }
+    selectionInput = {
+      choices: [...(current?.choices ?? [leaf.value])],
+      value: leaf.value,
+    }
     selectionError = ''
     getModal(selectionModalId)?.open()
   }
@@ -160,9 +184,14 @@
     try {
       validateSelection(selectionInput)
       const current = exposureAt(selectionPath)
-      const next = exposures.filter(item => item !== current)
-      next.push({ path: selectionPath, type: 'selection', input: true,
-        output: current?.output ?? false, choices: [...selectionInput.choices] })
+      const next = exposures.filter((item) => item !== current)
+      next.push({
+        path: selectionPath,
+        type: 'selection',
+        input: true,
+        output: current?.output ?? false,
+        choices: [...selectionInput.choices],
+      })
       if (!(await onExposureChange?.(next, true))) return
       const updated = $state.snapshot(parameters)
       const parent = parameterTreeAtPath(updated, selectionPath.slice(0, -1))
@@ -296,7 +325,10 @@
   }
 
   function parsePatternType(leaf: ParameterLeaf): 'number' | 'text' {
-    if (leaf.editor) return ['integer', 'number'].includes(leaf.editor.kind) ? 'number' : 'text'
+    if (leaf.editor)
+      return ['integer', 'number'].includes(leaf.editor.kind)
+        ? 'number'
+        : 'text'
     const desc = leaf.pattern_description ?? ''
     if (desc.startsWith('[Integer') || desc.startsWith('[Double'))
       return 'number'
@@ -332,13 +364,19 @@
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
-          {@const primitiveInput = primitiveValue && path.length === 0 && key === 'value'}
-          {@const inputLocked = readOnly || (primitiveInput ? primitiveValue?.connected : Boolean(exposure?.input))}
-          {@const inputType = isSelectionParameter(val) || exposure?.type === 'selection'
-            ? 'selection'
-            : isBooleanParameter(val) || exposure?.type === 'bool'
-              ? 'bool'
-              : parsePatternType(val)}
+          {@const primitiveInput =
+            primitiveValue && path.length === 0 && key === 'value'}
+          {@const inputLocked =
+            readOnly ||
+            (primitiveInput
+              ? primitiveValue?.connected
+              : Boolean(exposure?.input))}
+          {@const inputType =
+            isSelectionParameter(val) || exposure?.type === 'selection'
+              ? 'selection'
+              : isBooleanParameter(val) || exposure?.type === 'bool'
+                ? 'bool'
+                : parsePatternType(val)}
           <!-- Column headers before a level's first leaf. Inside a section the
                leaves can form two grid columns (≥900px), each needing its own. -->
           {#if onExposureChange && key === leafKeys[0]}
@@ -358,7 +396,11 @@
             {#if primitiveInput && primitiveValue?.connected}
               <label>
                 <span class="param-name">{key}</span>
-                <input type="text" value={primitiveValue.value ?? ''} disabled />
+                <input
+                  type="text"
+                  value={primitiveValue.value ?? ''}
+                  disabled
+                />
               </label>
             {:else if inputType === 'bool' && onExposureChange}
               <div class="param-toggle" class:extra={val.__extra}>
@@ -382,7 +424,8 @@
                     onchange={(event) => updateBoolean(val, event)}
                   />
                 {:else if inputType === 'selection'}
-                  {@const options = exposure?.choices ?? parameterSelectionOptions(tree, val)}
+                  {@const options =
+                    exposure?.choices ?? parameterSelectionOptions(tree, val)}
                   <select
                     value={val.value}
                     disabled={inputLocked}
@@ -407,7 +450,11 @@
                     disabled={inputLocked}
                     min={val.editor?.minimum}
                     max={val.editor?.maximum}
-                    step={(val.editor ? val.editor.kind === 'integer' : val.pattern_description?.startsWith('[Integer'))
+                    step={(
+                      val.editor
+                        ? val.editor.kind === 'integer'
+                        : val.pattern_description?.startsWith('[Integer')
+                    )
                       ? '1'
                       : 'any'}
                     onchange={(e) => {
@@ -451,16 +498,21 @@
               </div>
             {/if}
             {#if canAdd && onExposureChange && !isSelectionParameter(val)}
-              <button type="button" class="duplicate-btn" aria-label={`Configure selection input for ${key}`}
-                onclick={() => editSelectionInput([...path, key], val)}>Selection input…</button>
+              <button
+                type="button"
+                class="duplicate-btn"
+                aria-label={`Configure selection input for ${key}`}
+                onclick={() => editSelectionInput([...path, key], val)}
+                >Selection input…</button
+              >
             {/if}
             {#if canAdd}
               <button
                 type="button"
                 class="delete-btn"
                 aria-label={`Delete parameter ${key}`}
-                onclick={() => deleteExtraNode(path, key)}
-              >× Delete</button>
+                onclick={() => deleteExtraNode(path, key)}>× Delete</button
+              >
             {/if}
           </div>
         {:else}
@@ -469,7 +521,8 @@
               {key}
               <button
                 type="button"
-                class="duplicate-btn" disabled={readOnly}
+                class="duplicate-btn"
+                disabled={readOnly}
                 title="Duplicate section"
                 onclick={(e) => {
                   e.stopPropagation()
@@ -479,7 +532,8 @@
               {#if canRenameSection(renameRule, key)}
                 <button
                   type="button"
-                  class="rename-btn" disabled={readOnly}
+                  class="rename-btn"
+                  disabled={readOnly}
                   aria-label={`Rename section ${key}`}
                   onclick={(event) => {
                     event.stopPropagation()
@@ -490,7 +544,8 @@
               {#if isExtraNode(val) || canAdd}
                 <button
                   type="button"
-                  class="delete-btn" disabled={readOnly}
+                  class="delete-btn"
+                  disabled={readOnly}
                   title="Delete section"
                   onclick={(e) => {
                     e.stopPropagation()
@@ -513,11 +568,13 @@
           <Button
             size="small"
             onclick={() => editSectionName(path, '', 'add-parameter')}
-          >Add parameter</Button>
+            >Add parameter</Button
+          >
           <Button
             size="small"
             onclick={() => editSectionName(path, '', 'add-section')}
-          >Add section</Button>
+            >Add section</Button
+          >
         </div>
       {/if}
     {/snippet}
@@ -532,7 +589,9 @@
   {#if selectionError}<p role="alert">{selectionError}</p>{/if}
   <div class="section-actions">
     <Button onclick={() => getModal(selectionModalId)?.close()}>Cancel</Button>
-    <Button variant="action" onclick={applySelectionInput}>Apply selection</Button>
+    <Button variant="action" onclick={applySelectionInput}
+      >Apply selection</Button
+    >
   </div>
 </Modal>
 

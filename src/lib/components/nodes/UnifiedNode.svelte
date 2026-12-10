@@ -55,14 +55,10 @@
 </script>
 
 <script lang="ts">
-  import { outcomeLabels } from "../../types/executionService"
+  import { outcomeLabels } from '../../types/executionService'
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
   import DualisticActivity from '../layout/DualisticActivity.svelte'
-  import {
-    Position,
-    useSvelteFlow,
-    type NodeProps,
-  } from '@xyflow/svelte'
+  import { Position, useSvelteFlow, type NodeProps } from '@xyflow/svelte'
   import Modal, { getModal } from '../layout/Modal.svelte'
   import { parameterNodeEditorState } from '../../stores/parameterNodeEditor.svelte'
   import {
@@ -70,8 +66,14 @@
     nodeParameterExposures,
     parameterAtPath,
   } from '../../parameters/parameterPorts'
-  import { primitiveInputReadOnly, saveNodeConfiguration } from '../../parameters/parameterNodeCanvas'
-  import { elementaryValueConfiguration, primitiveConfiguration } from '../../parameters/primitiveConfiguration'
+  import {
+    primitiveInputReadOnly,
+    saveNodeConfiguration,
+  } from '../../parameters/parameterNodeCanvas'
+  import {
+    elementaryValueConfiguration,
+    primitiveConfiguration,
+  } from '../../parameters/primitiveConfiguration'
   import {
     nodeColors,
     ConnectionType,
@@ -133,7 +135,10 @@
     returnNodeName,
   } from '../../graph/canvasNodeUtils'
   import { displayTypeName, variantLabels } from '../../registry/nodePalette'
-  import { delegatedFileReferences, unresolvedFileReferences } from '../../graph/delegatedFileReferences'
+  import {
+    delegatedFileReferences,
+    unresolvedFileReferences,
+  } from '../../graph/delegatedFileReferences'
   import { isVtkFileName } from '../../vtk/vtkFileFormat'
   import { openVtkFile } from '../../vtk/vtkActions'
   import {
@@ -160,14 +165,26 @@
     'value' in data && data.value != null ? String(data.value) : undefined
   let scalar = $derived('scalar' in data ? data.scalar : undefined)
   let isLiteral = $derived(
-    Boolean(scalar) || data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
+    Boolean(scalar) ||
+      data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
       data.node_type === NodeType.PRIMITIVE
   )
-  let literalType = $derived(scalar ? { boolean: Type.BOOLEAN, integer: Type.INT, number: Type.DOUBLE, string: Type.STRING }[scalar] : data.type)
+  let literalType = $derived(
+    scalar
+      ? {
+          boolean: Type.BOOLEAN,
+          integer: Type.INT,
+          number: Type.DOUBLE,
+          string: Type.STRING,
+        }[scalar]
+      : data.type
+  )
   let isBooleanLiteral = $derived(isLiteral && literalType === Type.BOOLEAN)
   let primitive = $derived(primitiveConfiguration(data))
   let elementary = $derived(elementaryValueConfiguration(data))
-  let connectedPrimitive = $derived(Boolean(elementary && primitiveInputReadOnly(id)))
+  let connectedPrimitive = $derived(
+    Boolean(elementary && primitiveInputReadOnly(id))
+  )
   let hasLegacyParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
       (isLiteral &&
@@ -360,7 +377,9 @@
         ? `${runStatus.outcome ? outcomeLabels[runStatus.outcome] : stateLabels[runStatus.state]}. ${runStatus.error.message}`
         : runStatus.reused
           ? 'Succeeded (reused existing outputs)'
-          : runStatus.outcome ? outcomeLabels[runStatus.outcome] : stateLabels[runStatus.state])
+          : runStatus.outcome
+            ? outcomeLabels[runStatus.outcome]
+            : stateLabels[runStatus.state])
   )
 
   const { updateNodeData } = useSvelteFlow()
@@ -368,12 +387,15 @@
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
     elementary?.configuration ??
-      ('dynamic_ports' in data && data.dynamic_ports ? data.configuration ?? {} : undefined) ??
-      (!isBooleanLiteral && !(isLiteral && hasLegacyParameterResource) &&
-      'configuration' in data && (
-        hasNodeConfiguration(data.type) ||
-        ('configuration_exposures' in data && Boolean(data.configuration_exposures))
-      )
+      ('dynamic_ports' in data && data.dynamic_ports
+        ? (data.configuration ?? {})
+        : undefined) ??
+      (!isBooleanLiteral &&
+      !(isLiteral && hasLegacyParameterResource) &&
+      'configuration' in data &&
+      (hasNodeConfiguration(data.type) ||
+        ('configuration_exposures' in data &&
+          Boolean(data.configuration_exposures)))
         ? data.configuration
         : undefined)
   )
@@ -388,10 +410,10 @@
       ? path.value
       : isLiteral && [Type.STRING, Type.STR].includes(literalType as Type)
         ? primitive
-          ? primitiveValues?.output_value ??
+          ? (primitiveValues?.output_value ??
             (!connectedPrimitive && primitive.output_value.value === '{value}'
               ? primitive.value.value
-              : undefined)
+              : undefined))
           : valueForNode()
         : undefined
     return isVtkFileName(fileName) ? fileName : undefined
@@ -425,14 +447,22 @@
     saveNodeConfiguration(id, next)
   }
 
-  const literalInputValue = () => elementary?.configuration.value.value ?? valueForNode()
+  const literalInputValue = () =>
+    elementary?.configuration.value.value ?? valueForNode()
 
   const referenceRequest = $derived(
-    isLiteral && [Type.STRING, Type.STR, 'string'].includes(literalType) &&
-      !connectedPrimitive && !hasLegacyParameterResource && workflowService.operations.includes('resolve_files')
-      ? delegatedFileReferences() : undefined
+    isLiteral &&
+      [Type.STRING, Type.STR, 'string'].includes(literalType) &&
+      !connectedPrimitive &&
+      !hasLegacyParameterResource &&
+      workflowService.operations.includes('resolve_files')
+      ? delegatedFileReferences()
+      : undefined
   )
-  let fileReferences = $state<{ choices: { token: string; label: string }[]; valid: Set<string> }>()
+  let fileReferences = $state<{
+    choices: { token: string; label: string }[]
+    valid: Set<string>
+  }>()
   let referenceError = $state('')
   $effect(() => {
     const request = referenceRequest
@@ -440,14 +470,31 @@
     referenceError = ''
     if (!request) return
     let current = true
-    void workflowService.resolveFiles(request.type, request.connections).then(reply => {
-      if (current && reply) fileReferences = { choices: reply.choices ?? [], valid: new Set(reply.valid) }
-    }).catch(error => { if (current) referenceError = String(error) })
-    return () => { current = false }
+    void workflowService
+      .resolveFiles(request.type, request.connections)
+      .then((reply) => {
+        if (current && reply)
+          fileReferences = {
+            choices: reply.choices ?? [],
+            valid: new Set(reply.valid),
+          }
+      })
+      .catch((error) => {
+        if (current) referenceError = String(error)
+      })
+    return () => {
+      current = false
+    }
   })
-  const unresolved = $derived(fileReferences && referenceRequest
-    ? unresolvedFileReferences(literalInputValue() ?? '', referenceRequest.templates, fileReferences.valid)
-    : [])
+  const unresolved = $derived(
+    fileReferences && referenceRequest
+      ? unresolvedFileReferences(
+          literalInputValue() ?? '',
+          referenceRequest.templates,
+          fileReferences.valid
+        )
+      : []
+  )
 
   const updateLiteralInput = (value: string) => {
     if (elementary && 'configuration' in data && data.configuration) {
@@ -462,8 +509,12 @@
 
   const openConfiguration = () => {
     if ('selection_source' in data && data.selection_source) {
-      parameterNodeEditorState.openSelection(nodeDisplayName, id,
-        [...(data.choices ?? data.arguments[data.outputs[0]].choices ?? [])], valueForNode() ?? '')
+      parameterNodeEditorState.openSelection(
+        nodeDisplayName,
+        id,
+        [...(data.choices ?? data.arguments[data.outputs[0]].choices ?? [])],
+        valueForNode() ?? ''
+      )
       return
     }
     if (!configuration) {
@@ -478,8 +529,10 @@
         nodeId: id,
         configurationExposable:
           Boolean(elementary) ||
-          ('configuration_exposable' in data && data.configuration_exposable === true) ||
-          ('configuration_exposures' in data && Boolean(data.configuration_exposures)),
+          ('configuration_exposable' in data &&
+            data.configuration_exposable === true) ||
+          ('configuration_exposures' in data &&
+            Boolean(data.configuration_exposures)),
         exposures: nodeParameterExposures(
           $state.snapshot(data) as StandardNodeDefinition
         ),
@@ -518,7 +571,8 @@
    */
   $effect(() => {
     if (isNumericType(literalType)) {
-      const expectedIsValid = connectedPrimitive || isValidNum(literalInputValue())
+      const expectedIsValid =
+        connectedPrimitive || isValidNum(literalInputValue())
 
       // Only update if validation state differs from current state
       if (expectedIsValid !== data.is_valid) {
@@ -760,7 +814,9 @@
             type="target"
             position={Position.Left}
             portType={inputPortTypes(i, index).join(' | ')}
-            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            className={isPassthroughArgument(i)
+              ? 'passthrough-handle'
+              : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label" title={groupInputLabels[index]?.title}>
@@ -781,7 +837,8 @@
         {@const namedRuntimeValue = runtimePort?.port_id
           ? primitiveValues?.port_values?.[runtimePort.port_id]
           : undefined}
-        {@const runtimeValue = namedRuntimeValue ?? primitiveValues?.output_value}
+        {@const runtimeValue =
+          namedRuntimeValue ?? primitiveValues?.output_value}
         <div
           class="port-label output-port"
           style="grid-row: {(argumentPortRows.outputs[index] ?? index) + 1};"
@@ -792,7 +849,9 @@
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}
-            className={isPassthroughArgument(i) ? 'passthrough-handle' : undefined}
+            className={isPassthroughArgument(i)
+              ? 'passthrough-handle'
+              : undefined}
           />
           {#if output}
             {#if 'selection_source' in data && data.selection_source}
@@ -837,7 +896,11 @@
                 {groupOutputLabels[index]?.label ?? output.name}
               </div>
               {#if runtimePort?.runtime_value && runtimeValue !== undefined}
-                <output aria-label={namedRuntimeValue === undefined ? 'Read JSON field result' : output.name}>{String(runtimeValue)}</output>
+                <output
+                  aria-label={namedRuntimeValue === undefined
+                    ? 'Read JSON field result'
+                    : output.name}>{String(runtimeValue)}</output
+                >
               {/if}
             {/if}
             {#each output.types as portType (portType)}
@@ -869,8 +932,11 @@
           title={`Toggle ${nodeDisplayName}`}
           onchange={(event) => {
             graphHistoryState.checkpoint()
-            updateLiteralInput((event.currentTarget as HTMLInputElement).checked
-              ? 'true' : 'false')
+            updateLiteralInput(
+              (event.currentTarget as HTMLInputElement).checked
+                ? 'true'
+                : 'false'
+            )
           }}
         />
       {:else}
@@ -881,7 +947,9 @@
           aria-label={`Input value for ${nodeDisplayName}`}
           class:is-invalid={!isValid || unresolved.length > 0}
           aria-invalid={!isValid || unresolved.length > 0}
-          aria-describedby={unresolved.length ? 'file-warning-' + id : undefined}
+          aria-describedby={unresolved.length
+            ? 'file-warning-' + id
+            : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
           value={literalInputValue()}
           readonly={hasLegacyParameterResource}
@@ -894,21 +962,27 @@
       {/if}
     </div>
     {#if fileReferences?.choices.length}
-      <select class="nodrag" aria-label="Insert connected File"
+      <select
+        class="nodrag"
+        aria-label="Insert connected File"
         onchange={(event) => {
           graphHistoryState.checkpoint()
           updateLiteralInput(event.currentTarget.value)
           event.currentTarget.selectedIndex = 0
-        }}>
+        }}
+      >
         <option value="" selected disabled>Use connected File…</option>
-        {#each fileReferences.choices as {token, label} (token)}
+        {#each fileReferences.choices as { token, label } (token)}
           <option value={token}>{label}</option>
         {/each}
       </select>
     {/if}
     {#if referenceError}<small>{referenceError}</small>{/if}
     {#if unresolved.length}
-      <small id={'file-warning-' + id}>Unresolved File reference: {unresolved.join(', ')}. Check the stage’s File connections.</small>
+      <small id={'file-warning-' + id}
+        >Unresolved File reference: {unresolved.join(', ')}. Check the stage’s
+        File connections.</small
+      >
     {/if}
   {/if}
 </div>

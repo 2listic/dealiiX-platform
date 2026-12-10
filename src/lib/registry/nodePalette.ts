@@ -66,9 +66,10 @@ export const nodePaletteDisplayName = (
   node: StandardNodeDefinition
 ): string => {
   const displayName = node.display_name?.trim()
-  if (displayName) return node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR
-    ? displayTypeName(displayName)
-    : formatSuggestedNodeName(displayName)
+  if (displayName)
+    return node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR
+      ? displayTypeName(displayName)
+      : formatSuggestedNodeName(displayName)
   if (node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR)
     return displayTypeName(node.type)
   if (node.class_name?.trim() && node.method_name?.trim())

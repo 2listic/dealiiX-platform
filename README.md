@@ -351,7 +351,6 @@ A pull request template is defined at [.github/PULL_REQUEST_TEMPLATE.md](.github
 
 Coral svg free icon by [SVG Repo](https://www.svgrepo.com/svg/170626/coral) with color modifications.
 
-
 ### Local Slurm acceptance test
 
 With the dealii-X Virtual Human tutorial Compose stack running, build the desktop and run

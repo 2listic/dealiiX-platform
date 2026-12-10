@@ -53,7 +53,10 @@ function backendLaunch(
       'Backend command must start with an absolute executable path.'
     )
   }
-  if (configuration && (!isAbsolute(configuration) || configuration.includes('\0'))) {
+  if (
+    configuration &&
+    (!isAbsolute(configuration) || configuration.includes('\0'))
+  ) {
     throw new Error('Backend configuration must be an absolute file path.')
   }
   return { command, ...(configuration && { configuration }) }

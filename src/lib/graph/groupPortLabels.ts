@@ -24,14 +24,24 @@ function boundStage(
     const portIndex = node.group_ports?.[direction].indexOf(endpoint.port)
     if (portIndex !== undefined && portIndex >= 0) {
       const child = boundStage(node, direction, portIndex)
-      if (child) return { ...child, path: `${name} / ${child.path}`, id: `${id}/${child.id}` }
+      if (child)
+        return {
+          ...child,
+          path: `${name} / ${child.path}`,
+          id: `${id}/${child.id}`,
+        }
     }
   }
   return { name, path: name, id }
 }
 
-export function groupPortLabels(data: NodeDefinitions, direction: GroupPortDirection) {
-  const ports = data[direction].map((argument) => data.arguments[argument]?.name)
+export function groupPortLabels(
+  data: NodeDefinitions,
+  direction: GroupPortDirection
+) {
+  const ports = data[direction].map(
+    (argument) => data.arguments[argument]?.name
+  )
   if (!isSubGraphNodeDefinition(data) || !data.group_bindings) return []
 
   const owners = ports.map((port, index) =>
@@ -41,10 +51,13 @@ export function groupPortLabels(data: NodeDefinitions, direction: GroupPortDirec
   )
   return owners.map((owner, index) => {
     if (!owner) return
-    const peers = owners.filter((other, peer) => peer !== index && ports[peer] === ports[index])
+    const peers = owners.filter(
+      (other, peer) => peer !== index && ports[peer] === ports[index]
+    )
     let label = owner.name
     if (peers.some((other) => other?.name === owner.name)) label = owner.path
-    if (peers.some((other) => other?.path === owner.path)) label += ` · ${owner.id}`
+    if (peers.some((other) => other?.path === owner.path))
+      label += ` · ${owner.id}`
     return { label, title: `${owner.path} · ${ports[index]}` }
   })
 }

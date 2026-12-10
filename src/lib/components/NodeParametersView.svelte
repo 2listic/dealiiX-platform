@@ -1,15 +1,26 @@
 <script lang="ts">
-  import { instanceFileName, instancePortId } from '../../../protocol/dynamicPorts.mjs'
+  import {
+    instanceFileName,
+    instancePortId,
+  } from '../../../protocol/dynamicPorts.mjs'
   import Button from './layout/Button.svelte'
   import RunConditionFields from './RunConditionFields.svelte'
   import SelectionFields from './SelectionFields.svelte'
   import { parameterHandle } from '../graph/handleIds'
   import ParametersView from './ParametersView.svelte'
-  import { parameterNodeEditorState, type FilePortField } from '../stores/parameterNodeEditor.svelte'
+  import {
+    parameterNodeEditorState,
+    type FilePortField,
+  } from '../stores/parameterNodeEditor.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
-  import { checkSelectionConnections, filePortRemovalImpact, primitiveInputReadOnly, staleParameterEdges } from '../parameters/parameterNodeCanvas'
+  import {
+    checkSelectionConnections,
+    filePortRemovalImpact,
+    primitiveInputReadOnly,
+    staleParameterEdges,
+  } from '../parameters/parameterNodeCanvas'
   import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
   import { getNodes } from '../stores/nodes.svelte'
   import type { StandardNodeDefinition } from '../types/nodeTypes'
@@ -18,25 +29,36 @@
   import { workflowService } from '../stores/workflowService.svelte'
 
   let document = $derived(parameterNodeEditorState.document)
-  let readOnly = $derived(document?.kind === 'resource' ? !document.writable : document?.generator?.loading)
+  let readOnly = $derived(
+    document?.kind === 'resource'
+      ? !document.writable
+      : document?.generator?.loading
+  )
   let node = $derived(getNodes().find((node) => node.id === document?.nodeId))
   let elementary = $derived(
     document?.kind === 'configuration' && node
       ? elementaryValueConfiguration(node.data as StandardNodeDefinition)
       : undefined
   )
-  let evaluated = $derived(elementary && node ? canvasRunState.values(
-    graphStackState.generation,
-    graphStackState.nodePath(node.id, node.data.stable_id),
-    workflowService.getRun,
-    workflowService.isRunPending
-  ) : undefined)
+  let evaluated = $derived(
+    elementary && node
+      ? canvasRunState.values(
+          graphStackState.generation,
+          graphStackState.nodePath(node.id, node.data.stable_id),
+          workflowService.getRun,
+          workflowService.isRunPending
+        )
+      : undefined
+  )
 
   const fileDirections = [
     { field: 'file_inputs', label: 'Input', reference: 'input' },
     { field: 'file_outputs', label: 'Output', reference: 'output' },
   ] as const
-  let portNames = $state<Record<FilePortField, string>>({ file_inputs: '', file_outputs: '' })
+  let portNames = $state<Record<FilePortField, string>>({
+    file_inputs: '',
+    file_outputs: '',
+  })
   let portErrors = $state<Partial<Record<FilePortField, string>>>({})
 
   function addFilePort(field: FilePortField) {
@@ -54,16 +76,25 @@
     const file = document.filePorts[field]?.[index]
     if (file === undefined) return
     const direction = field === 'file_inputs' ? 'inputs' : 'outputs'
-    const { locked, connections } = filePortRemovalImpact(document.nodeId, direction, file)
+    const { locked, connections } = filePortRemovalImpact(
+      document.nodeId,
+      direction,
+      file
+    )
     if (locked) {
-      portErrors[field] = 'Remove the connection or exposure on the parent canvas first.'
+      portErrors[field] =
+        'Remove the connection or exposure on the parent canvas first.'
       return
     }
-    if (connections && !(await confirmAction({
-      message: `Saving will remove ${connections} ${connections === 1 ? 'connection' : 'connections'} from this port.`,
-      confirmText: 'Remove port',
-      confirmVariant: 'delete',
-    }))) return
+    if (
+      connections &&
+      !(await confirmAction({
+        message: `Saving will remove ${connections} ${connections === 1 ? 'connection' : 'connections'} from this port.`,
+        confirmText: 'Remove port',
+        confirmVariant: 'delete',
+      }))
+    )
+      return
     parameterNodeEditorState.removeFilePort(field, index)
     delete portErrors[field]
   }
@@ -89,13 +120,24 @@
     if (node) {
       for (const exposure of next) {
         if (exposure.type !== 'selection' || !exposure.choices) continue
-        const previous = document.exposures.find(item =>
-          item.path.length === exposure.path.length && item.path.every((part, i) => part === exposure.path[i]))
-        if (previous?.type === 'selection' && previous.choices?.length === exposure.choices.length &&
-            previous.choices.every(choice => exposure.choices?.includes(choice))) continue
+        const previous = document.exposures.find(
+          (item) =>
+            item.path.length === exposure.path.length &&
+            item.path.every((part, i) => part === exposure.path[i])
+        )
+        if (
+          previous?.type === 'selection' &&
+          previous.choices?.length === exposure.choices.length &&
+          previous.choices.every((choice) => exposure.choices?.includes(choice))
+        )
+          continue
         for (const direction of ['input', 'output'] as const) {
           if (exposure[direction])
-            checkSelectionConnections(node, parameterHandle(direction, exposure.path), exposure.choices)
+            checkSelectionConnections(
+              node,
+              parameterHandle(direction, exposure.path),
+              exposure.choices
+            )
         }
       }
     }
@@ -134,18 +176,27 @@
     {#if document.kind === 'configuration' && document.generator}
       <section class="file-ports" aria-label="Parameter file destination">
         <h3>Parameter file destination</h3>
-        {#if document.generator.destination}<code>{document.generator.destination}</code>{/if}
+        {#if document.generator.destination}<code
+            >{document.generator.destination}</code
+          >{/if}
         {#if document.generator.loading}<p>Resolving connected files…</p>{/if}
         {#if document.generator.notice}<p>{document.generator.notice}</p>{/if}
       </section>
     {/if}
     {#if document.kind === 'configuration' && document.filePorts}
-      {@const heading = Object.values(document.dynamicPorts ?? {}).some(family => family.binding === 'name') ? 'Instance ports' : 'File ports'}
+      {@const heading = Object.values(document.dynamicPorts ?? {}).some(
+        (family) => family.binding === 'name'
+      )
+        ? 'Instance ports'
+        : 'File ports'}
       <section class="file-ports" aria-label={heading}>
         <h3>{heading}</h3>
         <div class="file-port-lists">
-          {#each fileDirections.filter(direction => document?.kind === 'configuration' && document.filePorts?.[direction.field] !== undefined) as direction (direction.field)}
-            {@const family = document.dynamicPorts?.[direction.field === 'file_inputs' ? 'inputs' : 'outputs']}
+          {#each fileDirections.filter((direction) => document?.kind === 'configuration' && document.filePorts?.[direction.field] !== undefined) as direction (direction.field)}
+            {@const family =
+              document.dynamicPorts?.[
+                direction.field === 'file_inputs' ? 'inputs' : 'outputs'
+              ]}
             {@const noun = family?.binding === 'name' ? 'port' : 'file'}
             <div class="file-port-list">
               <h4>{family?.label} <small>{family?.type}</small></h4>
@@ -153,42 +204,72 @@
                 {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
                   {@const name = instanceFileName(entry)}
                   <li>
-                    <code title={instancePortId(entry, direction.field === 'file_inputs' ? 'inputs' : 'outputs', index)}>{name}</code>
+                    <code
+                      title={instancePortId(
+                        entry,
+                        direction.field === 'file_inputs'
+                          ? 'inputs'
+                          : 'outputs',
+                        index
+                      )}>{name}</code
+                    >
                     {#if (!family?.actions || family.actions.includes('reorder')) && (document.filePorts[direction.field]?.length ?? 0) > 1}
                       {#each [-1, 1] as offset (offset)}
-                        {@const neighbor = document.filePorts[direction.field]?.[index + offset]}
+                        {@const neighbor =
+                          document.filePorts[direction.field]?.[index + offset]}
                         <button
                           type="button"
                           aria-label={`Move ${name} ${offset < 0 ? 'up' : 'down'}`}
-                          disabled={neighbor === undefined || (direction.field === 'file_inputs' && document.requiredInputs?.includes(name) && document.requiredInputs.includes(instanceFileName(neighbor)))}
-                          onclick={() => parameterNodeEditorState.moveFilePort(direction.field, index, offset < 0 ? -1 : 1)}
-                        >{offset < 0 ? '↑' : '↓'}</button>
+                          disabled={neighbor === undefined ||
+                            (direction.field === 'file_inputs' &&
+                              document.requiredInputs?.includes(name) &&
+                              document.requiredInputs.includes(
+                                instanceFileName(neighbor)
+                              ))}
+                          onclick={() =>
+                            parameterNodeEditorState.moveFilePort(
+                              direction.field,
+                              index,
+                              offset < 0 ? -1 : 1
+                            )}>{offset < 0 ? '↑' : '↓'}</button
+                        >
                       {/each}
                     {/if}
                     {#if !family?.actions || family.actions.includes('remove')}
-                    <button
-                      type="button"
-                      aria-label={`Remove ${noun} ${direction.label.toLowerCase()} ${name}`}
-                      disabled={direction.field === 'file_inputs' && document.requiredInputs?.includes(name)}
-                      title={direction.field === 'file_inputs' && document.requiredInputs?.includes(name) ? 'Required by the executable arguments' : undefined}
-                      onclick={() => removeFilePort(direction.field, index)}
-                    >Remove</button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${noun} ${direction.label.toLowerCase()} ${name}`}
+                        disabled={direction.field === 'file_inputs' &&
+                          document.requiredInputs?.includes(name)}
+                        title={direction.field === 'file_inputs' &&
+                        document.requiredInputs?.includes(name)
+                          ? 'Required by the executable arguments'
+                          : undefined}
+                        onclick={() => removeFilePort(direction.field, index)}
+                        >Remove</button
+                      >
                     {/if}
                   </li>
                 {/each}
               </ul>
               {#if !family?.actions || family.actions.includes('add')}
-              <form onsubmit={(event) => {
-                event.preventDefault()
-                addFilePort(direction.field)
-              }}>
-                <input
-                  aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
-                  placeholder={family?.binding === 'path' ? 'mox.json' : family?.label}
-                  bind:value={portNames[direction.field]}
-                />
-                <Button type="submit" size="small">Add {noun} {direction.label.toLowerCase()}</Button>
-              </form>
+                <form
+                  onsubmit={(event) => {
+                    event.preventDefault()
+                    addFilePort(direction.field)
+                  }}
+                >
+                  <input
+                    aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
+                    placeholder={family?.binding === 'path'
+                      ? 'mox.json'
+                      : family?.label}
+                    bind:value={portNames[direction.field]}
+                  />
+                  <Button type="submit" size="small"
+                    >Add {noun} {direction.label.toLowerCase()}</Button
+                  >
+                </form>
               {/if}
               {#if portErrors[direction.field]}
                 <div role="alert">{portErrors[direction.field]}</div>
@@ -199,30 +280,41 @@
       </section>
     {/if}
     {#if document.kind === 'configuration' && document.runWhen !== undefined}
-      <RunConditionFields condition={document.runWhen} parameters={document.parameters}
-        exposures={document.exposures} onchange={parameterNodeEditorState.setRunCondition} />
+      <RunConditionFields
+        condition={document.runWhen}
+        parameters={document.parameters}
+        exposures={document.exposures}
+        onchange={parameterNodeEditorState.setRunCondition}
+      />
     {/if}
     <div class="editor-content">
       {#if document.kind === 'configuration' && document.selection}
-        <SelectionFields selection={document.selection} onEdit={() => parameterNodeEditorState.markEdited()} />
+        <SelectionFields
+          selection={document.selection}
+          onEdit={() => parameterNodeEditorState.markEdited()}
+        />
       {:else}
-      <ParametersView
-        parameters={document.parameters}
-        {readOnly}
-        openSections={document.kind === 'configuration'
-          ? document.openSections
-          : undefined}
-        exposures={document.exposures}
-        primitiveValue={elementary && node
-          ? { type: elementary.type, connected: primitiveInputReadOnly(node.id), value: evaluated?.input_value }
-          : undefined}
-        onExposureChange={document.kind === 'configuration' &&
-        document.configurationExposable === false
-          ? undefined
-          : changeExposures}
-        onChange={(next) => parameterNodeEditorState.replaceParameters(next)}
-        onEdit={() => parameterNodeEditorState.markEdited()}
-      />
+        <ParametersView
+          parameters={document.parameters}
+          {readOnly}
+          openSections={document.kind === 'configuration'
+            ? document.openSections
+            : undefined}
+          exposures={document.exposures}
+          primitiveValue={elementary && node
+            ? {
+                type: elementary.type,
+                connected: primitiveInputReadOnly(node.id),
+                value: evaluated?.input_value,
+              }
+            : undefined}
+          onExposureChange={document.kind === 'configuration' &&
+          document.configurationExposable === false
+            ? undefined
+            : changeExposures}
+          onChange={(next) => parameterNodeEditorState.replaceParameters(next)}
+          onEdit={() => parameterNodeEditorState.markEdited()}
+        />
       {/if}
     </div>
     <div class="editor-footer">

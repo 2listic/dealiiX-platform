@@ -1,8 +1,15 @@
 import { analyzeNetworkBoundary } from './networkNode'
 import { edgesFromProtocolToFlow } from './graphParser'
 import { handleIdToIndex, parameterHandlePath } from './handleIds'
-import { findParameterExposure, parameterOutputExposures } from '../parameters/parameterPorts'
-import { isSubGraphNodeDefinition, type StandardNodeDefinition, type SubGraphNodeDefinition } from '../types/nodeTypes'
+import {
+  findParameterExposure,
+  parameterOutputExposures,
+} from '../parameters/parameterPorts'
+import {
+  isSubGraphNodeDefinition,
+  type StandardNodeDefinition,
+  type SubGraphNodeDefinition,
+} from '../types/nodeTypes'
 
 /** Check whether a subnetwork output presents an inner configuration or parameter output.
  * @param subnetwork - The subnetwork definition and its saved graph.
@@ -19,10 +26,16 @@ export function isSubnetworkParameterOutput(
   const definitions = Object.entries(nodes).map(([id, node]) => ({
     id,
     position: { x: 0, y: 0 },
-    data: isSubGraphNodeDefinition(node) ? node : { ...definitionOf(node.type), ...node },
+    data: isSubGraphNodeDefinition(node)
+      ? node
+      : { ...definitionOf(node.type), ...node },
   }))
-  const boundary = analyzeNetworkBoundary(definitions, edgesFromProtocolToFlow(edges))
-  const endpoint = boundary.networkOutputToInternalHandle[handleIdToIndex(handle)]
+  const boundary = analyzeNetworkBoundary(
+    definitions,
+    edgesFromProtocolToFlow(edges)
+  )
+  const endpoint =
+    boundary.networkOutputToInternalHandle[handleIdToIndex(handle)]
   if (!endpoint) return false
   const inner = definitions.find((node) => node.id === endpoint.nodeId)?.data
   if (!inner) return false
@@ -30,6 +43,8 @@ export function isSubnetworkParameterOutput(
     return isSubnetworkParameterOutput(inner, endpoint.handleId, definitionOf)
   }
   const parsed = parameterHandlePath(endpoint.handleId)
-  return parsed?.direction === 'output' &&
+  return (
+    parsed?.direction === 'output' &&
     Boolean(findParameterExposure(parameterOutputExposures(inner), parsed.path))
+  )
 }

@@ -165,7 +165,6 @@ describe('registryBackend', () => {
         id: 'coral',
         plugin: 'dealii',
         configuration: {},
-
       },
     }
     expect(registryBackend(registry)).toEqual({ id: 'coral', plugin: 'dealii' })

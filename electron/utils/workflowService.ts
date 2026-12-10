@@ -71,7 +71,9 @@ const acceptRegistry = (
 }
 
 const effectiveLaunch = (session: BackendSession): BackendLaunch =>
-  session.configurationFile ? session.launch : { command: session.launch.command }
+  session.configurationFile
+    ? session.launch
+    : { command: session.launch.command }
 
 function requireSettingsTarget(target: SettingsTarget, active: SettingsTarget) {
   const qualified = ({ id, plugin }: SettingsTarget) =>
@@ -144,11 +146,7 @@ export function registerWorkflowService(
   )
   const backendSettingsSchema =
     ajv.getSchema<BackendSettingsDocument>(backendSettingsId)
-  if (
-    !requestSchema ||
-    !responseSchema ||
-    !backendSettingsSchema
-  )
+  if (!requestSchema || !responseSchema || !backendSettingsSchema)
     throw new Error('Missing workflow or settings schemas')
 
   const isBackendSettings = (
@@ -205,8 +203,10 @@ export function registerWorkflowService(
     readLocalWorkflow(file)
   )
 
-  ipcMain.handle('workflow:save-local', (_event, target, content, expectedRevision) =>
-    saveLocalWorkflow(target, content, expectedRevision)
+  ipcMain.handle(
+    'workflow:save-local',
+    (_event, target, content, expectedRevision) =>
+      saveLocalWorkflow(target, content, expectedRevision)
   )
 
   ipcMain.handle('workflow:open', async (event) => {
@@ -284,32 +284,55 @@ export function registerWorkflowService(
     return response
   }
 
-  ipcMain.handle('workflow:download-artifact', async (event, document: unknown) => {
-    if (!requestSchema(document)) throw new Error('Invalid artifact request')
-    const request = document as ExecutionRequest
-    const session = active
-    if (request.operation !== 'artifact' || request.offset !== 0 || !session?.operations.includes('artifact'))
-      throw new Error('Artifact download unavailable')
-    const options = { defaultPath: basename(request.name) }
-    const parent = BrowserWindow.fromWebContents(event.sender)
-    const result = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options)
-    if (result.canceled || !result.filePath) return false
-    await downloadArtifact(result.filePath, async (offset, revision) => {
-      if (active !== session) throw new Error('Backend changed during download')
-      const reply = await call(effectiveLaunch(session), { ...request, offset, artifact_revision: revision })
-      if ('error' in reply) throw new Error(reply.error.message)
-      if (active !== session || reply.operation !== 'artifact') throw new Error('Artifact session changed')
-      return reply.result
-    }, request.artifact_revision)
-    return true
-  })
+  ipcMain.handle(
+    'workflow:download-artifact',
+    async (event, document: unknown) => {
+      if (!requestSchema(document)) throw new Error('Invalid artifact request')
+      const request = document as ExecutionRequest
+      const session = active
+      if (
+        request.operation !== 'artifact' ||
+        request.offset !== 0 ||
+        !session?.operations.includes('artifact')
+      )
+        throw new Error('Artifact download unavailable')
+      const options = { defaultPath: basename(request.name) }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const result = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return false
+      await downloadArtifact(
+        result.filePath,
+        async (offset, revision) => {
+          if (active !== session)
+            throw new Error('Backend changed during download')
+          const reply = await call(effectiveLaunch(session), {
+            ...request,
+            offset,
+            artifact_revision: revision,
+          })
+          if ('error' in reply) throw new Error(reply.error.message)
+          if (active !== session || reply.operation !== 'artifact')
+            throw new Error('Artifact session changed')
+          return reply.result
+        },
+        request.artifact_revision
+      )
+      return true
+    }
+  )
 
   const discover = async (
     session: BackendSession,
     onProgress?: (_batch: RegistryProgress) => void
   ): Promise<ExecutionReply> => {
-    const request = { version: executionVersion, operation: 'describe' } as const
-    if (session.identity) return call(effectiveLaunch(session), request, onProgress)
+    const request = {
+      version: executionVersion,
+      operation: 'describe',
+    } as const
+    if (session.identity)
+      return call(effectiveLaunch(session), request, onProgress)
 
     const file = session.launch.configuration
     const reply = await call(
@@ -326,7 +349,10 @@ export function registerWorkflowService(
       configured.operation === 'describe' &&
       (!configured.result.__backend.configuration_file ||
         configured.result.__backend.id !== reply.result.__backend.id)
-    ) throw new Error('The selected configuration file changed the backend identity or file capability')
+    )
+      throw new Error(
+        'The selected configuration file changed the backend identity or file capability'
+      )
     return configured
   }
 
@@ -393,8 +419,14 @@ export function registerWorkflowService(
           'backend_unavailable',
           'No workflow backend is configured'
         )
-      if (request.operation !== 'describe' && !session.operations.includes(request.operation))
-        return errorReply('unsupported_operation', 'The active backend does not offer this operation')
+      if (
+        request.operation !== 'describe' &&
+        !session.operations.includes(request.operation)
+      )
+        return errorReply(
+          'unsupported_operation',
+          'The active backend does not offer this operation'
+        )
       if (request.operation === 'configure') {
         try {
           checkImportTarget(session, target)
@@ -417,9 +449,10 @@ export function registerWorkflowService(
                   event.sender.send('workflow:registry-progress', batch)
               }
             : undefined
-        const response = request.operation === 'describe'
-          ? await discover(session, onProgress)
-          : await call(effectiveLaunch(session), request)
+        const response =
+          request.operation === 'describe'
+            ? await discover(session, onProgress)
+            : await call(effectiveLaunch(session), request)
         if (session !== active)
           return errorReply('backend_changed', 'The active backend has changed')
         if (
@@ -470,8 +503,10 @@ export function registerWorkflowService(
         let registry: RegistryDocument | null = null
         if (candidate) {
           const reply = await discover(candidate)
-          if ('error' in reply) throw new Error(`${reply.error.code}: ${reply.error.message}`)
-          if (reply.operation !== 'describe') throw new Error('Expected the backend registry')
+          if ('error' in reply)
+            throw new Error(`${reply.error.code}: ${reply.error.message}`)
+          if (reply.operation !== 'describe')
+            throw new Error('Expected the backend registry')
           registry = reply.result
         }
         persist()

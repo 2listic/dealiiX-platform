@@ -203,7 +203,11 @@
 >
   {#snippet actions()}
     {#if logCursor}
-      <button disabled={readingLog} onclick={() => handleLogClick(currentJobId, logCursor ?? undefined)}>Next log page</button>
+      <button
+        disabled={readingLog}
+        onclick={() => handleLogClick(currentJobId, logCursor ?? undefined)}
+        >Next log page</button
+      >
     {/if}
   {/snippet}
 </TextModal>

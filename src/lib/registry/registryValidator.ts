@@ -61,8 +61,15 @@ export const registryBackend = (
 ): BackendIdentity | undefined => {
   const header = registry[`${REGISTRY_METADATA_PREFIX}backend`]
   if (typeof header !== 'object' || header === null) return undefined
-  const { id, plugin, version, plugins, operations, registry_digest, type_matching } =
-    header as Partial<BackendIdentity>
+  const {
+    id,
+    plugin,
+    version,
+    plugins,
+    operations,
+    registry_digest,
+    type_matching,
+  } = header as Partial<BackendIdentity>
   if (typeof id !== 'string' || !logicalId.test(id)) return undefined
   if (
     plugin !== undefined &&
@@ -101,7 +108,11 @@ export const definitionInRegistry = (
   const canonical = canonicalTypeKey(type)
   const key = Object.hasOwn(registry, type)
     ? type
-    : Object.keys(registry).find((key) => registry[key].type_matching !== 'exact' && canonicalTypeKey(key) === canonical)
+    : Object.keys(registry).find(
+        (key) =>
+          registry[key].type_matching !== 'exact' &&
+          canonicalTypeKey(key) === canonical
+      )
   if (key === undefined)
     throw new Error(`Node type '${type}' is not in the child registry`)
   return registry[key]

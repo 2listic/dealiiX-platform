@@ -121,7 +121,10 @@ describe('networkNode utilities', () => {
     const exposed = explicitGroupExposure(nodes, [])
 
     // Disconnecting later does not resurrect the previous exposure.
-    expect([...exposed]).toEqual([['5::input-0', 'in'], ['5::output-0', 'out']])
+    expect([...exposed]).toEqual([
+      ['5::input-0', 'in'],
+      ['5::output-0', 'out'],
+    ])
     const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
     expect(group.group_ports).toEqual({ inputs: ['in'], outputs: ['out'] })
     expect(group.group_bindings).toEqual({
@@ -463,16 +466,23 @@ describe('networkNode utilities', () => {
 })
 
 it('keeps only the remaining output capacity on a collapsed pass-through', () => {
-  const data = structuredClone(defaultRegistry['Triangulation<2>::refine_global']) as unknown as StandardNodeDefinition
+  const data = structuredClone(
+    defaultRegistry['Triangulation<2>::refine_global']
+  ) as unknown as StandardNodeDefinition
   const output = data.outputs[0]
   data.arguments[output].max_connections = 2
   const source = setGroupExposure(makeCanvasNode('5', data), 'output-0', 'mesh')
-  const inside = makeEdge('5','output-0','6','input-0')
-  const targets = ['6','7'].map(id => makeCanvasNode(id,data))
+  const inside = makeEdge('5', 'output-0', '6', 'input-0')
+  const targets = ['6', '7'].map((id) => makeCanvasNode(id, data))
   const nodes = [source, ...targets]
-  const exposure = explicitGroupExposure(nodes,[inside])
+  const exposure = explicitGroupExposure(nodes, [inside])
   const group = createNetworkNodeDefinition('Mesh', nodes, [inside], exposure)
   expect(group.arguments[group.outputs[0]].max_connections).toBe(1)
-  const third = makeEdge('5','output-0','7','input-0')
-  expect(explicitGroupExposure(clearConnectedExposures(nodes,third,[inside,third]),[inside,third]).size).toBe(0)
+  const third = makeEdge('5', 'output-0', '7', 'input-0')
+  expect(
+    explicitGroupExposure(
+      clearConnectedExposures(nodes, third, [inside, third]),
+      [inside, third]
+    ).size
+  ).toBe(0)
 })

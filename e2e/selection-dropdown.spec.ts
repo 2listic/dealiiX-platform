@@ -26,7 +26,11 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       node_type: 'void_function',
       inputs: {},
       outputs: {
-        choice: { type: 'std::string', name: 'Selected case', configuration_path: ['choice'] },
+        choice: {
+          type: 'std::string',
+          name: 'Selected case',
+          configuration_path: ['choice'],
+        },
       },
       configuration: {
         choices: leaf('example one | example two'),

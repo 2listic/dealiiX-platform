@@ -18,7 +18,10 @@ test('collapsing a selection into a subnetwork and exploding it restores the nod
   // land on an inline editor or port as the viewport fits the new graph.
   await nodes.first().locator('.node-name').click()
   await expect(nodes.first()).toHaveClass(/selected/)
-  await nodes.last().locator('.node-name').click({ modifiers: ['ControlOrMeta'] })
+  await nodes
+    .last()
+    .locator('.node-name')
+    .click({ modifiers: ['ControlOrMeta'] })
   await expect(page.locator('.svelte-flow__node.selected')).toHaveCount(2)
   await page.getByRole('button', { name: 'Create Subnetwork' }).click()
   await page.locator('#network-node-name-input').fill('test-net')
@@ -153,7 +156,9 @@ test('exposes only declared group ports and preserves the parent edge while edit
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
 })
 
-test('creates an empty group, enters it and builds a nested group there', async ({ page }) => {
+test('creates an empty group, enters it and builds a nested group there', async ({
+  page,
+}) => {
   const create = async (name: string) => {
     await page.getByRole('button', { name: 'Add empty group' }).click()
     await page.getByLabel('Network node name').fill(name)

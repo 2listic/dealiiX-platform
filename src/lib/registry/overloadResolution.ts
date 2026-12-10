@@ -651,7 +651,10 @@ const syntheticArgument = (
     connection_type: first?.connection_type ?? ConnectionType.OUTPUT,
     name: names.join(' / ') || `port ${index}`,
     type: (types.join(' | ') || 'unavailable') as Type,
-    ...(first && argumentsAtIndex.every((argument) => argument.runtime_value) && { runtime_value: true }),
+    ...(first &&
+      argumentsAtIndex.every((argument) => argument.runtime_value) && {
+        runtime_value: true,
+      }),
   }
 }
 
@@ -776,7 +779,11 @@ const compatibleCandidatePairs = (
       if (
         sourceTypes.some((sourceType) =>
           targetTypes.some((targetType) =>
-            isTypeCompatible(sourceType, targetType, targetCandidate.type_matching)
+            isTypeCompatible(
+              sourceType,
+              targetType,
+              targetCandidate.type_matching
+            )
           )
         )
       ) {
@@ -821,6 +828,8 @@ const concreteFamilyData = (
     ...candidate,
     ...(own.name !== undefined && { name: own.name }),
     ...(own.value !== undefined && { value: own.value }),
-    ...(own.parameter_bindings && { parameter_bindings: own.parameter_bindings }),
+    ...(own.parameter_bindings && {
+      parameter_bindings: own.parameter_bindings,
+    }),
   }
 }

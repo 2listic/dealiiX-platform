@@ -26,9 +26,16 @@ export interface ElectronAPI {
   }
   workflow: {
     enabled(): Promise<boolean>
-    downloadArtifact(request: Extract<ExecutionRequest, { operation: 'artifact' }>): Promise<boolean>
-    openWorkflow(): Promise<{ content: string; source: LocalWorkflowSource } | null>
-    readLocal(file: string): Promise<{ content: string; source: LocalWorkflowSource }>
+    downloadArtifact(
+      request: Extract<ExecutionRequest, { operation: 'artifact' }>
+    ): Promise<boolean>
+    openWorkflow(): Promise<{
+      content: string
+      source: LocalWorkflowSource
+    } | null>
+    readLocal(
+      file: string
+    ): Promise<{ content: string; source: LocalWorkflowSource }>
     saveLocal(
       target: LocalWorkflowTarget,
       content: string,

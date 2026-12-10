@@ -38,7 +38,9 @@ describe('parameter port type detection', () => {
   })
 
   it('keeps wider non-negative ranges unsigned', () => {
-    expect(parameterPortType('[Integer range 0...4294967295 (inclusive)]')).toBe('unsigned int')
+    expect(
+      parameterPortType('[Integer range 0...4294967295 (inclusive)]')
+    ).toBe('unsigned int')
     expect(parameterPortCoralType('unsigned int')).toBe(Type.UNSIGNED_INT)
   })
 

@@ -1,8 +1,6 @@
 {
   "version": 1,
-  "required_features": [
-    "example.coral"
-  ],
+  "required_features": ["example.coral"],
   "registry": "orchestrator",
   "registries": {
     "orchestrator": {

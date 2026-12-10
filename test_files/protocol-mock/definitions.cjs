@@ -73,7 +73,10 @@ function definitions(configuration) {
     'std::string': stringLiteral,
     'mock::Controls': node('mock::Controls', {
       display_name: 'Model controls',
-      parameter_resource: { target_type: 'mock::Child', resource_id: 'demo-controls' },
+      parameter_resource: {
+        target_type: 'mock::Child',
+        resource_id: 'demo-controls',
+      },
     }),
     'mock::Selection': node('mock::Selection', {
       selection_source: true,
@@ -113,7 +116,12 @@ function definitions(configuration) {
       display_name: 'Stage',
       dynamic_ports: {
         inputs: { type: 'double', label: 'Measurement', binding: 'name' },
-        outputs: { type: artifact, label: 'Artifact', binding: 'alias', replace: ['Artifacts'] },
+        outputs: {
+          type: artifact,
+          label: 'Artifact',
+          binding: 'alias',
+          replace: ['Artifacts'],
+        },
       },
       class_name: 'Solver',
       overload_group: 'Solver family',
@@ -145,7 +153,11 @@ function definitions(configuration) {
       palette_section: 'Mock',
       palette_subsection: 'Remote',
       workflow_inputs: true,
-      file_references: { file_type: artifact, inputs: '@in[{id}]', outputs: '@out[{id}]' },
+      file_references: {
+        file_type: artifact,
+        inputs: '@in[{id}]',
+        outputs: '@out[{id}]',
+      },
       dynamic_ports: {
         inputs: { type: artifact, label: 'Input file', binding: 'alias' },
         outputs: { type: artifact, label: 'Output file', binding: 'alias' },

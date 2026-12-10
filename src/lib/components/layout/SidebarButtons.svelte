@@ -62,7 +62,8 @@
   const outputsModalId = 'run-outputs-modal'
   let outputsTitle = $state('')
   let outputsRunId = $state('')
-  let outputsByNode = $state<{key: string; path?: string[]; files: RunArtifact[]}[]>()
+  let outputsByNode =
+    $state<{ key: string; path?: string[]; files: RunArtifact[] }[]>()
   let runActionPending = $state(false)
   let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
   let archiveSaveGeneration: number | undefined
@@ -162,19 +163,31 @@
       while (true) {
         try {
           if (action === 'validate') {
-            await canvasRunState.track(graph, workflow, action, () => workflowService.validate(network))
+            await canvasRunState.track(graph, workflow, action, () =>
+              workflowService.validate(network)
+            )
             toastState.add({ message: 'Workflow is valid', type: 'success' })
           } else {
-            await canvasRunState.track(graph, workflow, action, () => workflowService.submit(network, consent))
+            await canvasRunState.track(graph, workflow, action, () =>
+              workflowService.submit(network, consent)
+            )
           }
           return
         } catch (error) {
-          if (!(error instanceof WorkflowRequestError) || !error.diagnostic.partial) throw error
+          if (
+            !(error instanceof WorkflowRequestError) ||
+            !error.diagnostic.partial
+          )
+            throw error
           const { token, unavailable } = error.diagnostic.partial
           const proceed = await confirmAction({
             title: 'Run available nodes?',
-            message: error.diagnostic.message + '\n' + unavailable.map(path => path.join(' / ')).join('\n'),
-            confirmText: 'Proceed', cancelText: 'Abort',
+            message:
+              error.diagnostic.message +
+              '\n' +
+              unavailable.map((path) => path.join(' / ')).join('\n'),
+            confirmText: 'Proceed',
+            cancelText: 'Abort',
           })
           if (!proceed || graph !== graphStackState.generation) return
           action = 'submit'
@@ -227,7 +240,11 @@
     runAction(async () => {
       if (artifact.viewer_url) {
         const viewer = new URL(artifact.viewer_url)
-        if (!['http:', 'https:'].includes(viewer.protocol) || viewer.username || viewer.password)
+        if (
+          !['http:', 'https:'].includes(viewer.protocol) ||
+          viewer.username ||
+          viewer.password
+        )
           throw new Error('Invalid artifact viewer URL')
         await openNewWindow(viewer.href)
         return
@@ -334,12 +351,14 @@
     try {
       await canvasActivityState.track('Loading network', async () => {
         const path = window.electron.getFilePath(files[0])
-        const opened = path ? await window.electron.workflow.readLocal(path) : undefined
-        const content = opened?.content ?? await readFileAsText(files[0])
+        const opened = path
+          ? await window.electron.workflow.readLocal(path)
+          : undefined
+        const content = opened?.content ?? (await readFileAsText(files[0]))
         await importGraphData(
-          workflowService.openDocument(
-            JSON.parse(content)
-          ) as Parameters<typeof importGraphData>[0],
+          workflowService.openDocument(JSON.parse(content)) as Parameters<
+            typeof importGraphData
+          >[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -488,10 +507,12 @@
     elasticPending = true
     const nodes = getNodes()
     const edges = getEdges()
-    const handles = new Map(nodes.flatMap(({ id }) => {
-      const bounds = getInternalNode(id)?.internals.handleBounds
-      return bounds ? [[id, bounds] as const] : []
-    }))
+    const handles = new Map(
+      nodes.flatMap(({ id }) => {
+        const bounds = getInternalNode(id)?.internals.handleBounds
+        return bounds ? [[id, bounds] as const] : []
+      })
+    )
     try {
       const { applyElasticLayout } = await import('../../graph/elasticLayout')
       const placedNodes = await applyElasticLayout(nodes, edges, handles)
@@ -502,7 +523,10 @@
       await fitView({ maxZoom: 1 })
     } catch (error) {
       console.error('Failed to apply elastic layout:', error)
-      toastState.add({ message: 'Failed to apply elastic layout', type: 'error' })
+      toastState.add({
+        message: 'Failed to apply elastic layout',
+        type: 'error',
+      })
     } finally {
       elasticPending = false
     }
@@ -566,9 +590,14 @@
     try {
       await canvasActivityState.track('Saving workflow', async () => {
         if (origin?.kind === 'archive') {
-          const { location_id, configuration_digest, name, revision } = origin.source
+          const { location_id, configuration_digest, name, revision } =
+            origin.source
           const source = await workflowService.writeWorkflow(
-            location_id, configuration_digest, name, snapshotWorkflow(), revision
+            location_id,
+            configuration_digest,
+            name,
+            snapshotWorkflow(),
+            revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
           toastState.add({ message: `Graph saved as ${source.name}` })
@@ -581,16 +610,27 @@
         if (!target) {
           const name = `${currentProjectState.name || 'graph'}.json`
           const defaultPath = await window.electron.workflow.saveDefault(name)
-          target = await window.electron.invoke('pick-save-path', { defaultPath })
+          target = await window.electron.invoke('pick-save-path', {
+            defaultPath,
+          })
         }
-        if (!target || generation !== graphStackState.generation || graphStackState.canGoBack)
+        if (
+          !target ||
+          generation !== graphStackState.generation ||
+          graphStackState.canGoBack
+        )
           return
         const source = await window.electron.workflow.saveLocal(
           target,
-          JSON.stringify(workflowService.saveDocument(snapshotWorkflow()), null, 2),
+          JSON.stringify(
+            workflowService.saveDocument(snapshotWorkflow()),
+            null,
+            2
+          ),
           origin?.source.revision
         )
-        if (!downloadCopy) rememberGraphOrigin({ kind: 'local', source }, generation)
+        if (!downloadCopy)
+          rememberGraphOrigin({ kind: 'local', source }, generation)
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
@@ -808,12 +848,20 @@
   <WorkflowArchiveModal
     bind:this={archiveModal}
     getNetwork={() => {
-      if (archiveSaveGeneration !== graphStackState.generation || graphStackState.canGoBack)
-        throw new Error('The active workflow changed. Reopen Save Remote Graph.')
+      if (
+        archiveSaveGeneration !== graphStackState.generation ||
+        graphStackState.canGoBack
+      )
+        throw new Error(
+          'The active workflow changed. Reopen Save Remote Graph.'
+        )
       return snapshotWorkflow()
     }}
     onOpen={async (network, source) => {
-      await importGraphData(network as Parameters<typeof importGraphData>[0], { kind: 'archive', source })
+      await importGraphData(network as Parameters<typeof importGraphData>[0], {
+        kind: 'archive',
+        source,
+      })
     }}
     onSave={(source) => {
       rememberGraphOrigin({ kind: 'archive', source }, archiveSaveGeneration)
@@ -902,7 +950,7 @@
 
 <Modal id={outputsModalId} size="lg">
   <h2>{outputsTitle}</h2>
-  {#each outputsByNode ?? [] as {key, path, files} (key)}
+  {#each outputsByNode ?? [] as { key, path, files } (key)}
     <h3>Node {path?.join(' → ') ?? key}</h3>
     <ul class="run-outputs">
       {#each files as artifact (artifact.name)}
@@ -911,20 +959,23 @@
           {#if artifact.viewer_url || (hasVisualizer && artifact.view_path)}
             {@const label = artifactAction(artifact)}
             {#if label}
-              <button onclick={() => accessOutput(artifact)}
-                >{label}</button
-              >
+              <button onclick={() => accessOutput(artifact)}>{label}</button>
             {/if}
           {/if}
           {#if workflowService.operations.includes('artifact')}
-            <button onclick={() => runAction(async () => {
-              await window.electron.workflow.downloadArtifact({
-                version: 1, operation: 'artifact', run_id: outputsRunId,
-                name: artifact.name, offset: 0, artifact_revision: artifact.artifact_revision,
-                ...(path ? { node_path: path } : { qualified_id: key }),
-              })
-            })}
-              >Download</button
+            <button
+              onclick={() =>
+                runAction(async () => {
+                  await window.electron.workflow.downloadArtifact({
+                    version: 1,
+                    operation: 'artifact',
+                    run_id: outputsRunId,
+                    name: artifact.name,
+                    offset: 0,
+                    artifact_revision: artifact.artifact_revision,
+                    ...(path ? { node_path: path } : { qualified_id: key }),
+                  })
+                })}>Download</button
             >
           {/if}
         </li>

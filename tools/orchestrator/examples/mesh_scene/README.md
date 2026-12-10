@@ -1,10 +1,10 @@
 # Mesh, field and ParaView scene
 
-| Producer | Output | Consumer | Input |
-| --- | --- | --- | --- |
-| CORAL with the deal.II plugin | `mesh.vtk`, an unstructured grid | Populate field | Grid geometry and connectivity |
-| Populate field | `field.vtk`, the same grid with point field `sample` | Save ParaView scene | Dataset and `sample` point array |
-| Save ParaView scene | `scene.pvsm`, a ParaView state | ParaView | State and the corresponding `field.vtk` |
+| Producer                      | Output                                               | Consumer            | Input                                   |
+| ----------------------------- | ---------------------------------------------------- | ------------------- | --------------------------------------- |
+| CORAL with the deal.II plugin | `mesh.vtk`, an unstructured grid                     | Populate field      | Grid geometry and connectivity          |
+| Populate field                | `field.vtk`, the same grid with point field `sample` | Save ParaView scene | Dataset and `sample` point array        |
+| Save ParaView scene           | `scene.pvsm`, a ParaView state                       | ParaView            | State and the corresponding `field.vtk` |
 
 The CORAL submodule's `test_files/graph-no-name.json` uses
 `GridOut::write_vtk<2>` and supplies its filename through a string literal

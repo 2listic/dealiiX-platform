@@ -20,19 +20,28 @@ export function fileConnections(
   }
   for (const side of ['inputs', 'outputs'] as const) {
     for (const port of ports[side]) {
-      result[side][port] = [...connectedFiles(nodeId, side === 'inputs', port, levelsUp)]
-        .filter(peer => typeof peer.type === 'string')
-        .map(peer => ({
+      result[side][port] = [
+        ...connectedFiles(nodeId, side === 'inputs', port, levelsUp),
+      ]
+        .filter((peer) => typeof peer.type === 'string')
+        .map((peer) => ({
           type: peer.type as string,
           ...(peer.configuration && { configuration: peer.configuration }),
-          ...('configuration_exposures' in peer && peer.configuration_exposures?.exposures.some(exposure => exposure.input) && { bound: true }),
+          ...('configuration_exposures' in peer &&
+            peer.configuration_exposures?.exposures.some(
+              (exposure) => exposure.input
+            ) && { bound: true }),
         }))
     }
   }
   return JSON.parse(JSON.stringify(result))
 }
 
-export function portsOfType(node: NodeDefinitions, side: 'inputs' | 'outputs', type: string) {
+export function portsOfType(
+  node: NodeDefinitions,
+  side: 'inputs' | 'outputs',
+  type: string
+) {
   return node[side].flatMap((arg, index) => {
     if (node.arguments[arg]?.type !== type) return []
     const id = portId(node, side, side.slice(0, -1) + '-' + index)

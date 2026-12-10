@@ -60,9 +60,15 @@ import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
 import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
-import { editorSource, withInstanceFilePorts } from '../../../protocol/workflow.mjs'
+import {
+  editorSource,
+  withInstanceFilePorts,
+} from '../../../protocol/workflow.mjs'
 
-let importedMetadata: Pick<Network, 'extensions' | 'required_features' | typeof editorSource> = {}
+let importedMetadata: Pick<
+  Network,
+  'extensions' | 'required_features' | typeof editorSource
+> = {}
 let importedGeneration = -1
 
 // ==================== From Coral protocol to Svelte xyflow =========================
@@ -181,7 +187,8 @@ const validationNodeData = (
       parameter_bindings: node.parameter_bindings,
     }),
     ...('choices' in node && node.choices && { choices: node.choices }),
-    ...('configuration' in node && node.configuration && { configuration: node.configuration }),
+    ...('configuration' in node &&
+      node.configuration && { configuration: node.configuration }),
     ...(node.configuration_exposures && {
       configuration_exposures: node.configuration_exposures,
     }),
@@ -277,7 +284,9 @@ const mergeNodeData = (
 ) => {
   if (
     isSubGraphNodeDefinition(protocolNode) &&
-    (protocolNode.type !== TypeField.CORAL_NETWORK || definitionOf || protocolNode.group_bindings)
+    (protocolNode.type !== TypeField.CORAL_NETWORK ||
+      definitionOf ||
+      protocolNode.group_bindings)
   ) {
     if (
       protocolNode.type !== TypeField.CORAL_NETWORK &&
@@ -315,7 +324,11 @@ const mergeNodeData = (
     const definition = withInstanceFilePorts(storeNodeData, regularNode)
     let configuration = regularNode.configuration
     const template = storeNodeData.configuration
-    const primitive = primitiveConfiguration({ ...definition, ...regularNode, configuration: template })
+    const primitive = primitiveConfiguration({
+      ...definition,
+      ...regularNode,
+      configuration: template,
+    })
     if (!configuration && regularNode.value != null && primitive) {
       configuration = {
         ...primitive,
@@ -345,7 +358,9 @@ const mergeNodeData = (
       ...(regularNode.run_when && { run_when: regularNode.run_when }),
       ...(regularNode.value !== undefined && { value: regularNode.value }),
       ...(regularNode.parameter_bindings && {
-        parameter_bindings: normalizeParameterFile(regularNode.parameter_bindings),
+        parameter_bindings: normalizeParameterFile(
+          regularNode.parameter_bindings
+        ),
       }),
       ...(configuration && { configuration }),
       ...(regularNode.configuration_exposures && {
@@ -486,12 +501,19 @@ export const validateGraphData = (
     const handles = protocolEdgeHandles(edge)
     const offered = selectionDomain(sourceNodeData, handles.sourceHandle)
     const accepted = selectionDomain(targetNodeData, handles.targetHandle)
-    if (accepted ? !acceptsSelection(offered, accepted) :
-      !(offered && ['std::string', 'str'].includes(targetInputArg.type)) && !sourceOutputTypes.some((type) =>
-        exact
-          ? type === targetInputArg.type
-          : isTypeCompatible(type, targetInputArg.type, targetNodeData.type_matching)
-      )
+    if (
+      accepted
+        ? !acceptsSelection(offered, accepted)
+        : !(offered && ['std::string', 'str'].includes(targetInputArg.type)) &&
+          !sourceOutputTypes.some((type) =>
+            exact
+              ? type === targetInputArg.type
+              : isTypeCompatible(
+                  type,
+                  targetInputArg.type,
+                  targetNodeData.type_matching
+                )
+          )
     ) {
       const errorMessage = `Edge id: ${edgeId} - Type mismatch - source output type '${sourceOutputType}' does not match target input '${targetInputArg.type}'`
       console.warn(errorMessage)
@@ -581,17 +603,26 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         type: data.type,
         position: obj.position,
       }
-      if ('file_inputs' in data && data.file_inputs) node.file_inputs = [...data.file_inputs]
-      if ('file_outputs' in data && data.file_outputs) node.file_outputs = [...data.file_outputs]
+      if ('file_inputs' in data && data.file_inputs)
+        node.file_inputs = [...data.file_inputs]
+      if ('file_outputs' in data && data.file_outputs)
+        node.file_outputs = [...data.file_outputs]
       if ('run_when' in data && data.run_when) node.run_when = data.run_when
       const bases = getBaseTypes(data as StandardNodeDefinition)
       if (bases.length) node.bases = bases
       if (data.name) node.name = data.name
       if ('choices' in data && data.choices) node.choices = [...data.choices]
-      if ('value' in data && data.value !== undefined && !primitiveConfiguration(data)) node.value = data.value
+      if (
+        'value' in data &&
+        data.value !== undefined &&
+        !primitiveConfiguration(data)
+      )
+        node.value = data.value
       // Kept with no exposures: the marker is what makes the node a parameter file.
       if ('parameter_bindings' in data && data.parameter_bindings) {
-        node.parameter_bindings = normalizeParameterFile(data.parameter_bindings)
+        node.parameter_bindings = normalizeParameterFile(
+          data.parameter_bindings
+        )
       }
       // A node created from the palette starts from the registry's template.
       if ('configuration' in data && data.configuration) {

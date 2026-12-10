@@ -37,11 +37,26 @@ describe('protocol schemas', () => {
 
   it('reserves extensions and accepts portable editors without native patterns', () => {
     const node = { type: 'opaque', inputs: {}, outputs: {} }
-    expect(protocolErrors('registry', { opaque: { ...node, supports_run_whem: true } }).length).toBeGreaterThan(0)
-    expect(protocolErrors('registry', { opaque: { ...node, extensions: { team: { tag: true } } } })).toEqual([])
-    expect(protocolErrors('parameters', { count: {
-      value: '3', default_value: '1', documentation: '', editor: { kind: 'integer', minimum: 1, port_type: 'n particles' },
-    } })).toEqual([])
+    expect(
+      protocolErrors('registry', {
+        opaque: { ...node, supports_run_whem: true },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      protocolErrors('registry', {
+        opaque: { ...node, extensions: { team: { tag: true } } },
+      })
+    ).toEqual([])
+    expect(
+      protocolErrors('parameters', {
+        count: {
+          value: '3',
+          default_value: '1',
+          documentation: '',
+          editor: { kind: 'integer', minimum: 1, port_type: 'n particles' },
+        },
+      })
+    ).toEqual([])
   })
 
   it('validates requests, replies and progress through the public service schema', () => {
@@ -119,7 +134,11 @@ describe('protocol schemas', () => {
       })
 
     expect(errors({ __backend: header })).toEqual([])
-    expect(errors({ __backend: { ...header, operations: ['describe', 'future_operation'] } })).toEqual([])
+    expect(
+      errors({
+        __backend: { ...header, operations: ['describe', 'future_operation'] },
+      })
+    ).toEqual([])
     for (const result of [
       {},
       { __backend: { id: 'catalogue' } },
@@ -170,7 +189,13 @@ describe('protocol schemas', () => {
 
   it('publishes selection domains on named ports and rejects positional registries', () => {
     const port = { name: 'Solver', type: 'selection', choices: ['CG', 'GMRES'] }
-    const node = { type: 'choose', value: 'CG', selection_source: true, inputs: {}, outputs: { result: port } }
+    const node = {
+      type: 'choose',
+      value: 'CG',
+      selection_source: true,
+      inputs: {},
+      outputs: { result: port },
+    }
     expect(protocolErrors('registry', { choose: node })).toEqual([])
     for (const invalid of [
       { ...node, arguments: [] },
@@ -178,7 +203,10 @@ describe('protocol schemas', () => {
       { ...node, outputs: {} },
       { ...node, outputs: { result: { ...port, choices: [] } } },
       { ...node, outputs: { result: { ...port, choices: ['CG', 'CG'] } } },
-    ]) expect(protocolErrors('registry', { choose: invalid }).length).toBeGreaterThan(0)
+    ])
+      expect(
+        protocolErrors('registry', { choose: invalid }).length
+      ).toBeGreaterThan(0)
   })
 
   it('rejects a saved network in the execution form', () => {

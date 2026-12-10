@@ -40,7 +40,12 @@
           "type": "object",
           "properties": {
             "kind": { "type": "string", "minLength": 1 },
-            "choices": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+            "choices": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1,
+              "uniqueItems": true
+            },
             "minimum": { "type": "number" },
             "maximum": { "type": "number" },
             "port_type": { "type": "string", "minLength": 1 }
@@ -69,12 +74,11 @@
           "$ref": "#/$defs/extra"
         }
       },
-      "required": [
-        "value",
-        "default_value",
-        "documentation"
+      "required": ["value", "default_value", "documentation"],
+      "anyOf": [
+        { "required": ["editor"] },
+        { "required": ["pattern", "pattern_description"] }
       ],
-      "anyOf": [{ "required": ["editor"] }, { "required": ["pattern", "pattern_description"] }],
       "additionalProperties": false
     },
     "extra": {

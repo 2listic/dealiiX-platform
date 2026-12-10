@@ -83,7 +83,9 @@ const exposure = (key, direction, type = 'string') => ({
 })
 
 test('the editor keeps declared group ports, including unwired ports, across save', async () => {
-  const { openWorkflow, saveWorkflow } = await import('../../protocol/workflow.mjs')
+  const { openWorkflow, saveWorkflow } = await import(
+    '../../protocol/workflow.mjs'
+  )
   const file = (name) => ({ name, type: 'string' })
   const inputNames = ['unused', 'connected', 'unwired']
   const registry = {
@@ -107,7 +109,10 @@ test('the editor keeps declared group ports, including unwired ports, across sav
     registries: {
       mock: {
         'test::source': { inputs: {}, outputs: { result: file('result') } },
-        'test::sink': { inputs: Object.fromEntries(inputNames.map((id) => [id, file(id)])), outputs: {} },
+        'test::sink': {
+          inputs: Object.fromEntries(inputNames.map((id) => [id, file(id)])),
+          outputs: {},
+        },
       },
     },
     workflow: {
@@ -116,10 +121,15 @@ test('the editor keeps declared group ports, including unwired ports, across sav
         1: {
           kind: 'group',
           type: 'coral::Network',
-          inputs: { second: { node: 'sink', port: 'unwired' }, first: { node: 'sink', port: 'connected' } },
+          inputs: {
+            second: { node: 'sink', port: 'unwired' },
+            first: { node: 'sink', port: 'connected' },
+          },
           outputs: {},
           workflow: {
-            nodes: { 0: { kind: 'registered', type: 'test::sink', id: 'sink' } },
+            nodes: {
+              0: { kind: 'registered', type: 'test::sink', id: 'sink' },
+            },
             edges: {},
           },
         },
@@ -133,18 +143,26 @@ test('the editor keeps declared group ports, including unwired ports, across sav
     },
   }
   const { network: editor } = openWorkflow(document, registry, true)
-  assert.deepEqual(editor.workflow.nodes[1].group_ports.inputs, ['second', 'first'])
+  assert.deepEqual(editor.workflow.nodes[1].group_ports.inputs, [
+    'second',
+    'first',
+  ])
   assert.equal(editor.workflow.nodes[1].arguments.length, 2)
   assert.equal(editor.workflow.edges[0].target_input, 1)
   const saved = saveWorkflow(editor, registry)
-  assert.deepEqual(saved.workflow.nodes[1].inputs, document.workflow.nodes[1].inputs)
+  assert.deepEqual(
+    saved.workflow.nodes[1].inputs,
+    document.workflow.nodes[1].inputs
+  )
   assert.deepEqual(saved.workflow.edges, document.workflow.edges)
   const { network: native } = openWorkflow(document, registry)
   assert.equal(native.workflow.nodes[1].arguments.length, 3)
 })
 
 test('the editor round-trips an orchestrator output shared across a group boundary', async () => {
-  const { openWorkflow, saveWorkflow } = await import('../../protocol/workflow.mjs')
+  const { openWorkflow, saveWorkflow } = await import(
+    '../../protocol/workflow.mjs'
+  )
   const input = { name: 'Input files', type: 'orchestrator::file' }
   const output = { name: 'Read by', type: 'orchestrator::file' }
   const source = 'orchestrator::RemoteFile'
@@ -161,7 +179,10 @@ test('the editor round-trips an orchestrator output shared across a group bounda
   const group = {
     kind: 'group',
     workflow: {
-      nodes: { 0: { kind: 'registered', type: source }, 1: { kind: 'registered', type: sink } },
+      nodes: {
+        0: { kind: 'registered', type: source },
+        1: { kind: 'registered', type: sink },
+      },
       edges: { 0: edge('1', 'Read by') },
     },
     inputs: {},
@@ -170,12 +191,18 @@ test('the editor round-trips an orchestrator output shared across a group bounda
   const document = {
     version: 1,
     registry: 'orchestrator',
-    registries: { orchestrator: {
-      [source]: { inputs: {}, outputs: { 'Read by': output } },
-      [sink]: { inputs: { 'Input files': input }, outputs: {} },
-    } },
+    registries: {
+      orchestrator: {
+        [source]: { inputs: {}, outputs: { 'Read by': output } },
+        [sink]: { inputs: { 'Input files': input }, outputs: {} },
+      },
+    },
     workflow: {
-      nodes: { 0: group, 1: { kind: 'registered', type: sink }, 2: { kind: 'registered', type: sink } },
+      nodes: {
+        0: group,
+        1: { kind: 'registered', type: sink },
+        2: { kind: 'registered', type: sink },
+      },
       edges: { 0: edge('1', 'shared'), 1: edge('2', 'shared') },
     },
   }
@@ -185,7 +212,10 @@ test('the editor round-trips an orchestrator output shared across a group bounda
   assert.deepEqual(saved.workflow.nodes[0].workflow.edges, group.workflow.edges)
   assert.deepEqual(saved.workflow.edges, document.workflow.edges)
   output.max_connections = 1
-  assert.throws(() => openWorkflow(document, registry, true), /Invalid group binding/)
+  assert.throws(
+    () => openWorkflow(document, registry, true),
+    /Invalid group binding/
+  )
 })
 
 function workflow() {
@@ -287,7 +317,10 @@ test('validates the canonical saved workflow with scoped overload and port IDs',
 test('validates the shipped registry and workflow examples and desktop settings schema', () => {
   const examples = join(__dirname, '../../schemas/examples')
   validates('registry', read(join(examples, 'registry-executables.json')))
-  validates('native-registry', read(join(examples, 'registry-coral-network.json')))
+  validates(
+    'native-registry',
+    read(join(examples, 'registry-coral-network.json'))
+  )
   validates('network', read(join(examples, 'network-executables.json')))
   validates('native-registry', read(join(__dirname, 'registry.json')))
   validates('network', read(join(__dirname, 'network.json')))
@@ -323,7 +356,10 @@ test('discovers registry capabilities, families, file ports and a scoped CORAL r
   )
   assert.equal(registry['mock::GenericFile'].hidden, true)
   assert.equal(registry['mock::Stage'].inputs.Files.max_connections, null)
-  assert.deepEqual(registry['mock::Selection'].outputs.Choice.choices, ['hello', 'goodbye'])
+  assert.deepEqual(registry['mock::Selection'].outputs.Choice.choices, [
+    'hello',
+    'goodbye',
+  ])
   assert.equal(registry['mock::Selection'].selection_source, true)
   client.rejection(
     'configure',
@@ -731,12 +767,24 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   assert.equal(finished.nodes[5].state, 'succeeded')
   assert.equal(client.result('logs', { run_id }).logs[2], 'goodbye')
   const files = client.result('outputs', { run_id }).outputs
-  assert.deepEqual(Object.fromEntries(Object.entries(files).map(([id, entries]) =>
-    [id, entries.map(({name, media_type}) => ({name, media_type}))])), {
-    2: [{ name: 'result.txt', media_type: 'text/plain' }],
-    4: [{ name: 'copied.txt', media_type: 'text/plain' }],
-  })
-  const args = { run_id, qualified_id: '2', name: 'result.txt', artifact_revision: files[2][0].artifact_revision }
+  assert.deepEqual(
+    Object.fromEntries(
+      Object.entries(files).map(([id, entries]) => [
+        id,
+        entries.map(({ name, media_type }) => ({ name, media_type })),
+      ])
+    ),
+    {
+      2: [{ name: 'result.txt', media_type: 'text/plain' }],
+      4: [{ name: 'copied.txt', media_type: 'text/plain' }],
+    }
+  )
+  const args = {
+    run_id,
+    qualified_id: '2',
+    name: 'result.txt',
+    artifact_revision: files[2][0].artifact_revision,
+  }
   // The test service stores fixture bytes as a string in its isolated run record.
   const snapshotFile = join(client.profile + '.runs', run_id + '.json')
   const original = read(snapshotFile)
@@ -745,7 +793,11 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   write(snapshotFile, changed)
   client.rejection('artifact', { ...args, offset: 0 }, 'artifact_changed')
   write(snapshotFile, original)
-  client.rejection('artifact', { ...args, offset: 3, artifact_revision: 'stale' }, 'artifact_changed')
+  client.rejection(
+    'artifact',
+    { ...args, offset: 3, artifact_revision: 'stale' },
+    'artifact_changed'
+  )
   const chunks = []
   let offset = 0
   while (offset !== null) {
@@ -767,11 +819,14 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   assert.equal(complete(client, replay.run_id).nodes[2].reused, true)
 })
 
-test('preflight rejects unsupported conditions before accepting the run', t => {
+test('preflight rejects unsupported conditions before accepting the run', (t) => {
   const client = fixture(t)
   const rev = revision(client.result('describe'))
   const network = workflow()
-  network.workflow.nodes[2].run_when = { path: ['run_policy'], equals: 'always' }
+  network.workflow.nodes[2].run_when = {
+    path: ['run_policy'],
+    equals: 'always',
+  }
   for (const operation of ['validate', 'submit'])
     client.rejection(operation, { network, ...rev }, 'unsupported_feature')
 })
@@ -797,16 +852,29 @@ test('cancels a paused run and reports failed output against its File node', (t)
   assert.equal(failed.nodes[3].error.code, 'missing_output')
 })
 
-test('previews delegated resource tokens with service-specific syntax', t => {
+test('previews delegated resource tokens with service-specific syntax', (t) => {
   const client = fixture(t)
   const { configuration_digest } = client.result('describe').__backend
   const connections = {
     file_inputs: [{ id: 'template', port_id: 'p' }],
-    inputs: { p: [{ type: 'mock::LocalFile', configuration: { path: leaf('case.json') } }] }, outputs: {},
+    inputs: {
+      p: [
+        { type: 'mock::LocalFile', configuration: { path: leaf('case.json') } },
+      ],
+    },
+    outputs: {},
   }
-  assert.deepEqual(client.result('resolve_files', { configuration_digest, target_type: 'mock::Child', connections }), {
-    choices: [{ token: '@in[template]', label: 'template' }], valid: ['@in[template]'],
-  })
+  assert.deepEqual(
+    client.result('resolve_files', {
+      configuration_digest,
+      target_type: 'mock::Child',
+      connections,
+    }),
+    {
+      choices: [{ token: '@in[template]', label: 'template' }],
+      valid: ['@in[template]'],
+    }
+  )
 })
 
 after(() => {
@@ -934,15 +1002,24 @@ test('edits a JSON parameter resource with revision protection', (t) => {
   }
   const file = client.result('read_parameters', scope)
   const controls = client.result('describe')['mock::Controls']
-  assert.deepEqual(controls.parameter_resource, { target_type: 'mock::Child', resource_id: 'demo-controls' })
-  assert.deepEqual(client.result('read_parameters', {
-    ...scope, ...controls.parameter_resource,
-  }), file)
+  assert.deepEqual(controls.parameter_resource, {
+    target_type: 'mock::Child',
+    resource_id: 'demo-controls',
+  })
+  assert.deepEqual(
+    client.result('read_parameters', {
+      ...scope,
+      ...controls.parameter_resource,
+    }),
+    file
+  )
   assert.equal(file.parameters['Time step'].value, '0.001')
   const replacement = {
     ...scope,
     expected_revision: file.revision,
-    parameters: { 'Time step': { ...file.parameters['Time step'], value: '0.002' } },
+    parameters: {
+      'Time step': { ...file.parameters['Time step'], value: '0.002' },
+    },
   }
   const stored = client.result('write_parameters', replacement)
   assert.notEqual(stored.revision, file.revision)
@@ -950,11 +1027,7 @@ test('edits a JSON parameter resource with revision protection', (t) => {
     ...stored,
     parameters: replacement.parameters,
   })
-  client.rejection(
-    'write_parameters',
-    replacement,
-    'parameter_conflict'
-  )
+  client.rejection('write_parameters', replacement, 'parameter_conflict')
   client.rejection(
     'read_parameters',
     { ...scope, target_type: 'mock::Stage' },
@@ -965,29 +1038,50 @@ test('edits a JSON parameter resource with revision protection', (t) => {
 test('validates independent named scalar inputs and File outputs on a registered instance', (t) => {
   const client = fixture(t)
   const registry = client.result('describe')
-  const signatures = Object.fromEntries(['double', 'mock::Stage', 'mock::LocalFile'].map(type => [
-    type, { inputs: registry[type].inputs, outputs: registry[type].outputs },
-  ]))
+  const signatures = Object.fromEntries(
+    ['double', 'mock::Stage', 'mock::LocalFile'].map((type) => [
+      type,
+      { inputs: registry[type].inputs, outputs: registry[type].outputs },
+    ])
+  )
   const network = {
-    version: 1, registry: 'mock', registries: { mock: signatures },
+    version: 1,
+    registry: 'mock',
+    registries: { mock: signatures },
     workflow: {
       nodes: {
         0: { kind: 'registered', type: 'double', value: '5' },
         1: {
-          kind: 'registered', type: 'mock::Stage',
-          instance_ports: { inputs: [{ port_id: 'p7', name: 'Measured flow', type: 'double' }] },
+          kind: 'registered',
+          type: 'mock::Stage',
+          instance_ports: {
+            inputs: [{ port_id: 'p7', name: 'Measured flow', type: 'double' }],
+          },
           file_outputs: [{ port_id: 'volume-grid', id: 'mesh' }],
         },
         2: { kind: 'registered', type: 'mock::LocalFile' },
       },
       edges: {
-        0: { source: { node: '0', port: 'self' }, target: { node: '1', port: 'p7' } },
-        1: { source: { node: '1', port: 'volume-grid' }, target: { node: '2', port: 'Produced by' } },
+        0: {
+          source: { node: '0', port: 'self' },
+          target: { node: '1', port: 'p7' },
+        },
+        1: {
+          source: { node: '1', port: 'volume-grid' },
+          target: { node: '2', port: 'Produced by' },
+        },
       },
     },
   }
   validates('workflow-v1', network)
-  assert.equal(client.result('validate', { network, ...revision(registry) }).valid, true)
+  assert.equal(
+    client.result('validate', { network, ...revision(registry) }).valid,
+    true
+  )
   network.workflow.nodes[1].instance_ports.inputs[0].type = 'int'
-  client.rejection('validate', { network, ...revision(registry) }, 'incompatible_port')
+  client.rejection(
+    'validate',
+    { network, ...revision(registry) },
+    'incompatible_port'
+  )
 })

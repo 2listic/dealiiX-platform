@@ -5,7 +5,10 @@ import type { ConfigurationSectionRename } from '../parameters/parameterSectionR
 
 export const executionVersion = 1 as const
 
-export type WorkflowDocument = Pick<Network, 'backend' | 'workflow' | typeof editorSource> &
+export type WorkflowDocument = Pick<
+  Network,
+  'backend' | 'workflow' | typeof editorSource
+> &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
 export type SavedWorkflow = {
@@ -47,7 +50,11 @@ export type ParameterSource = {
   resource_id: string
   configuration_digest: string
 }
-type ConnectedPeer = { type: string; configuration?: ParameterTree; bound?: boolean }
+type ConnectedPeer = {
+  type: string
+  configuration?: ParameterTree
+  bound?: boolean
+}
 export type FileConnections = InstanceFilePorts & {
   inputs: Record<string, ConnectedPeer[]>
   outputs: Record<string, ConnectedPeer[]>
@@ -127,7 +134,12 @@ export type RunStatus = {
 
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
-  | { operation: 'resolve_files'; target_type: string; configuration_digest: string; connections: FileConnections }
+  | {
+      operation: 'resolve_files'
+      target_type: string
+      configuration_digest: string
+      connections: FileConnections
+    }
   | (ParameterSource & { operation: 'read_parameters' })
   | (ParameterSource & {
       operation: 'write_parameters'
@@ -143,7 +155,13 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       expected_revision: string | null
       network: WireWorkflow
     })
-  | ({ operation: 'artifact'; run_id: string; name: string; offset: number; artifact_revision?: string } & (
+  | ({
+      operation: 'artifact'
+      run_id: string
+      name: string
+      offset: number
+      artifact_revision?: string
+    } & (
       | { node_path: string[]; qualified_id?: never }
       | { qualified_id: string; node_path?: never }
     ))
@@ -200,8 +218,17 @@ export type ExecutionResults = {
     artifact_revision: string
     next_offset: number | null
   }
-  logs: { run_id: string; logs: Record<string, string>; next_cursor: string | null; node_paths?: Record<string, string[]> }
-  outputs: { run_id: string; outputs: Record<string, RunArtifact[]>; node_paths?: Record<string, string[]> }
+  logs: {
+    run_id: string
+    logs: Record<string, string>
+    next_cursor: string | null
+    node_paths?: Record<string, string[]>
+  }
+  outputs: {
+    run_id: string
+    outputs: Record<string, RunArtifact[]>
+    node_paths?: Record<string, string[]>
+  }
 }
 
 export type ExecutionReply = { version: typeof executionVersion } & (

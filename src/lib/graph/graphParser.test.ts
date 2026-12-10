@@ -60,7 +60,12 @@ describe('validateGraphData', () => {
       inputs: [],
       outputs: [],
       group_bindings: { inputs: [], outputs: [] },
-      value: { version: 1, author: '', date_time_utc: '', workflow: { nodes: {}, edges: {} } },
+      value: {
+        version: 1,
+        author: '',
+        date_time_utc: '',
+        workflow: { nodes: {}, edges: {} },
+      },
     }
     const [node] = nodesFromProtocolToFlow({ '85': subgroup })
     expect(node.data).toMatchObject(subgroup)

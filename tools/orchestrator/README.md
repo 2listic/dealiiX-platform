@@ -177,21 +177,21 @@ within the section or class. Set `palette_subsection` to override the group.
 An optional host `display_name` labels its palette subsection. An empty value
 uses the name of the host section, which also identifies the host in settings.
 
-| Setting                                | Meaning                                                                                                                                                                                             |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runs_directory`                       | Absolute local directory for orchestration records.                                                                                                                                                 |
-| `target`, `binary`                     | Name of a host section and absolute program path on that host. |
-| `node_id` | Stable registry identifier relative to `orchestrator::`. |
-| `display_name`, `palette_section`, `class_name`, `overload_group`, `variant_name` | Registry labels for concrete entries, sections, classes and overload families. |
-| `plugin`, `plugin_id`                  | CORAL plugin path and optional logical identity. Omit both for a standalone executable.                                                                                                             |
-| `mpi_enabled`, `mpi_processes`         | Defaults for the stage's MPI switch and rank count. A placed node can override them. |
-| `dependency_ports` | Enables explicit ordering-only ports. Standalone executables omit them by default. |
-| `allow_exclusive` | Enables exclusive execution for the stage. |
-| `parameter_template`, `parameter_file` | Optional template and generated filename (`.json` or `.prm`). A template without a filename uses `parameters.json`. |
-| `inputs`, `outputs` | Typed ports published by a standalone executable. Omit either section or use an empty object to publish no ports on that side. |
-| `argv` | Ordered program arguments. Use a JSON array or numbered parameter leaves. |
-| `config` | Defaults for nested values edited through the node's gear. |
-| `environment` | Named environment values for the executable and its MPI launcher. |
+| Setting                                                                           | Meaning                                                                                                                        |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `runs_directory`                                                                  | Absolute local directory for orchestration records.                                                                            |
+| `target`, `binary`                                                                | Name of a host section and absolute program path on that host.                                                                 |
+| `node_id`                                                                         | Stable registry identifier relative to `orchestrator::`.                                                                       |
+| `display_name`, `palette_section`, `class_name`, `overload_group`, `variant_name` | Registry labels for concrete entries, sections, classes and overload families.                                                 |
+| `plugin`, `plugin_id`                                                             | CORAL plugin path and optional logical identity. Omit both for a standalone executable.                                        |
+| `mpi_enabled`, `mpi_processes`                                                    | Defaults for the stage's MPI switch and rank count. A placed node can override them.                                           |
+| `dependency_ports`                                                                | Enables explicit ordering-only ports. Standalone executables omit them by default.                                             |
+| `allow_exclusive`                                                                 | Enables exclusive execution for the stage.                                                                                     |
+| `parameter_template`, `parameter_file`                                            | Optional template and generated filename (`.json` or `.prm`). A template without a filename uses `parameters.json`.            |
+| `inputs`, `outputs`                                                               | Typed ports published by a standalone executable. Omit either section or use an empty object to publish no ports on that side. |
+| `argv`                                                                            | Ordered program arguments. Use a JSON array or numbered parameter leaves.                                                      |
+| `config`                                                                          | Defaults for nested values edited through the node's gear.                                                                     |
+| `environment`                                                                     | Named environment values for the executable and its MPI launcher.                                                              |
 
 ### Executable inputs, outputs and arguments
 
@@ -210,10 +210,14 @@ JSON backend profile. Supply the usual `target`, `binary` and `node_id` alongsid
   },
   "config": { "solver": { "mode": "default" } },
   "argv": [
-    "--parameter", "{inputs.filename}",
-    "--output", "{outputs.filename}",
-    "--n-cycles", "{inputs.number_of_cycles}",
-    "--mode", "{config.solver.mode}"
+    "--parameter",
+    "{inputs.filename}",
+    "--output",
+    "{outputs.filename}",
+    "--n-cycles",
+    "{inputs.number_of_cycles}",
+    "--mode",
+    "{config.solver.mode}"
   ]
 }
 ```
@@ -381,11 +385,11 @@ In a delegated graph, choose **Use connected File…** on a string literal.
 A named input such as `settings` yields `{input:settings}` and follows
 the connected File across path changes. See the [desktop example](../../docs/parameter-files-in-runs.md).
 
-| Placeholder | Resolved value |
-| --- | --- |
-| `{input:inputs/file.csv}` | The path of the connected input File with declared path `inputs/file.csv`. |
-| `{input_dir:inputs/file.csv}` | The parent directory of that connected input. |
-| `{output:solution.vtu}` | The fresh output path inside the current stage's run directory. |
+| Placeholder                   | Resolved value                                                             |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `{input:inputs/file.csv}`     | The path of the connected input File with declared path `inputs/file.csv`. |
+| `{input_dir:inputs/file.csv}` | The parent directory of that connected input.                              |
+| `{output:solution.vtu}`       | The fresh output path inside the current stage's run directory.            |
 
 Use these placeholders in executable arguments, parameter values or delegated
 CORAL string literals. An input reference matches the relative path of a File
@@ -515,12 +519,12 @@ access to that viewer.
 
 Host-level execution settings:
 
-| Setting | Meaning |
-| --- | --- |
-| `scheduler` | `none` for direct execution or `slurm` for batch jobs. |
-| `mpi.launcher` | Command or absolute path. Defaults to `mpirun` for direct hosts and `srun` for Slurm. Validation checks the launcher on that host when a stage enables MPI. |
-| `mpi.coral_mode` | `backend` (default) starts MPI around CORAL. `application` lets CORAL run once and delegates MPI to its application. |
-| `slurm.nodes`, `slurm.partition`, `slurm.time_limit` | Host allocation defaults. The requested node count is capped by the available ranks. Serial stages request one node. |
+| Setting                                              | Meaning                                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scheduler`                                          | `none` for direct execution or `slurm` for batch jobs.                                                                                                      |
+| `mpi.launcher`                                       | Command or absolute path. Defaults to `mpirun` for direct hosts and `srun` for Slurm. Validation checks the launcher on that host when a stage enables MPI. |
+| `mpi.coral_mode`                                     | `backend` (default) starts MPI around CORAL. `application` lets CORAL run once and delegates MPI to its application.                                        |
+| `slurm.nodes`, `slurm.partition`, `slurm.time_limit` | Host allocation defaults. The requested node count is capped by the available ranks. Serial stages request one node.                                        |
 
 Keep each executable's `node_id` stable when renaming its section. An explicit
 `file_target_id` can give File nodes a different stable target name.
@@ -541,7 +545,6 @@ including fixed outputs and input-directory references. Desktop clients pass the
 configuration digest on every request. See the [protocol contract](../../schemas/workflow-contract-v1.md#connected-file-previews).
 
 The optional `read_parameters` and `write_parameters` operations exchange a JSON parameter tree and revision. The Python adapter resolves the resource ID within its configured target, parses PRM and JSON, and preserves unrelated members of wrapped CORAL requests. The client sends its expected revision on save.
-
 
 The discovery adapter translates native parameter patterns into JSON editor descriptors.
 Stage preflight checks connection minima and execution-condition support on imported workflows as well as interactively authored ones.

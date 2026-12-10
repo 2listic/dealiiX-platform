@@ -61,8 +61,14 @@ it('resolves a parameter destination across the boundaries of two sibling groups
     setNodes([generator])
     setEdges([])
     expect(
-      fileConnections('1', generator.data as NodeDefinitions, { inputs: ['template'], outputs: ['out'] })
-    ).toEqual({ inputs: { template: [] }, outputs: { out: [{ type: 'File', configuration: file.configuration }] } })
+      fileConnections('1', generator.data as NodeDefinitions, {
+        inputs: ['template'],
+        outputs: ['out'],
+      })
+    ).toEqual({
+      inputs: { template: [] },
+      outputs: { out: [{ type: 'File', configuration: file.configuration }] },
+    })
   } finally {
     graphStackState.reset()
     setNodes([])

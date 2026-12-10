@@ -134,7 +134,11 @@
           "description": "Run this stage when its effective configuration leaf equals the specified string.",
           "type": "object",
           "properties": {
-            "path": { "type": "array", "items": { "$ref": "#/$defs/identifier" }, "minItems": 1 },
+            "path": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/identifier" },
+              "minItems": 1
+            },
             "equals": { "type": "string" }
           },
           "required": ["path", "equals"],
@@ -157,7 +161,10 @@
               {
                 "type": "object",
                 "properties": {
-                  "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
                   "port_id": { "$ref": "#/$defs/identifier" }
                 },
                 "required": ["id"],
@@ -176,7 +183,9 @@
           },
           "uniqueItems": true
         },
-        "file_outputs": { "$ref": "#/$defs/registeredNode/properties/file_inputs" },
+        "file_outputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
         "choices": { "$ref": "common.schema.json#/$defs/choices" },
         "value": {
           "anyOf": [
@@ -207,7 +216,10 @@
         }
       },
       "dependentSchemas": {
-        "choices": { "required": ["value"], "properties": { "value": { "type": "string" } } }
+        "choices": {
+          "required": ["value"],
+          "properties": { "value": { "type": "string" } }
+        }
       },
       "required": ["kind", "type"],
       "additionalProperties": false
@@ -315,7 +327,9 @@
         "run_when": {
           "$ref": "#/$defs/registeredNode/properties/run_when"
         },
-        "instance_ports": { "$ref": "#/$defs/registeredNode/properties/instance_ports" },
+        "instance_ports": {
+          "$ref": "#/$defs/registeredNode/properties/instance_ports"
+        },
         "file_inputs": {
           "$ref": "#/$defs/registeredNode/properties/file_inputs"
         },
@@ -376,8 +390,12 @@
       "type": "object",
       "properties": {
         "dynamic_ports": { "$ref": "common.schema.json#/$defs/dynamicPorts" },
-        "file_inputs": { "$ref": "#/$defs/registeredNode/properties/file_inputs" },
-        "file_outputs": { "$ref": "#/$defs/registeredNode/properties/file_inputs" },
+        "file_inputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_outputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
         "inputs": {
           "type": "object",
           "propertyNames": {

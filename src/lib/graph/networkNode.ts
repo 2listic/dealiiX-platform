@@ -63,7 +63,11 @@ export type BoundaryAnalysis = HandleMaps & {
 
 export type GroupExposure = Map<string, string>
 
-export function isShareableGroupOutput(data: NodeDefinitions, handle: string, used: number): boolean {
+export function isShareableGroupOutput(
+  data: NodeDefinitions,
+  handle: string,
+  used: number
+): boolean {
   if (handle.startsWith('parameter-output-')) return true
   if (!handle.startsWith('output-')) return false
   const argument = data.outputs[handleIdToIndex(handle)]
@@ -71,28 +75,48 @@ export function isShareableGroupOutput(data: NodeDefinitions, handle: string, us
   return argument !== undefined && (limit == null || used < limit)
 }
 
-export function portId(data: NodeDefinitions, direction: GroupPortDirection, handle: string): string | undefined {
+export function portId(
+  data: NodeDefinitions,
+  direction: GroupPortDirection,
+  handle: string
+): string | undefined {
   if (handle.startsWith(`parameter-${direction.slice(0, -1)}-`)) return handle
   const index = handleIdToIndex(handle)
   const argument = data[direction][index]
   if (argument === -1) return 'self'
   if (argument === undefined) return undefined
   const definition = data.arguments[argument]
-  return ('group_ports' in data ? data.group_ports?.[direction][index] : undefined)
-    ?? definition?.port_id ?? definition?.name ?? `arg-${argument}`
+  return (
+    ('group_ports' in data
+      ? data.group_ports?.[direction][index]
+      : undefined) ??
+    definition?.port_id ??
+    definition?.name ??
+    `arg-${argument}`
+  )
 }
 
-export function internalGroupHandles(nodes: Node[], definition: SubGraphNodeDefinition): HandleMaps['networkInputToInternalHandle'][] {
+export function internalGroupHandles(
+  nodes: Node[],
+  definition: SubGraphNodeDefinition
+): HandleMaps['networkInputToInternalHandle'][] {
   return (['inputs', 'outputs'] as const).map((direction) => {
     const endpoints: HandleMaps['networkInputToInternalHandle'] = {}
     definition.group_bindings?.[direction].forEach((endpoint, index) => {
-      const node = nodes.find(({ id, data }) => (data.stable_id ?? id) === endpoint.node)
+      const node = nodes.find(
+        ({ id, data }) => (data.stable_id ?? id) === endpoint.node
+      )
       if (!node) return
       const data = node.data as NodeDefinitions
-      const handles = data[direction].map((_, i) => `${direction.slice(0, -1)}-${i}`)
-      const handle = endpoint.port.startsWith('parameter-') ? endpoint.port
-        : handles.find((candidate) => portId(data, direction, candidate) === endpoint.port)
-      if (handle) endpoints[index] = {nodeId: node.id, handleId: handle}
+      const handles = data[direction].map(
+        (_, i) => `${direction.slice(0, -1)}-${i}`
+      )
+      const handle = endpoint.port.startsWith('parameter-')
+        ? endpoint.port
+        : handles.find(
+            (candidate) => portId(data, direction, candidate) === endpoint.port
+          )
+      if (handle) endpoints[index] = { nodeId: node.id, handleId: handle }
     })
     return endpoints
   })
@@ -119,7 +143,8 @@ export const createNetworkNodeDefinition = (
   if (backendId) value.backend = { id: backendId }
   const definition: SubGraphNodeDefinition = {
     type: TypeField.CORAL_NETWORK,
-    type_matching: currentNodes.find(node => node.data.type_matching)?.data.type_matching as StandardNodeDefinition['type_matching'],
+    type_matching: currentNodes.find((node) => node.data.type_matching)?.data
+      .type_matching as StandardNodeDefinition['type_matching'],
     node_type: NodeType.NETWORK,
     name,
     arguments: boundary.argumentsArray,
@@ -129,18 +154,40 @@ export const createNetworkNodeDefinition = (
     is_valid: true,
   }
   if (exposed) {
-    const nodes = new Map(lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [node.id, node]))
-    const bindings = (direction: GroupPortDirection, handles: HandleMaps['networkInputToInternalHandle']) =>
-      Object.values(handles).map(({nodeId, handleId}) => {
+    const nodes = new Map(
+      lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [
+        node.id,
+        node,
+      ])
+    )
+    const bindings = (
+      direction: GroupPortDirection,
+      handles: HandleMaps['networkInputToInternalHandle']
+    ) =>
+      Object.values(handles).map(({ nodeId, handleId }) => {
         const node = nodes.get(nodeId)!
         const data = node.data as NodeDefinitions
-        const endpoint = {node: data.stable_id ?? nodeId, port: portId(data, direction, handleId)!}
-        return {id: exposed.get(`${nodeId}::${handleId}`) || JSON.stringify([endpoint.node, endpoint.port]), endpoint}
+        const endpoint = {
+          node: data.stable_id ?? nodeId,
+          port: portId(data, direction, handleId)!,
+        }
+        return {
+          id:
+            exposed.get(`${nodeId}::${handleId}`) ||
+            JSON.stringify([endpoint.node, endpoint.port]),
+          endpoint,
+        }
       })
     const inputs = bindings('inputs', boundary.networkInputToInternalHandle)
     const outputs = bindings('outputs', boundary.networkOutputToInternalHandle)
-    definition.group_bindings = {inputs: inputs.map(({endpoint}) => endpoint), outputs: outputs.map(({endpoint}) => endpoint)}
-    definition.group_ports = {inputs: inputs.map(({id}) => id), outputs: outputs.map(({id}) => id)}
+    definition.group_bindings = {
+      inputs: inputs.map(({ endpoint }) => endpoint),
+      outputs: outputs.map(({ endpoint }) => endpoint),
+    }
+    definition.group_ports = {
+      inputs: inputs.map(({ id }) => id),
+      outputs: outputs.map(({ id }) => id),
+    }
   }
   return definition
 }
@@ -185,8 +232,12 @@ export const analyzeNetworkBoundary = (
       ...(argument.runtime_input && { runtime_input: true }),
       name: argument.name,
       type: argument.type,
-      ...(argument.min_connections !== undefined && { min_connections: argument.min_connections }),
-      ...(argument.max_connections !== undefined && { max_connections: argument.max_connections }),
+      ...(argument.min_connections !== undefined && {
+        min_connections: argument.min_connections,
+      }),
+      ...(argument.max_connections !== undefined && {
+        max_connections: argument.max_connections,
+      }),
       ...(bases.length && { bases }),
     }
   }
@@ -224,8 +275,8 @@ export const analyzeNetworkBoundary = (
 
   for (const node of sortedNodes) {
     const nodeData = node.data as NodeDefinitions
-    const visible = (handle: string) => !exposed || exposed.has(`${node.id}::${handle}`)
-
+    const visible = (handle: string) =>
+      !exposed || exposed.has(`${node.id}::${handle}`)
 
     // Check for free inputs
     if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
@@ -237,7 +288,8 @@ export const analyzeNetworkBoundary = (
         )
 
         if (
-          !isConnected && visible(targetHandle) &&
+          !isConnected &&
+          visible(targetHandle) &&
           nodeData.arguments &&
           nodeData.arguments[argIndex]
         ) {
@@ -266,8 +318,16 @@ export const analyzeNetworkBoundary = (
     if (nodeData.outputs && Array.isArray(nodeData.outputs)) {
       nodeData.outputs.forEach((argIndex, outputIndex) => {
         const sourceHandle = `output-${outputIndex}`
-        const used = currentEdges.filter(edge => edge.source === node.id && edgeHandle(edge, 'source') === sourceHandle).length
-        if (visible(sourceHandle) && (!used || exposed) && isShareableGroupOutput(nodeData, sourceHandle, used)) {
+        const used = currentEdges.filter(
+          (edge) =>
+            edge.source === node.id &&
+            edgeHandle(edge, 'source') === sourceHandle
+        ).length
+        if (
+          visible(sourceHandle) &&
+          (!used || exposed) &&
+          isShareableGroupOutput(nodeData, sourceHandle, used)
+        ) {
           // Handle SELF outputs (argIndex === -1)
           if (argIndex === -1) {
             const data = nodeData as StandardNodeDefinition
@@ -290,8 +350,12 @@ export const analyzeNetworkBoundary = (
           } else if (nodeData.arguments && nodeData.arguments[argIndex]) {
             // Handle regular outputs with arguments
             const declared = nodeData.arguments[argIndex]
-            const arg = 'selection_source' in nodeData && nodeData.selection_source && nodeData.choices
-              ? { ...declared, choices: nodeData.choices } : declared
+            const arg =
+              'selection_source' in nodeData &&
+              nodeData.selection_source &&
+              nodeData.choices
+                ? { ...declared, choices: nodeData.choices }
+                : declared
             const reduced = used > 0 && declared.max_connections != null
             const key = `${node.id}:argument:${argIndex}${reduced ? ':output' : ''}`
 
@@ -301,7 +365,14 @@ export const analyzeNetworkBoundary = (
             } else {
               freeConnectionsMap[key] = {
                 nodeId: node.id,
-                argument: copyBoundaryArgument(reduced ? {...arg, max_connections: declared.max_connections! - used} : arg),
+                argument: copyBoundaryArgument(
+                  reduced
+                    ? {
+                        ...arg,
+                        max_connections: declared.max_connections! - used,
+                      }
+                    : arg
+                ),
                 isFreeInput: false,
                 isFreeOutput: true,
                 inputHandles: [],

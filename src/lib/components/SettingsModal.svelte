@@ -26,7 +26,8 @@
   let error = $state('')
 
   export async function open(draft?: SettingsDraft) {
-    if (busy || (scope === 'backend' && !workflowService.getConfiguration())) return
+    if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
+      return
     getModal(modalId)?.open()
     await canvasActivityState.track('Loading settings', loadConfiguration)
     if (draft && parameters) applyDraft(draft)

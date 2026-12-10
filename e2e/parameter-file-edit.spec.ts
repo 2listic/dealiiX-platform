@@ -122,7 +122,9 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     for (const value of ['0.002', '0.003']) {
       await step.fill(value)
       await page.getByRole('button', { name: 'Save', exact: true }).click()
-      await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
+      await expect(
+        page.getByRole('button', { name: 'Save', exact: true })
+      ).toBeEnabled()
       await page.getByRole('button', { name: 'Back to graph' }).click()
       await configure.click()
       await expect(step).toHaveValue(value)
@@ -151,19 +153,31 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
-    await writeFile(graph, JSON.stringify({
-      version: 1,
-      backend: { id: 'mock' },
-      workflow: {
-        nodes: { 0: { type: 'mock::Controls', name: 'Root controls' } },
-        edges: {},
-      },
-    }))
+    await writeFile(
+      graph,
+      JSON.stringify({
+        version: 1,
+        backend: { id: 'mock' },
+        workflow: {
+          nodes: { 0: { type: 'mock::Controls', name: 'Root controls' } },
+          edges: {},
+        },
+      })
+    )
     await page.getByTitle('Import / Export', { exact: true }).click()
-    await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
-    const rootControls = page.getByRole('group', { name: 'Root controls', exact: true })
-    await rootControls.getByRole('button', { name: 'Configure Root controls' }).click()
-    await expect(page.getByRole('textbox', { name: 'Time step', exact: true })).toHaveValue('0.003')
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    const rootControls = page.getByRole('group', {
+      name: 'Root controls',
+      exact: true,
+    })
+    await rootControls
+      .getByRole('button', { name: 'Configure Root controls' })
+      .click()
+    await expect(
+      page.getByRole('textbox', { name: 'Time step', exact: true })
+    ).toHaveValue('0.003')
     await page.getByRole('button', { name: 'Back to graph' }).click()
   } finally {
     await app.close()

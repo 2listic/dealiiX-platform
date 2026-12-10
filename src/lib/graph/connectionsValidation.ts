@@ -6,7 +6,11 @@
  */
 
 import type { Connection, Edge, Node } from '@xyflow/svelte'
-import { getNodes, getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
+import {
+  getNodes,
+  getNodesSnapshot,
+  getEdgesSnapshot,
+} from '../stores/nodes.svelte'
 import {
   acceptsSelection,
   selectionDomain,
@@ -45,8 +49,14 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     connectionPorts(connection).some(([id, handle]) => {
       const node = getNodes().find((item) => item.id === id)
       const reservation = node && locked[groupPortKey(node, handle)]
-      return node && reservation && !isShareableGroupOutput(
-        node.data as NodeDefinitions, handle, reservation.reserved + groupPortUses(getEdgesSnapshot(), id, handle)
+      return (
+        node &&
+        reservation &&
+        !isShareableGroupOutput(
+          node.data as NodeDefinitions,
+          handle,
+          reservation.reserved + groupPortUses(getEdgesSnapshot(), id, handle)
+        )
       )
     })
   )
@@ -107,12 +117,16 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
       sourceNode.data.outputs?.[handleIdToIndex(sourceHandle)] ?? -1
     ]
   const runtime = outputArgument?.runtime_value === true
-  const runtimeTarget = runtime && targetParameter?.direction === 'input' &&
-    targetParameter.path.length === 1 && targetParameter.path[0] === 'value' &&
+  const runtimeTarget =
+    runtime &&
+    targetParameter?.direction === 'input' &&
+    targetParameter.path.length === 1 &&
+    targetParameter.path[0] === 'value' &&
     primitiveConfiguration(targetNode.data)
-  const targetArgument = targetNode.data.arguments?.[
-    targetNode.data.inputs?.[handleIdToIndex(targetHandle)] ?? -1
-  ]
+  const targetArgument =
+    targetNode.data.arguments?.[
+      targetNode.data.inputs?.[handleIdToIndex(targetHandle)] ?? -1
+    ]
   if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (
     outputArgument?.configuration_path &&
@@ -181,11 +195,18 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     } expects ${expectedInputType?.toString()}, source provides ${sourceType?.toString()}`
   )
   const exact = isConfigurationInput(targetNode.data, targetHandle)
-  const isValid = Boolean(accepted && offered) || (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) || sourceTypes.some((type) =>
-    exact
-      ? type === expectedInputType
-      : isTypeCompatible(type, expectedInputType, targetNode.data.type_matching)
-  )
+  const isValid =
+    Boolean(accepted && offered) ||
+    (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) ||
+    sourceTypes.some((type) =>
+      exact
+        ? type === expectedInputType
+        : isTypeCompatible(
+            type,
+            expectedInputType,
+            targetNode.data.type_matching
+          )
+    )
   console.log('connection is valid?', isValid)
   connectionCache.set(cacheKey, isValid) // Cache the result
   return isValid

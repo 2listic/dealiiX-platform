@@ -66,7 +66,10 @@ export type FileReferenceTemplates = {
   input_directory?: string
 }
 /** An instance file port with a fixed path or a path supplied by a File node. */
-export type InstanceFilePort = string | { id: string; path?: never; port_id?: string } | { path: string; id?: never; port_id: string }
+export type InstanceFilePort =
+  | string
+  | { id: string; path?: never; port_id?: string }
+  | { path: string; id?: never; port_id: string }
 export type DynamicPortFamily = {
   type: string
   label: string
@@ -77,7 +80,9 @@ export type DynamicPortFamily = {
   min_connections?: number
   max_connections?: number | null
 }
-export type DynamicPorts = Partial<Record<GroupPortDirection, DynamicPortFamily>>
+export type DynamicPorts = Partial<
+  Record<GroupPortDirection, DynamicPortFamily>
+>
 export type InstanceFilePorts = {
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
@@ -197,7 +202,8 @@ export const isTypeCompatible = (
   targetType: string | null | undefined,
   matching?: TypeMatching
 ): boolean => {
-  if (matching === 'exact') return typeof sourceType === 'string' && sourceType === targetType
+  if (matching === 'exact')
+    return typeof sourceType === 'string' && sourceType === targetType
   if (sourceType === Type.ANY || targetType === Type.ANY) return true
   if (sourceType === targetType) return true
   if (

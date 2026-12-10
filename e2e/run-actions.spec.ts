@@ -84,7 +84,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile + ".unused",
+      DEALIIX_CONFIGURATION: profile + '.unused',
       TEST_RUN_STATE: profile,
       DEALIIX_SETTINGS_PRESET: preset,
     },
@@ -92,7 +92,9 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
   try {
     const page = await app.firstWindow()
     await page.getByTitle('Settings', { exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Backend Settings', exact: true })).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: 'Backend Settings', exact: true })
+    ).toBeDisabled()
     await page.getByTitle('Settings', { exact: true }).click()
     await app.evaluate(({ ipcMain }, origin) => {
       const expected = ['run/dataset.vtu', 'run/scene.pvsm']

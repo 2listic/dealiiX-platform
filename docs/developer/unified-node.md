@@ -50,13 +50,13 @@ flowchart TD
 
 ### Buttons
 
-| Node                                                           | Buttons                                                                                            |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Subnetwork                                                     | **Open subnetwork**, **Explode subnetwork**                                                        |
-| Node with a configuration or an explicit parameter resource | **Configure** gear, using the shared parameter tree |
-| String literal naming a `.vtu`, `.pvtu`, `.pvd` or `.vtk` file | **Open VTK file in visualizer** (cube)                                                             |
-| Any node but a subnetwork                                      | **Edit name**                                                                                      |
-| Every node                                                     | **Show node definition** (the node's `data` as JSON), **Delete**                                   |
+| Node                                                           | Buttons                                                          |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Subnetwork                                                     | **Open subnetwork**, **Explode subnetwork**                      |
+| Node with a configuration or an explicit parameter resource    | **Configure** gear, using the shared parameter tree              |
+| String literal naming a `.vtu`, `.pvtu`, `.pvd` or `.vtk` file | **Open VTK file in visualizer** (cube)                           |
+| Any node but a subnetwork                                      | **Edit name**                                                    |
+| Every node                                                     | **Show node definition** (the node's `data` as JSON), **Delete** |
 
 The backend handles resource access, parameter file formats and materialization. A stage that generates a configuration file uses an ordinary file output.
 

@@ -56,7 +56,8 @@
     }
 
     if (
-      registerName && isNodeInNetworkNodes(name) &&
+      registerName &&
+      isNodeInNetworkNodes(name) &&
       !(await confirmAction({
         title: `Network Node with the name '${name}' Already Exists`,
         message: 'Do you want to override it?',

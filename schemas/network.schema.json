@@ -85,7 +85,9 @@
         "run_when": {
           "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/run_when"
         },
-        "instance_ports": { "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/instance_ports" },
+        "instance_ports": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/instance_ports"
+        },
         "file_inputs": {
           "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
         },

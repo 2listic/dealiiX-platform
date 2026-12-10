@@ -199,13 +199,18 @@ function advance(run) {
           if (terminal.has(node.state)) continue
           const produced = plan.files[source]?.includes(child)
           if (child === qualified_id && produced) {
-            Object.assign(node, {state: 'failed', error})
+            Object.assign(node, { state: 'failed', error })
           } else {
             const outcome = produced ? 'not_produced' : 'blocked'
-            Object.assign(node, {state: 'cancelled', outcome, error: {
-              code: produced ? 'not_produced' : 'dependency_failed',
-              message: 'Dependency ' + source + ' did not complete', qualified_id: source,
-            }})
+            Object.assign(node, {
+              state: 'cancelled',
+              outcome,
+              error: {
+                code: produced ? 'not_produced' : 'dependency_failed',
+                message: 'Dependency ' + source + ' did not complete',
+                qualified_id: source,
+              },
+            })
           }
           propagate(child)
         }
@@ -213,7 +218,10 @@ function advance(run) {
       propagate(active)
     } else {
       setState(active, 'succeeded')
-      if (status.source_run_id && configuration.run_policy?.value === 'if_missing')
+      if (
+        status.source_run_id &&
+        configuration.run_policy?.value === 'if_missing'
+      )
         status.nodes[active].reused = true
     }
   }
@@ -230,8 +238,10 @@ function advance(run) {
   }
 }
 
-const artifactContents = (plan, id) => Buffer.from((plan.effective[id].message?.value ?? 'fixture') + '\n')
-const artifactRevision = (contents) => createHash('sha256').update(contents).digest('hex')
+const artifactContents = (plan, id) =>
+  Buffer.from((plan.effective[id].message?.value ?? 'fixture') + '\n')
+const artifactRevision = (contents) =>
+  createHash('sha256').update(contents).digest('hex')
 
 function runOperation(run, request) {
   const { status, plan } = run
@@ -261,25 +271,42 @@ function runOperation(run, request) {
     case 'logs': {
       const match = /^(\d{1,9})[.](\d{1,16})$/.exec(request.cursor ?? '0.0')
       if (!match) fail('invalid_cursor', 'Invalid log cursor')
-      let index = Number(match[1]), offset = Number(match[2])
+      let index = Number(match[1]),
+        offset = Number(match[2])
       let budget = request.limit ?? 65536
       const keys = [...plan.work].sort()
-      if (request.cursor && index >= keys.length) fail('invalid_cursor', 'Invalid log cursor')
+      if (request.cursor && index >= keys.length)
+        fail('invalid_cursor', 'Invalid log cursor')
       const logs = {}
-      for (let count = 0; count < 64 && index < keys.length && budget >= 4; count++) {
+      for (
+        let count = 0;
+        count < 64 && index < keys.length && budget >= 4;
+        count++
+      ) {
         const key = keys[index]
         const params = plan.effective[key]
-        const bytes = Buffer.from(params.message?.value ?? params.Greeting?.value ?? 'Completed fixture step')
+        const bytes = Buffer.from(
+          params.message?.value ??
+            params.Greeting?.value ??
+            'Completed fixture step'
+        )
         let end = Math.min(offset + budget, bytes.length)
         // Start the next page at a UTF-8 character boundary.
         while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--
         logs[key] = bytes.toString('utf8', offset, end)
         budget -= end - offset
-        if (end < bytes.length) { offset = end; break }
+        if (end < bytes.length) {
+          offset = end
+          break
+        }
         index++
         offset = 0
       }
-      return { run_id: status.run_id, logs, next_cursor: index < keys.length ? index + '.' + offset : null }
+      return {
+        run_id: status.run_id,
+        logs,
+        next_cursor: index < keys.length ? index + '.' + offset : null,
+      }
     }
     case 'outputs':
       return {
@@ -291,7 +318,13 @@ function runOperation(run, request) {
               id,
               files.map((file) => {
                 const name = plan.effective[file].path.value
-                return { name, media_type: outputMediaType(name), artifact_revision: artifactRevision(artifactContents(plan, id)) }
+                return {
+                  name,
+                  media_type: outputMediaType(name),
+                  artifact_revision: artifactRevision(
+                    artifactContents(plan, id)
+                  ),
+                }
               }),
             ])
         ),
@@ -306,7 +339,11 @@ function runOperation(run, request) {
       const contents = artifactContents(plan, qualified_id)
       const revision = artifactRevision(contents)
       if (request.artifact_revision && request.artifact_revision !== revision)
-        fail('artifact_changed', 'Artifact changed during the read', qualified_id)
+        fail(
+          'artifact_changed',
+          'Artifact changed during the read',
+          qualified_id
+        )
       const chunk = contents.subarray(offset, offset + 3)
       return {
         name,
@@ -411,12 +448,20 @@ function archive(profilePath, header, request) {
 
 function currentParameters(directory) {
   mkdirSync(directory, { recursive: true })
-  const revisions = readdirSync(directory).filter((entry) => /^\d+$/.test(entry))
-  const version = revisions.reduce((latest, entry) => Math.max(latest, Number(entry)), 0)
+  const revisions = readdirSync(directory).filter((entry) =>
+    /^\d+$/.test(entry)
+  )
+  const version = revisions.reduce(
+    (latest, entry) => Math.max(latest, Number(entry)),
+    0
+  )
   const revision = String(version)
-  const parameters = version ? read(join(directory, revision)) : {
-    Greeting: leaf('hello'), 'Time step': leaf('0.001'),
-  }
+  const parameters = version
+    ? read(join(directory, revision))
+    : {
+        Greeting: leaf('hello'),
+        'Time step': leaf('0.001'),
+      }
   return { parameters, revision }
 }
 
@@ -440,7 +485,11 @@ function accessParameters(profilePath, header, request) {
   try {
     linkSync(temporary, join(directory, next))
   } catch (error) {
-    if (error.code === 'EEXIST') fail('parameter_conflict', 'Parameters changed. Reopen them before saving.')
+    if (error.code === 'EEXIST')
+      fail(
+        'parameter_conflict',
+        'Parameters changed. Reopen them before saving.'
+      )
     throw error
   } finally {
     unlinkSync(temporary)
@@ -449,9 +498,10 @@ function accessParameters(profilePath, header, request) {
 }
 
 function dispatch(profilePath, request, useDefaults) {
-  const profile = useDefaults && !existsSync(profilePath)
-    ? { backend: identity, configuration: { Greeting: leaf('hello') } }
-    : read(profilePath)
+  const profile =
+    useDefaults && !existsSync(profilePath)
+      ? { backend: identity, configuration: { Greeting: leaf('hello') } }
+      : read(profilePath)
   if (!validator('backend-settings')(profile))
     fail('invalid_configuration', 'Expected tagged backend settings')
   checkIdentity(profile.backend, identity)
@@ -466,7 +516,8 @@ function dispatch(profilePath, request, useDefaults) {
     request.operation === 'write_parameters'
   )
     return accessParameters(profilePath, header, request)
-  const resource = () => currentParameters(profilePath + '.parameters').parameters
+  const resource = () =>
+    currentParameters(profilePath + '.parameters').parameters
   const runDirectory = profilePath + '.runs'
   const saveRun = (run) => {
     mkdirSync(runDirectory, { recursive: true })
@@ -479,20 +530,32 @@ function dispatch(profilePath, request, useDefaults) {
       return publicRegistry(registry)
     case 'resolve_files': {
       if (request.configuration_digest !== header.configuration_digest)
-        fail('stale_configuration', 'Reload settings before resolving connected files')
+        fail(
+          'stale_configuration',
+          'Reload settings before resolving connected files'
+        )
       const formats = registry[request.target_type]?.file_references
       if (!formats) fail('unknown_file_target', 'Select a delegated fixture')
       const choices = []
       for (const side of ['inputs', 'outputs']) {
-        for (const [index, port] of (request.connections['file_' + side] ?? []).entries()) {
+        for (const [index, port] of (
+          request.connections['file_' + side] ?? []
+        ).entries()) {
           const key = port.port_id ?? side.slice(0, -1) + '-file-' + (index + 1)
           for (const peer of request.connections[side][key] ?? []) {
             const name = port.id ?? peer.configuration?.path?.value
-            if (name) choices.push({ token: formats[side].replace('{id}', () => name), label: name })
+            if (name)
+              choices.push({
+                token: formats[side].replace('{id}', () => name),
+                label: name,
+              })
           }
         }
       }
-      return { choices, valid: [...new Set(choices.map(entry => entry.token))] }
+      return {
+        choices,
+        valid: [...new Set(choices.map((entry) => entry.token))],
+      }
     }
     case 'configure':
       if (request.configuration_digest !== header.configuration_digest)
@@ -574,9 +637,12 @@ function dispatch(profilePath, request, useDefaults) {
       return {
         valid: true,
         nodes: Object.fromEntries(
-          Object.entries(prepare(request.network, registry, resource()).nodes).filter(
-            ([, node]) => node.state === 'succeeded'
-          ).map(([key, node]) => [key, { ...node, ...(paths[key] && {node_path: paths[key]}) }])
+          Object.entries(prepare(request.network, registry, resource()).nodes)
+            .filter(([, node]) => node.state === 'succeeded')
+            .map(([key, node]) => [
+              key,
+              { ...node, ...(paths[key] && { node_path: paths[key] }) },
+            ])
         ),
       }
     }
@@ -592,7 +658,12 @@ function dispatch(profilePath, request, useDefaults) {
   if (request.operation === 'replay') {
     if (run.status.state !== 'succeeded')
       fail('replay_unavailable', 'Replay requires a successful run')
-    const replay = queued(run.network, run.registry, run.resource, run.status.run_id)
+    const replay = queued(
+      run.network,
+      run.registry,
+      run.resource,
+      run.status.run_id
+    )
     replay.paths = run.paths
     replay.document = run.document
     for (const [k, v] of Object.entries(replay.status.nodes))
@@ -632,13 +703,21 @@ function dispatch(profilePath, request, useDefaults) {
     Object.keys(run.paths ?? {}).length &&
     ['logs', 'outputs'].includes(request.operation)
   )
-    result.node_paths = Object.fromEntries(Object.keys(result[request.operation]).filter(k => run.paths[k]).map(k => [k,run.paths[k]]))
+    result.node_paths = Object.fromEntries(
+      Object.keys(result[request.operation])
+        .filter((k) => run.paths[k])
+        .map((k) => [k, run.paths[k]])
+    )
   if (result.error?.qualified_id && run.paths?.[result.error.qualified_id])
     result.error.node_path = run.paths[result.error.qualified_id]
   for (const v of Object.values(result.nodes ?? {})) {
-    if (v.error && run.paths?.[v.error.qualified_id]) v.error.node_path = run.paths[v.error.qualified_id]
+    if (v.error && run.paths?.[v.error.qualified_id])
+      v.error.node_path = run.paths[v.error.qualified_id]
   }
-  if (['status', 'pause', 'resume', 'cancel'].includes(request.operation) && previous !== canonical(run.status)) {
+  if (
+    ['status', 'pause', 'resume', 'cancel'].includes(request.operation) &&
+    previous !== canonical(run.status)
+  ) {
     run.status.revision++
     saveRun(run)
   }
@@ -648,7 +727,10 @@ function dispatch(profilePath, request, useDefaults) {
 async function exchange(profilePath) {
   const useDefaults = profilePath === undefined
   profilePath = useDefaults
-    ? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dealiix/mock.json')
+    ? join(
+        process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
+        'dealiix/mock.json'
+      )
     : profilePath
   const requestSchema = validator('execution-service', '#/$defs/request')
   const responseSchema = validator('execution-service', '#/$defs/response')
@@ -666,10 +748,21 @@ async function exchange(profilePath) {
     if (!requestSchema(request))
       fail('invalid_request', ajv.errorsText(requestSchema.errors))
     response.operation = request.operation
-    const writes = ['configure', 'write_workflow', 'write_parameters', 'submit', 'status', 'pause', 'resume', 'cancel', 'replay']
+    const writes = [
+      'configure',
+      'write_workflow',
+      'write_parameters',
+      'submit',
+      'status',
+      'pause',
+      'resume',
+      'cancel',
+      'replay',
+    ]
     if (writes.includes(request.operation)) {
       // The mock advances its run records on status polls as well as on controls.
-      if (useDefaults) mkdirSync(dirname(profilePath), { recursive: true, mode: 0o700 })
+      if (useDefaults)
+        mkdirSync(dirname(profilePath), { recursive: true, mode: 0o700 })
       const release = await require('proper-lockfile').lock(profilePath, {
         realpath: false,
         retries: { retries: 50, minTimeout: 10, maxTimeout: 100 },

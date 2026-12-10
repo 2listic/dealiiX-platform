@@ -32,9 +32,14 @@ it('round-trips an exposed primitive input and output expression independently o
         '0': { type: 'std::string', value: 'sample' },
         '1': {
           type: 'std::string',
-          configuration: { value: leaf('fallback'), output_value: leaf('{value}.pvd') },
+          configuration: {
+            value: leaf('fallback'),
+            output_value: leaf('{value}.pvd'),
+          },
           configuration_exposures: {
-            exposures: [{ path: ['value'], type: 'string', input: true, output: false }],
+            exposures: [
+              { path: ['value'], type: 'string', input: true, output: false },
+            ],
           },
         },
       },

@@ -1,5 +1,9 @@
 import type { Edge, Node } from '@xyflow/svelte'
-import type { BackendIdentity, GroupPortDirection, RegisteredNodes } from '../types/nodeTypes'
+import type {
+  BackendIdentity,
+  GroupPortDirection,
+  RegisteredNodes,
+} from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
 import {
   getEdgesSnapshot,
@@ -28,7 +32,10 @@ export type GraphContext = {
   /** Transparent groups expose only the child ports chosen on this canvas. */
   explicitGroup?: boolean
   /** Child handles whose group ports already participate in the parent graph. */
-  lockedGroupPorts?: Record<string, { direction: GroupPortDirection; port: string; reserved: number }>
+  lockedGroupPorts?: Record<
+    string,
+    { direction: GroupPortDirection; port: string; reserved: number }
+  >
   registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
@@ -129,7 +136,9 @@ export const graphStackState = {
 
   nodePath(nodeId: string, stableId: unknown): string[] {
     const parents = graphStack.slice(1).map(({ parentNodeId }, depth) => {
-      const parent = graphStack[depth].current.nodes.find(({ id }) => id === parentNodeId)
+      const parent = graphStack[depth].current.nodes.find(
+        ({ id }) => id === parentNodeId
+      )
       return String(parent?.data.stable_id ?? parentNodeId)
     })
     return [...parents, String(stableId ?? nodeId)]
@@ -137,9 +146,13 @@ export const graphStackState = {
 
   /** Older bound literals belong to their closest delegated execution scope. */
   getExecutionNodeType(): string | undefined {
-    const index = graphStack.findLastIndex(context => context.usesRegistryPorts === true)
+    const index = graphStack.findLastIndex(
+      (context) => context.usesRegistryPorts === true
+    )
     if (index < 1) return
-    const owner = graphStack[index - 1].current.nodes.find(n => n.id === graphStack[index].parentNodeId)
+    const owner = graphStack[index - 1].current.nodes.find(
+      (n) => n.id === graphStack[index].parentNodeId
+    )
     return typeof owner?.data.type === 'string' ? owner.data.type : undefined
   },
 

@@ -31,8 +31,11 @@ export function canvasRegistry(registry) {
           if (
             id === passthrough_input &&
             Object.keys(input).length === Object.keys(output).length &&
-            Object.keys(input).every(key => Object.hasOwn(output, key) &&
-              JSON.stringify(input[key]) === JSON.stringify(output[key]))
+            Object.keys(input).every(
+              (key) =>
+                Object.hasOwn(output, key) &&
+                JSON.stringify(input[key]) === JSON.stringify(output[key])
+            )
           ) {
             argument.connection_type = 'pass_through'
             node.outputs.push(index)

@@ -15,10 +15,19 @@ export function delegatedFileReferences() {
     const templates = stage?.file_references
     if (!stage || !owner || !templates) return
 
-    return { type: stage.type, templates, connections: fileConnections(owner.id, stage, {
-      inputs: portsOfType(stage, 'inputs', templates.file_type),
-      outputs: portsOfType(stage, 'outputs', templates.file_type),
-    }, depth + 1) }
+    return {
+      type: stage.type,
+      templates,
+      connections: fileConnections(
+        owner.id,
+        stage,
+        {
+          inputs: portsOfType(stage, 'inputs', templates.file_type),
+          outputs: portsOfType(stage, 'outputs', templates.file_type),
+        },
+        depth + 1
+      ),
+    }
   }
 }
 

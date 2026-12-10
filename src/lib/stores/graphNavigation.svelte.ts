@@ -13,15 +13,28 @@ import {
   isNodeInNetworkNodes,
   removeNetworkNode,
 } from './registryStore.svelte'
-import { createNetworkNodeDefinition, internalGroupHandles } from '../graph/networkNode'
-import { explicitGroupExposure, getGroupExposure, groupPortKey, groupPortUses, setGroupExposure } from '../graph/groupExposure'
+import {
+  createNetworkNodeDefinition,
+  internalGroupHandles,
+} from '../graph/networkNode'
+import {
+  explicitGroupExposure,
+  getGroupExposure,
+  groupPortKey,
+  groupPortUses,
+  setGroupExposure,
+} from '../graph/groupExposure'
 import { isNetworkCanvasNode } from '../graph/networkNodeCanvas'
 import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
 } from '../graph/graphParser'
 import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
-import { edgeHandle, handleIdToIndex, isParameterHandle } from '../graph/handleIds'
+import {
+  edgeHandle,
+  handleIdToIndex,
+  isParameterHandle,
+} from '../graph/handleIds'
 import {
   canvasOutputTypeCandidates,
   clearConnectionCache,
@@ -75,12 +88,15 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
     const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
     const enclosingRegistry = graphStackState.getTopContext()?.registry
     const networkNodeData =
-      (backendNode || enclosingRegistry || targetNode.data.group_bindings) && targetNode.data.value
+      (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
+      targetNode.data.value
         ? targetNode.data
         : getNetworkNodeDefinition(targetNode.data.name)
     let registry = enclosingRegistry
     if (backendNode) {
-      const document = documentScope(targetNode.data.value?.editor_scope) ?? embeddedRegistry(getNodeData(targetNode.data.type))
+      const document =
+        documentScope(targetNode.data.value?.editor_scope) ??
+        embeddedRegistry(getNodeData(targetNode.data.type))
       if (!document)
         throw new Error('Sync the parent registry to open the CORAL workflow')
       registry = {
@@ -109,11 +125,23 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
           nextNodes = nextNodes.map((node) => {
             if (node.id !== endpoint.nodeId) return node
             const parent = graphStackState.getTopContext()
-            const direct = groupPortUses(parent?.current.edges ?? [], nodeId, outerHandle)
-            const inherited = parent?.lockedGroupPorts?.[groupPortKey(targetNode, outerHandle)]?.reserved ?? 0
-            if (direct || inherited || getGroupExposure(targetNode, outerHandle) !== undefined) {
+            const direct = groupPortUses(
+              parent?.current.edges ?? [],
+              nodeId,
+              outerHandle
+            )
+            const inherited =
+              parent?.lockedGroupPorts?.[groupPortKey(targetNode, outerHandle)]
+                ?.reserved ?? 0
+            if (
+              direct ||
+              inherited ||
+              getGroupExposure(targetNode, outerHandle) !== undefined
+            ) {
               lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = {
-                direction, port, reserved: Math.max(1, direct + inherited),
+                direction,
+                port,
+                reserved: Math.max(1, direct + inherited),
               }
             }
             return setGroupExposure(node, endpoint.handleId, port)
@@ -129,7 +157,9 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       originalName: targetNode.data.name,
       parentNodeId: nodeId,
       usesRegistryPorts: backendNode,
-      forwardsConfigurationInputs: !!(backendNode && networkNodeData.workflow_inputs),
+      forwardsConfigurationInputs: !!(
+        backendNode && networkNodeData.workflow_inputs
+      ),
       explicitGroup,
       lockedGroupPorts,
       registry,
@@ -182,8 +212,14 @@ export const loadParentGraph = async (): Promise<void> => {
     )
     const ownsWorkflow =
       isNetworkCanvasNode(owner) &&
-      Boolean((currentContext.registry || currentContext.explicitGroup) && owner.data.value)
-    if (currentContext.current.nodes.length === 0 && !currentContext.explicitGroup) {
+      Boolean(
+        (currentContext.registry || currentContext.explicitGroup) &&
+          owner.data.value
+      )
+    if (
+      currentContext.current.nodes.length === 0 &&
+      !currentContext.explicitGroup
+    ) {
       if (ownsWorkflow) {
         graphStackState.collapseToParent(parentContext)
         applyCanvasState(
@@ -231,7 +267,11 @@ export const loadParentGraph = async (): Promise<void> => {
     ] as const
     const updatedNetworkNode = currentContext.explicitGroup
       ? createNetworkNodeDefinition(
-          ...child, explicitGroupExposure(currentContext.current.nodes, currentContext.current.edges)
+          ...child,
+          explicitGroupExposure(
+            currentContext.current.nodes,
+            currentContext.current.edges
+          )
         )
       : createNetworkNodeDefinition(...child)
     if (ownsWorkflow) {
@@ -298,7 +338,9 @@ export const loadParentGraph = async (): Promise<void> => {
     // (out-of-bounds handle indices or type mismatches after boundary rebuild).
     let restoredEdges = cloneEdges(parentContext.current.edges)
     if (currentContext.explicitGroup && isNetworkCanvasNode(owner)) {
-      for (const { direction, port } of Object.values(currentContext.lockedGroupPorts ?? {})) {
+      for (const { direction, port } of Object.values(
+        currentContext.lockedGroupPorts ?? {}
+      )) {
         if (!updatedNetworkNode.group_ports?.[direction].includes(port))
           throw new Error('Restore the exposed port before leaving this group.')
       }
@@ -308,9 +350,15 @@ export const loadParentGraph = async (): Promise<void> => {
           ['target', 'inputs', 'input'],
         ] as const) {
           if (edge[side] !== owner.id) continue
-          const port = owner.data.group_ports![direction][handleIdToIndex(edgeHandle(edge, side))]
+          const port =
+            owner.data.group_ports![direction][
+              handleIdToIndex(edgeHandle(edge, side))
+            ]
           const next = updatedNetworkNode.group_ports![direction].indexOf(port)
-          if (next < 0) throw new Error('Restore the connected port before leaving this group.')
+          if (next < 0)
+            throw new Error(
+              'Restore the connected port before leaving this group.'
+            )
           if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
           else edge.targetHandle = `${prefix}-${next}`
         }
@@ -324,7 +372,9 @@ export const loadParentGraph = async (): Promise<void> => {
       updatedNetworkNode
     )
     if (currentContext.explicitGroup && removedEdgesCount)
-      throw new Error('The group change would invalidate existing external connections.')
+      throw new Error(
+        'The group change would invalidate existing external connections.'
+      )
 
     // Pop current context and update parent context with new subnetwork definition and validated edges
     graphStackState.collapseToParent({
@@ -402,7 +452,8 @@ export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
   )
   if (
     isNetworkCanvasNode(owner) &&
-    (refreshedCurrentContext.registry || refreshedCurrentContext.explicitGroup) &&
+    (refreshedCurrentContext.registry ||
+      refreshedCurrentContext.explicitGroup) &&
     owner.data.value
   ) {
     graphStackState.updateParentContext({
@@ -566,7 +617,11 @@ const filterStaleParentEdges = (
             handleIdToIndex(edge.sourceHandle as string)
           )
         : []
-      if (!actualTypes.some((type) => isTypeCompatible(type, expectedType, updatedNetworkNode.type_matching))) {
+      if (
+        !actualTypes.some((type) =>
+          isTypeCompatible(type, expectedType, updatedNetworkNode.type_matching)
+        )
+      ) {
         removedCount++
         return false
       }
@@ -592,7 +647,13 @@ const filterStaleParentEdges = (
         : []
       if (
         !outputTypes.some((type) =>
-          targetTypes.some((targetType) => isTypeCompatible(type, targetType, (targetNode?.data as NodeDefinitions)?.type_matching))
+          targetTypes.some((targetType) =>
+            isTypeCompatible(
+              type,
+              targetType,
+              (targetNode?.data as NodeDefinitions)?.type_matching
+            )
+          )
         )
       ) {
         removedCount++

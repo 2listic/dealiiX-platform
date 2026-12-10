@@ -204,14 +204,32 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
     // A reply from a poll that started before the terminal control reply arrives late.
     await app.evaluate(({ BrowserWindow }) => {
       const run_id = 'run-' + '3'.repeat(32)
-      BrowserWindow.getAllWindows()[0].webContents.send('workflow:status', {
-        version: 1, operation: 'status', result: { run_id, revision: 2, state: 'running',
-          nodes: {opaque: {qualified_id: 'opaque', node_path: ['2'], state: 'running'}},
+      BrowserWindow.getAllWindows()[0].webContents.send(
+        'workflow:status',
+        {
+          version: 1,
+          operation: 'status',
+          result: {
+            run_id,
+            revision: 2,
+            state: 'running',
+            nodes: {
+              opaque: {
+                qualified_id: 'opaque',
+                node_path: ['2'],
+                state: 'running',
+              },
+            },
+          },
         },
-      }, run_id)
+        run_id
+      )
     })
     await page.evaluate(() => new Promise(requestAnimationFrame))
-    await expect(node('Output file')).toHaveAttribute('data-run-state', 'failed')
+    await expect(node('Output file')).toHaveAttribute(
+      'data-run-state',
+      'failed'
+    )
     await importGraph()
     await expect(node('Output file')).not.toHaveAttribute(
       'data-run-state',

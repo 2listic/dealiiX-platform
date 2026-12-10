@@ -26,7 +26,9 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
       ...stagePorts,
       type: stage,
       node_type: 'network',
-      dynamic_ports: { inputs: { type, label: 'Input file', binding: 'alias' } },
+      dynamic_ports: {
+        inputs: { type, label: 'Input file', binding: 'alias' },
+      },
       file_references: {
         file_type: type,
         inputs: '{input:{id}}',

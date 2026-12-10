@@ -52,7 +52,7 @@ export const parameterPortType = (
 
 /** Maps a frontend parameter type to the corresponding Coral scalar type. */
 export const parameterPortCoralType = (type: ParameterPortType): Type => {
-  return type === 'string' ? Type.STRING : type as Type
+  return type === 'string' ? Type.STRING : (type as Type)
 }
 
 /** Returns the parameter leaf at a path, or null when the path is stale. */
@@ -98,11 +98,13 @@ export const normalizeParameterExposures = (
     ) {
       return []
     }
-    const type = typeof value.type === 'string' && value.type ? value.type : 'string'
+    const type =
+      typeof value.type === 'string' && value.type ? value.type : 'string'
     return [
       {
         path: [...value.path],
-        ...(type === 'selection' && value.choices && { choices: [...value.choices] }),
+        ...(type === 'selection' &&
+          value.choices && { choices: [...value.choices] }),
         type,
         input: Boolean(value.input),
         output: Boolean(value.output),
@@ -145,7 +147,10 @@ export const parameterExposureArgument = (
 export const nodeParameterExposures = (
   data: Pick<
     StandardNodeDefinition,
-    'parameter_bindings' | 'configuration_exposures' | 'workflow_inputs' | 'value'
+    | 'parameter_bindings'
+    | 'configuration_exposures'
+    | 'workflow_inputs'
+    | 'value'
   >
 ): ParameterExposure[] => {
   const exposures = normalizeParameterExposures(
@@ -228,7 +233,9 @@ function workflowParameterInputs(
       if (isSubGraphNodeDefinition(node)) {
         return workflowParameterInputs(node.value, address + '_')
       }
-      return normalizeParameterExposures((node.configuration_exposures ?? node.parameter_bindings)?.exposures)
+      return normalizeParameterExposures(
+        (node.configuration_exposures ?? node.parameter_bindings)?.exposures
+      )
         .filter(
           (port) =>
             port.input && !wired.has(JSON.stringify([key, ...port.path]))

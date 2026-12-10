@@ -20,7 +20,8 @@ export const isParameterLeaf = (value: unknown): value is ParameterLeaf => {
   return (
     typeof leaf.value === 'string' &&
     typeof leaf.default_value === 'string' &&
-    (typeof leaf.editor?.kind === 'string' || typeof leaf.pattern_description === 'string')
+    (typeof leaf.editor?.kind === 'string' ||
+      typeof leaf.pattern_description === 'string')
   )
 }
 
@@ -43,11 +44,15 @@ const selectionPattern = (leaf: ParameterLeaf) =>
     .find((pattern) => pattern && /^\[Selection\s/.test(pattern))
 
 export const isSelectionParameter = (leaf: ParameterLeaf): boolean =>
-  leaf.editor ? leaf.editor.kind === 'selection' : Boolean(leaf.selection_options || selectionPattern(leaf))
+  leaf.editor
+    ? leaf.editor.kind === 'selection'
+    : Boolean(leaf.selection_options || selectionPattern(leaf))
 
 export const isBooleanParameter = (leaf: ParameterLeaf): boolean =>
-  leaf.editor ? leaf.editor.kind === 'boolean' : leaf.pattern_description?.trim() === '[Bool]' ||
-  leaf.pattern?.trim() === '[Bool]'
+  leaf.editor
+    ? leaf.editor.kind === 'boolean'
+    : leaf.pattern_description?.trim() === '[Bool]' ||
+      leaf.pattern?.trim() === '[Bool]'
 
 /** Uses the declared sibling field or the static selection pattern. */
 export const parameterSelectionOptions = (
@@ -86,7 +91,9 @@ export const restoreExposableParameterControls = (
     } else if (
       isParameterLeaf(declared) &&
       isParameterLeaf(saved) &&
-      (declared.editor || isSelectionParameter(declared) || isBooleanParameter(declared))
+      (declared.editor ||
+        isSelectionParameter(declared) ||
+        isBooleanParameter(declared))
     ) {
       const { selection_options: options } = declared
       if (

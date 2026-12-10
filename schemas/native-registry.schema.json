@@ -121,7 +121,9 @@
           "description": "Configuration fields may be exposed as ports. Defaults to false.",
           "type": "boolean"
         },
-        "file_references": { "$ref": "common.schema.json#/$defs/fileReferences" },
+        "file_references": {
+          "$ref": "common.schema.json#/$defs/fileReferences"
+        },
         "workflow_inputs": {
           "description": "Forwards inputs from the embedded workflow. Defaults to false.",
           "type": "boolean"

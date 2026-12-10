@@ -4,12 +4,12 @@ Start with `describe` to populate the editor. Add `validate`, `submit` and `stat
 
 ## Implement the integration in four steps
 
-| Step | What the backend must provide |
-| --- | --- |
-| **1. Exchange messages** | For the desktop's subprocess transport, read one JSON request from stdin and write one final reply to stdout. Use numeric `version: 1` and echo `operation`. Return either `result` or a structured `error` with `code` and `message`. Send process logs to stderr. Start the command as `backend exchange` and send `{"version":1,"operation":"describe"}`. |
+| Step                        | What the backend must provide                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Exchange messages**    | For the desktop's subprocess transport, read one JSON request from stdin and write one final reply to stdout. Use numeric `version: 1` and echo `operation`. Return either `result` or a structured `error` with `code` and `message`. Send process logs to stderr. Start the command as `backend exchange` and send `{"version":1,"operation":"describe"}`.                                                                                                                                                                                                                                                      |
 | **2. Publish the registry** | Return `__backend` with the service identity, supported `operations` and `registry_digest`. Publish `configuration_digest` as an empty string when the service omits `configure`. A configurable service publishes its editable tree and revision. Advertise `configuration_file: true` only if you accept `--configuration CONFIG_FILE`. Give each node type a stable ID within its scope and declare its ports, directions, types and connection limits. A `configuration` template enables the node editor. A delegated node exposes its child registry in `value.registry` so the desktop can open its graph. |
-| **3. Validate and submit** | Accept the canonical workflow with the revisions from discovery. Resolve named endpoints against the live scoped registry and check features, types, directions, connection limits and cycles at every depth, including delegated graphs. `validate` starts no execution. `submit` retains the accepted snapshot and returns a run ID. A repeated `request_key` for the same request returns the same run ID. Reusing the key for different inputs yields a conflict. |
-| **4. Report execution** | Let a new exchange process read `status` with the run ID. Number snapshots with a monotonic run-scoped revision. Report each node’s phase, outcome and snapshot path. Attach diagnostics to the affected node when possible. Keep terminal outcomes stable so the desktop can reopen a known run. |
+| **3. Validate and submit**  | Accept the canonical workflow with the revisions from discovery. Resolve named endpoints against the live scoped registry and check features, types, directions, connection limits and cycles at every depth, including delegated graphs. `validate` starts no execution. `submit` retains the accepted snapshot and returns a run ID. A repeated `request_key` for the same request returns the same run ID. Reusing the key for different inputs yields a conflict.                                                                                                                                             |
+| **4. Report execution**     | Let a new exchange process read `status` with the run ID. Number snapshots with a monotonic run-scoped revision. Report each node’s phase, outcome and snapshot path. Attach diagnostics to the affected node when possible. Keep terminal outcomes stable so the desktop can reopen a known run.                                                                                                                                                                                                                                                                                                                 |
 
 ## Publish a selection input
 
@@ -19,13 +19,23 @@ These two entries belong to the same registry. Dropping the solver’s Method in
 {
   "solve": {
     "type": "solve",
-    "inputs": { "method": { "name": "Method", "type": "selection", "choices": ["CG", "GMRES"] } },
+    "inputs": {
+      "method": {
+        "name": "Method",
+        "type": "selection",
+        "choices": ["CG", "GMRES"]
+      }
+    },
     "outputs": {}
   },
   "choose": {
-    "type": "choose", "selection_source": true, "value": "CG",
+    "type": "choose",
+    "selection_source": true,
+    "value": "CG",
     "inputs": {},
-    "outputs": { "result": { "name": "Choice", "type": "selection", "choices": ["CG"] } }
+    "outputs": {
+      "result": { "name": "Choice", "type": "selection", "choices": ["CG"] }
+    }
   }
 }
 ```
@@ -76,12 +86,12 @@ token verbatim. See the [request and response contract](../schemas/workflow-cont
 
 ## Advertise the operations you support
 
-| Desktop feature | What to expose |
-| --- | --- |
-| **Results and logs** | `outputs` and `artifact` let the desktop list and open results by run and producer. Return `artifact_revision` in the listing and keep it stable across chunk reads. Provide `viewer_url` for direct access to a complete dataset on a viewer host. Return paginated `logs` with `next_cursor`. Associate each canonical log or output listing with the producer’s `node_path`. |
-| **Run controls** | Advertise `cancel`, `pause`, `resume` and `replay` individually. Report the resulting state through `status`. Replay creates a new run from the recorded inputs and binding rules. |
+| Desktop feature                | What to expose                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Results and logs**           | `outputs` and `artifact` let the desktop list and open results by run and producer. Return `artifact_revision` in the listing and keep it stable across chunk reads. Provide `viewer_url` for direct access to a complete dataset on a viewer host. Return paginated `logs` with `next_cursor`. Associate each canonical log or output listing with the producer’s `node_path`.                                                                                |
+| **Run controls**               | Advertise `cancel`, `pause`, `resume` and `replay` individually. Report the resulting state through `status`. Replay creates a new run from the recorded inputs and binding rules.                                                                                                                                                                                                                                                                             |
 | **Editing and shared storage** | Advertise `configure` to enable the root settings editor. Apply saves against the expected configuration revision and return the updated registry. Advertise workflow collection and parameter resource operations independently. Use opaque resource IDs and enforce the expected revision on writes. Publish workflow writes atomically and return the committed revision for subsequent saves. The backend chooses the storage and transfer implementation. |
-| **Partial execution** | If supported, return `partial_execution_available` with the unavailable node paths and a consent token. The desktop offers Proceed or Abort. Start partial work only after receiving that token for the same submission. |
+| **Partial execution**          | If supported, return `partial_execution_available` with the unavailable node paths and a consent token. The desktop offers Proceed or Abort. Start partial work only after receiving that token for the same submission.                                                                                                                                                                                                                                       |
 
 ## Verify in the desktop
 

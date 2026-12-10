@@ -3,8 +3,12 @@ import { instancePortId, instanceFileName } from './dynamicPorts.mjs'
 import { canvasRegistry } from './registry.mjs'
 
 function editorRegistry(registry) {
-  const definition = Object.entries(registry).find(([key]) => !key.startsWith('__'))?.[1]
-  return definition && !Array.isArray(definition.inputs) ? canvasRegistry(registry) : registry
+  const definition = Object.entries(registry).find(
+    ([key]) => !key.startsWith('__')
+  )?.[1]
+  return definition && !Array.isArray(definition.inputs)
+    ? canvasRegistry(registry)
+    : registry
 }
 const sides = [
   ['source', 'outputs', 'source_output'],
@@ -43,14 +47,18 @@ function parameterValues(tree, original = {}) {
   return mapValues(
     Object.fromEntries(entries(tree).filter(([key]) => key !== '__extra')),
     (entry, key) =>
-      typeof entry?.value === 'string' ? originalValue(entry.value, original?.[key]) : parameterValues(entry, original?.[key])
+      typeof entry?.value === 'string'
+        ? originalValue(entry.value, original?.[key])
+        : parameterValues(entry, original?.[key])
   )
 }
 
 function primitiveTemplate(type, configuration, scalar) {
-  return (scalar || ['int', 'double', 'bool', 'std::string'].includes(type)) &&
+  return (
+    (scalar || ['int', 'double', 'bool', 'std::string'].includes(type)) &&
     typeof configuration?.value?.value === 'string' &&
     typeof configuration?.output_value?.value === 'string'
+  )
 }
 
 function parameterTree(values, template = {}) {
@@ -87,8 +95,19 @@ function ports(definition, direction) {
     if (!id || map.has(id))
       error('Missing or ambiguous port ID on ' + definition.type + ': ' + id)
     map.set(id, {
-      ...pick(argument, ['type', 'max_connections', 'min_connections', 'configuration_path', 'bases', 'passthrough_input']),
-      ...(direction === 'outputs' && definition.inputs.includes(index) && argument.connection_type === 'pass_through' && { passthrough_input: id }),
+      ...pick(argument, [
+        'type',
+        'max_connections',
+        'min_connections',
+        'configuration_path',
+        'bases',
+        'passthrough_input',
+      ]),
+      ...(direction === 'outputs' &&
+        definition.inputs.includes(index) &&
+        argument.connection_type === 'pass_through' && {
+          passthrough_input: id,
+        }),
       ...(argument.choices && { choices: [...argument.choices] }),
       ...(argument.runtime_value && { runtime_value: true }),
       ...(argument.runtime_input && { runtime_input: true }),
@@ -107,37 +126,69 @@ function signature(definition) {
 }
 
 function namedInstanceEntries(entries, family, direction, location = {}) {
-  if (family?.binding !== 'name' || entries.some(entry => entry.type !== family.type))
+  if (
+    family?.binding !== 'name' ||
+    entries.some((entry) => entry.type !== family.type)
+  )
     error(`Incompatible instance ${direction}`, 'incompatible_port', location)
   return entries.map(({ port_id, name }) => ({ port_id, id: name }))
 }
 
 export function withInstanceFilePorts(definition, node) {
   let result = definition
-  for (const [direction, field] of [['inputs', 'file_inputs'], ['outputs', 'file_outputs']]) {
+  for (const [direction, field] of [
+    ['inputs', 'file_inputs'],
+    ['outputs', 'file_outputs'],
+  ]) {
     const family = definition.dynamic_ports?.[direction]
     const entries = node.instance_ports?.[direction]
-      ? namedInstanceEntries(node.instance_ports[direction], family, direction) : node[field]
+      ? namedInstanceEntries(node.instance_ports[direction], family, direction)
+      : node[field]
     if (!entries?.length) continue
-    if (!family) error(`Unsupported instance ${direction} on ${definition.type}`, 'incompatible_port')
+    if (!family)
+      error(
+        `Unsupported instance ${direction} on ${definition.type}`,
+        'incompatible_port'
+      )
     const replaced = new Set(family.replace ?? [])
     // Discovery may already expose the backend's required path entries.
-    definition[field]?.forEach((entry, i) => replaced.add(instancePortId(entry, direction, i)))
+    definition[field]?.forEach((entry, i) =>
+      replaced.add(instancePortId(entry, direction, i))
+    )
     const arguments_ = [...result.arguments]
-    const indices = result[direction].filter(index => {
+    const indices = result[direction].filter((index) => {
       const arg = arguments_[index]
-      return !replaced.has(index === -1 ? 'self' : arg.port_id || arg.name || `arg-${index}`)
+      return !replaced.has(
+        index === -1 ? 'self' : arg.port_id || arg.name || `arg-${index}`
+      )
     })
     const side = direction.slice(0, -1)
-    const ids = new Set(indices.map(index => index === -1 ? 'self' : arguments_[index].port_id || arguments_[index].name || `arg-${index}`))
+    const ids = new Set(
+      indices.map((index) =>
+        index === -1
+          ? 'self'
+          : arguments_[index].port_id ||
+            arguments_[index].name ||
+            `arg-${index}`
+      )
+    )
     const names = new Set()
     entries.forEach((entry, index) => {
       const id = instancePortId(entry, direction, index)
       const name = instanceFileName(entry)
-      if (id.startsWith('parameter-input-') || id.startsWith('parameter-output-'))
-        error(`Reserved instance port ID on ${definition.type}: ${id}`, 'incompatible_port')
+      if (
+        id.startsWith('parameter-input-') ||
+        id.startsWith('parameter-output-')
+      )
+        error(
+          `Reserved instance port ID on ${definition.type}: ${id}`,
+          'incompatible_port'
+        )
       if (ids.has(id) || (family.binding !== 'name' && names.has(name)))
-        error(`Duplicate instance ${side} port on ${definition.type}: ${id} (${name})`, 'incompatible_port')
+        error(
+          `Duplicate instance ${side} port on ${definition.type}: ${id} (${name})`,
+          'incompatible_port'
+        )
       ids.add(id)
       names.add(name)
       indices.push(arguments_.length)
@@ -150,7 +201,12 @@ export function withInstanceFilePorts(definition, node) {
         ...pick(family, ['min_connections', 'max_connections', 'choices']),
       })
     })
-    result = { ...result, arguments: arguments_, [direction]: indices, [field]: entries }
+    result = {
+      ...result,
+      arguments: arguments_,
+      [direction]: indices,
+      [field]: entries,
+    }
   }
   return result
 }
@@ -172,7 +228,12 @@ function identities(nodes) {
 
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
-function groupBoundary(graph, definitions, editor = false, sharedOutputs = false) {
+function groupBoundary(
+  graph,
+  definitions,
+  editor = false,
+  sharedOutputs = false
+) {
   const args = []
   const result = {
     arguments: args,
@@ -193,8 +254,15 @@ function groupBoundary(graph, definitions, editor = false, sharedOutputs = false
           arg === -1
             ? { name: 'self', type: def.output_type ?? def.type }
             : def.arguments[arg]
-        const id = def.group_ports?.[direction]?.[index] || a.port_id || a.name || `arg-${arg}`
-        const argument = def.selection_source && node.choices ? { ...a, choices: node.choices } : a
+        const id =
+          def.group_ports?.[direction]?.[index] ||
+          a.port_id ||
+          a.name ||
+          `arg-${arg}`
+        const argument =
+          def.selection_source && node.choices
+            ? { ...a, choices: node.choices }
+            : a
         return { argument, identity: arg, port: id, field: indexField, index }
       })
       for (const exposure of parameters?.exposures ?? []) {
@@ -217,26 +285,47 @@ function groupBoundary(graph, definitions, editor = false, sharedOutputs = false
         })
       }
       for (const c of candidates) {
-        const used = Object.values(graph.edges).filter(e => String(e[side]) === key && e[c.field] === c.index).length
+        const used = Object.values(graph.edges).filter(
+          (e) => String(e[side]) === key && e[c.field] === c.index
+        ).length
         const limit = c.argument.max_connections
         const output = direction === 'outputs'
-        if ((used && !(sharedOutputs && output)) || (limit != null && used >= limit)) continue
+        if (
+          (used && !(sharedOutputs && output)) ||
+          (limit != null && used >= limit)
+        )
+          continue
         // An input on the same pass-through argument retains its own capacity.
         const reduced = output && used > 0 && limit != null
         const identity = reduced ? Symbol() : c.identity
-        const argument = reduced ? { ...c.argument, max_connections: limit - used } : c.argument
+        const argument = reduced
+          ? { ...c.argument, max_connections: limit - used }
+          : c.argument
         const record = free.get(identity) ?? { argument }
-        record[direction] = { binding: { node: node.stable_id ?? key, port: c.port },
-          location: { key, field: c.field, index: c.index } }
+        record[direction] = {
+          binding: { node: node.stable_id ?? key, port: c.port },
+          location: { key, field: c.field, index: c.index },
+        }
         free.set(identity, record)
       }
     }
     for (const r of free.values()) {
       const ix = args.length
       args.push({
-        ...pick(r.argument, ['name', 'type', 'bases', 'base', 'choices', 'runtime_value', 'runtime_input']),
+        ...pick(r.argument, [
+          'name',
+          'type',
+          'bases',
+          'base',
+          'choices',
+          'runtime_value',
+          'runtime_input',
+        ]),
         ...(editor && pick(r.argument, ['min_connections', 'max_connections'])),
-        ...(r.outputs && r.argument.max_connections != null && {max_connections: r.argument.max_connections}),
+        ...(r.outputs &&
+          r.argument.max_connections != null && {
+            max_connections: r.argument.max_connections,
+          }),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'
@@ -259,7 +348,8 @@ function consumeGroupOutput(uses, key, position, limit) {
   if (limit == null) return
   const address = JSON.stringify([key, position])
   const count = (uses.get(address) ?? 0) + 1
-  if (count > limit) error('Group output exceeds its connection limit on ' + key, 'invalid_edge')
+  if (count > limit)
+    error('Group output exceeds its connection limit on ' + key, 'invalid_edge')
   uses.set(address, count)
 }
 
@@ -292,8 +382,12 @@ function editorBoundary(boundary, bindings) {
     indexMap.set(index, argumentsArray.length)
     argumentsArray.push({
       ...argument,
-      connection_type: directions.size === 2 ? 'pass_through'
-        : directions.has('inputs') ? 'input' : 'output',
+      connection_type:
+        directions.size === 2
+          ? 'pass_through'
+          : directions.has('inputs')
+            ? 'input'
+            : 'output',
     })
   }
   return {
@@ -328,7 +422,14 @@ export function flattenGroups(workflow, registry) {
       if (!group) return { [side]: prefix + key, [field]: port }
       const location = group.boundary.locations[direction][port]
       if (!location) error('Unknown group port on ' + key)
-      return group.endpoint(location.key, side, direction, indexField, location.field, location.index)
+      return group.endpoint(
+        location.key,
+        side,
+        direction,
+        indexField,
+        location.field,
+        location.index
+      )
     }
     for (const [key, edge] of entries(graph.edges)) {
       const moved = {}
@@ -360,7 +461,9 @@ export const editorSource = Symbol('saved workflow')
 export const editorScopes = Symbol('editor registry scopes')
 
 function savedDefinition(type, signature) {
-  return canvasRegistry({ [type]: { type, node_type: 'void_function', hidden: true, ...signature } })[type]
+  return canvasRegistry({
+    [type]: { type, node_type: 'void_function', hidden: true, ...signature },
+  })[type]
 }
 
 export function editorDefinitions(document, registry) {
@@ -377,12 +480,23 @@ export function editorDefinitions(document, registry) {
           add(node.workflow.nodes)
           continue
         }
-        if (!has(signatures, node.type)) error('Missing saved signature: ' + node.type)
-        const definition = result[node.type] ?? savedDefinition(node.type, signatures[node.type])
-        if (node.choices && !live?.[node.type]) definition.selection_source = true
+        if (!has(signatures, node.type))
+          error('Missing saved signature: ' + node.type)
+        const definition =
+          result[node.type] ?? savedDefinition(node.type, signatures[node.type])
+        if (node.choices && !live?.[node.type])
+          definition.selection_source = true
         if (node.kind === 'delegated') {
-          const child = scopeRegistry(node.workflow, node.registry, live?.[node.type]?.value?.registry)
-          result[node.type] = { ...definition, node_type: 'network', value: { ...definition.value, registry: child } }
+          const child = scopeRegistry(
+            node.workflow,
+            node.registry,
+            live?.[node.type]?.value?.registry
+          )
+          result[node.type] = {
+            ...definition,
+            node_type: 'network',
+            value: { ...definition.value, registry: child },
+          }
         } else {
           result[node.type] = definition
         }
@@ -397,8 +511,12 @@ export function editorDefinitions(document, registry) {
 }
 
 function originalValue(value, previous) {
-  return previous !== undefined && typeof previous !== 'string' && typeof value === 'string' && value === JSON.stringify(previous)
-    ? previous : value
+  return previous !== undefined &&
+    typeof previous !== 'string' &&
+    typeof value === 'string' &&
+    value === JSON.stringify(previous)
+    ? previous
+    : value
 }
 
 export function saveWorkflow(network, registry) {
@@ -414,8 +532,13 @@ export function saveWorkflow(network, registry) {
     const interfaces = Object.create(null)
     const nodes = mapValues(source, (node, key) => {
       const prior = original?.nodes[key]
-      const sameType = prior && (prior.type === node.type || (prior.kind === 'group' && !prior.type))
-      const previous = sameType && (prior.id ?? key) === (node.stable_id ?? key) ? prior : undefined
+      const sameType =
+        prior &&
+        (prior.type === node.type || (prior.kind === 'group' && !prior.type))
+      const previous =
+        sameType && (prior.id ?? key) === (node.stable_id ?? key)
+          ? prior
+          : undefined
       const child = node.value?.workflow
       const current =
         child && !has(definitions, node.type)
@@ -425,12 +548,17 @@ export function saveWorkflow(network, registry) {
       const group = child && !delegated
       const definition = group ? { ...current, ...node } : current
       const candidate = group
-        ? groupBoundary(child, definitions, Boolean(node.group_bindings),
-            Boolean(node.group_bindings))
+        ? groupBoundary(
+            child,
+            definitions,
+            Boolean(node.group_bindings),
+            Boolean(node.group_bindings)
+          )
         : undefined
-      const boundary = group && node.group_bindings
-        ? editorBoundary(candidate, node.group_bindings)
-        : candidate
+      const boundary =
+        group && node.group_bindings
+          ? editorBoundary(candidate, node.group_bindings)
+          : candidate
       interfaces[key] = Object.fromEntries(
         sides.map(([, d]) => [
           d,
@@ -439,14 +567,26 @@ export function saveWorkflow(network, registry) {
             : [...ports(definition, d).keys()],
         ])
       )
-      if (group) groupLimits.set(key, boundary.outputs.map(i => boundary.arguments[i].max_connections))
+      if (group)
+        groupLimits.set(
+          key,
+          boundary.outputs.map((i) => boundary.arguments[i].max_connections)
+        )
       if (!group) {
-        const typeSignature = signature(node.file_inputs || node.file_outputs || node.instance_ports ? definitions[node.type] : definition)
+        const typeSignature = signature(
+          node.file_inputs || node.file_outputs || node.instance_ports
+            ? definitions[node.type]
+            : definition
+        )
         const previousSignature = signatures[node.type]
         signatures[node.type] = previousSignature
-          ? { ...typeSignature,
+          ? {
+              ...typeSignature,
               inputs: { ...previousSignature.inputs, ...typeSignature.inputs },
-              outputs: { ...previousSignature.outputs, ...typeSignature.outputs },
+              outputs: {
+                ...previousSignature.outputs,
+                ...typeSignature.outputs,
+              },
             }
           : typeSignature
       }
@@ -461,17 +601,32 @@ export function saveWorkflow(network, registry) {
         if (family?.binding !== 'name' || !saved[field]) continue
         saved.instance_ports ??= {}
         saved.instance_ports[direction] = saved[field].map((entry, i) => ({
-          port_id: instancePortId(entry, direction, i), name: instanceFileName(entry), type: family.type,
+          port_id: instancePortId(entry, direction, i),
+          name: instanceFileName(entry),
+          type: family.type,
         }))
         delete saved[field]
       }
       const configuration = { ...current.configuration, ...node.configuration }
-      const primitive = primitiveTemplate(node.type, configuration, current.scalar)
-      if ((!primitive || !node.parameter_bindings) && (node.configuration ?? current.configuration)) {
+      const primitive = primitiveTemplate(
+        node.type,
+        configuration,
+        current.scalar
+      )
+      if (
+        (!primitive || !node.parameter_bindings) &&
+        (node.configuration ?? current.configuration)
+      ) {
         if (primitive && !node.configuration?.value && node.value != null) {
-          configuration.value = { ...configuration.value, value: String(node.value) }
+          configuration.value = {
+            ...configuration.value,
+            value: String(node.value),
+          }
         }
-        saved.configuration = parameterValues(configuration, previous?.configuration)
+        saved.configuration = parameterValues(
+          configuration,
+          previous?.configuration
+        )
       }
       if (node.stable_id !== undefined) saved.id = node.stable_id
       if (child) {
@@ -482,7 +637,11 @@ export function saveWorkflow(network, registry) {
         saved.workflow = save(
           child,
           childScope,
-          delegated ? (registry[editorScopes]?.get(childScope) ?? current.value.registry) : definitions, previous?.workflow
+          delegated
+            ? (registry[editorScopes]?.get(childScope) ??
+                current.value.registry)
+            : definitions,
+          previous?.workflow
         )
         const metadata = pick(node.value, ['plugin', 'backend'])
         if (metadata.backend)
@@ -498,12 +657,22 @@ export function saveWorkflow(network, registry) {
             )
           }
         }
-      } else if ((!primitive || node.parameter_bindings) &&
-                 (configuration.value?.value !== undefined || node.value !== undefined || current.value !== undefined)) {
-        const elementary = !node.parameter_bindings &&
+      } else if (
+        (!primitive || node.parameter_bindings) &&
+        (configuration.value?.value !== undefined ||
+          node.value !== undefined ||
+          current.value !== undefined)
+      ) {
+        const elementary =
+          !node.parameter_bindings &&
           ['elementary_constructor', 'primitive'].includes(current.node_type)
-        const value = elementary ? configuration.value?.value ?? node.value : node.value
-        saved.value = originalValue(value ?? current.value ?? null, previous?.value)
+        const value = elementary
+          ? (configuration.value?.value ?? node.value)
+          : node.value
+        saved.value = originalValue(
+          value ?? current.value ?? null,
+          previous?.value
+        )
       }
       return saved
     })
@@ -515,7 +684,13 @@ export function saveWorkflow(network, registry) {
           const port =
             edge[side + '_handle'] ?? interfaces[key][direction][edge[index]]
           if (!port) error('Unknown ' + side + ' endpoint at ' + key)
-          if (side === 'source') consumeGroupOutput(groupUses, key, edge[index], groupLimits.get(key)?.[edge[index]])
+          if (side === 'source')
+            consumeGroupOutput(
+              groupUses,
+              key,
+              edge[index],
+              groupLimits.get(key)?.[edge[index]]
+            )
           return [side, { node: nodes[key].id ?? key, port }]
         })
       )
@@ -552,34 +727,62 @@ export function openWorkflow(document, registry, editor = false) {
       const qid = prefix + key
       paths[qid] = [...parent, id]
       const type = saved.type ?? 'coral::Network'
-      let fileShape = 'file_inputs' in saved
-        ? { file_inputs: saved.file_inputs }
-        : definitions[type]?.file_inputs
-          ? { file_inputs: definitions[type].file_inputs }
-          : {}
-      if (saved.file_outputs) fileShape = { ...fileShape, file_outputs: saved.file_outputs }
-      for (const [direction, entries] of Object.entries(saved.instance_ports ?? {})) {
+      let fileShape =
+        'file_inputs' in saved
+          ? { file_inputs: saved.file_inputs }
+          : definitions[type]?.file_inputs
+            ? { file_inputs: definitions[type].file_inputs }
+            : {}
+      if (saved.file_outputs)
+        fileShape = { ...fileShape, file_outputs: saved.file_outputs }
+      for (const [direction, entries] of Object.entries(
+        saved.instance_ports ?? {}
+      )) {
         const family = definitions[type]?.dynamic_ports?.[direction]
         if (saved[`file_${direction}`])
-          error(`Duplicate instance ${direction} on ${type}`, 'incompatible_port', { qualified_id: qid })
-        fileShape[`file_${direction}`] = namedInstanceEntries(entries, family, direction, { qualified_id: qid })
+          error(
+            `Duplicate instance ${direction} on ${type}`,
+            'incompatible_port',
+            { qualified_id: qid }
+          )
+        fileShape[`file_${direction}`] = namedInstanceEntries(
+          entries,
+          family,
+          direction,
+          { qualified_id: qid }
+        )
       }
       for (const direction of ['inputs', 'outputs']) {
         const recorded = savedTypes[type]?.dynamic_ports?.[direction]
         const family = definitions[type]?.dynamic_ports?.[direction]
         const field = `file_${direction}`
-        if ((saved[field]?.length && family?.binding === 'name') ||
-            (fileShape[field]?.length && recorded && (recorded.type !== family?.type || recorded.binding !== family?.binding)))
-          error(`Incompatible instance ${direction} on ${type}`, 'incompatible_port', { qualified_id: qid })
+        if (
+          (saved[field]?.length && family?.binding === 'name') ||
+          (fileShape[field]?.length &&
+            recorded &&
+            (recorded.type !== family?.type ||
+              recorded.binding !== family?.binding))
+        )
+          error(
+            `Incompatible instance ${direction} on ${type}`,
+            'incompatible_port',
+            { qualified_id: qid }
+          )
       }
       const live =
-        saved.kind === 'group' ? { type } : definitionFor(definitions, { type, ...fileShape })
+        saved.kind === 'group'
+          ? { type }
+          : definitionFor(definitions, { type, ...fileShape })
       const def =
         saved.kind === 'group' ? { ...live, ...saved.interface } : live
       if (saved.kind !== 'group' && !has(savedTypes, type))
         error('Missing saved signature: ' + type)
       if (!editor && def.selection_source && saved.configuration)
-        error('Selection literals store choices and value on the instance', 'invalid_parameters', { qualified_id: qid })
+        error(
+          'Selection literals store choices and value on the instance',
+          'invalid_parameters',
+          { qualified_id: qid }
+        )
       interfaces[key] = def
       const node = { type, ...pick(saved, instanceFields), ...fileShape }
       if (editor) delete node.instance_ports
@@ -587,7 +790,8 @@ export function openWorkflow(document, registry, editor = false) {
         Object.assign(node, pick(def, ['arguments', 'inputs', 'outputs']))
         if (saved.instance_ports) {
           node.instance_ports = saved.instance_ports
-          for (const direction of Object.keys(saved.instance_ports)) delete node[`file_${direction}`]
+          for (const direction of Object.keys(saved.instance_ports))
+            delete node[`file_${direction}`]
         }
       }
       if (saved.configuration)
@@ -614,20 +818,33 @@ export function openWorkflow(document, registry, editor = false) {
           workflow: open(
             saved.workflow,
             nested ? saved.registry : scope,
-            nested ? (registry[editorScopes]?.get(saved.registry) ?? live.value?.registry) : definitions,
+            nested
+              ? (registry[editorScopes]?.get(saved.registry) ??
+                  live.value?.registry)
+              : definitions,
             qid + '_',
             paths[qid]
           ),
         }
         if (!nested) {
           const sharedOutputs = true
-          const candidate = groupBoundary(node.value.workflow, definitions, editor, sharedOutputs)
+          const candidate = groupBoundary(
+            node.value.workflow,
+            definitions,
+            editor,
+            sharedOutputs
+          )
           const bindings = editor
-            ? Object.fromEntries(sides.map(([, direction]) =>
-                [direction, Object.values(saved[direction])]
-              ))
+            ? Object.fromEntries(
+                sides.map(([, direction]) => [
+                  direction,
+                  Object.values(saved[direction]),
+                ])
+              )
             : candidate.bindings
-          const boundary = editor ? editorBoundary(candidate, bindings) : candidate
+          const boundary = editor
+            ? editorBoundary(candidate, bindings)
+            : candidate
           Object.assign(
             node,
             pick(boundary, ['inputs', 'outputs', 'arguments'])
@@ -670,15 +887,22 @@ export function openWorkflow(document, registry, editor = false) {
             error('Unknown group port: ' + port)
           const position = definition.group_ports[direction].indexOf(port)
           if (direction === 'outputs')
-            consumeGroupOutput(groupUses, key, position, definition.arguments[definition.outputs[position]].max_connections)
+            consumeGroupOutput(
+              groupUses,
+              key,
+              position,
+              definition.arguments[definition.outputs[position]].max_connections
+            )
           decoded[index] = position
           continue
         }
         const current = ports(definition, direction)
-        const saved =
-          (graph.nodes[key][`file_${direction}`] ?? graph.nodes[key].instance_ports?.[direction])?.some((entry, i) => instancePortId(entry, direction, i) === port)
-            ? current.get(port)
-            : savedTypes[definition.type]?.[direction]?.[port]
+        const saved = (
+          graph.nodes[key][`file_${direction}`] ??
+          graph.nodes[key].instance_ports?.[direction]
+        )?.some((entry, i) => instancePortId(entry, direction, i) === port)
+          ? current.get(port)
+          : savedTypes[definition.type]?.[direction]?.[port]
         if (!saved || saved.type !== current.get(port)?.type)
           error(
             'Incompatible port: ' + endpoint.node + ' / ' + port,

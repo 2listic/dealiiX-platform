@@ -62,14 +62,17 @@ const persistStoreValue = async (key: string, value: unknown) => {
  * @returns The registry keys that could not be read by the editor.
  */
 export const setServiceRegistry = (data: Record<string, unknown>): string[] => {
-  documentScopes = (data as { [editorScopes]?: Map<string, Record<string, unknown>> })[editorScopes]
+  documentScopes = (
+    data as { [editorScopes]?: Map<string, Record<string, unknown>> }
+  )[editorScopes]
   const [nodes, skipped] = filterValidNodes(data)
   rootRegistry = { nodes: sortRegistry(nodes), backend: registryBackend(data) }
   return skipped
 }
 
 let documentScopes: Map<string, Record<string, unknown>> | undefined
-export const documentScope = (id?: string) => id ? documentScopes?.get(id) : undefined
+export const documentScope = (id?: string) =>
+  id ? documentScopes?.get(id) : undefined
 
 const activeRegistry = () =>
   graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
@@ -134,7 +137,9 @@ export const isNodeInRegistry = (type: string): boolean => {
 /** Whether the active registry declares an editable template for this node. */
 export const hasNodeConfiguration = (type: string): boolean => {
   const key = registryKey(type)
-  return key !== undefined && activeRegistry().nodes[key].configuration !== undefined
+  return (
+    key !== undefined && activeRegistry().nodes[key].configuration !== undefined
+  )
 }
 
 // ============ Registered network nodes section (sidebar) ======================

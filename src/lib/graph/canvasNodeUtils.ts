@@ -22,9 +22,16 @@ import {
   type NodeDefinitions,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { elementaryValueConfiguration, primitiveConfiguration } from '../parameters/primitiveConfiguration'
+import {
+  elementaryValueConfiguration,
+  primitiveConfiguration,
+} from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
-import { handleIdToIndex, parameterHandle, parameterHandlePath } from './handleIds'
+import {
+  handleIdToIndex,
+  parameterHandle,
+  parameterHandlePath,
+} from './handleIds'
 import {
   findParameterExposure,
   isConfigurationInput,
@@ -42,26 +49,50 @@ import {
   overloadOutputTypes,
 } from '../registry/overloadResolution'
 
-import { isSelectionParameter, parameterSelectionOptions, parameterTreeAtPath } from '../parameters/parameterFileFormat'
+import {
+  isSelectionParameter,
+  parameterSelectionOptions,
+  parameterTreeAtPath,
+} from '../parameters/parameterFileFormat'
 
 /** Actual choices at a named or exposed canvas endpoint, including literal instances. */
-export function selectionDomain(data: NodeDefinitions, handle: string): string[] | undefined {
+export function selectionDomain(
+  data: NodeDefinitions,
+  handle: string
+): string[] | undefined {
   const virtual = parameterHandlePath(handle)
   if (virtual && 'configuration' in data && data.configuration) {
     const leaf = parameterAtPath(data.configuration, virtual.path)
-    const parent = parameterTreeAtPath(data.configuration, virtual.path.slice(0, -1))
-    if (leaf && parent && isSelectionParameter(leaf)) return parameterSelectionOptions(parent, leaf)
+    const parent = parameterTreeAtPath(
+      data.configuration,
+      virtual.path.slice(0, -1)
+    )
+    if (leaf && parent && isSelectionParameter(leaf))
+      return parameterSelectionOptions(parent, leaf)
   }
   const side = handle.startsWith('output-') ? 'outputs' : 'inputs'
-  if (virtual) return parameterExposureForHandle(data as StandardNodeDefinition, handle, virtual.direction)?.choices
+  if (virtual)
+    return parameterExposureForHandle(
+      data as StandardNodeDefinition,
+      handle,
+      virtual.direction
+    )?.choices
   const port = data.arguments?.[data[side]?.[handleIdToIndex(handle)] ?? -1]
   if (port?.type !== 'selection') return undefined
-  return side === 'outputs' && 'selection_source' in data && data.selection_source
-    ? data.choices ?? port.choices : port.choices
+  return side === 'outputs' &&
+    'selection_source' in data &&
+    data.selection_source
+    ? (data.choices ?? port.choices)
+    : port.choices
 }
 
-export function acceptsSelection(offered: string[] | undefined, accepted: string[]): boolean {
-  return Boolean(offered?.length && offered.every(choice => accepted.includes(choice)))
+export function acceptsSelection(
+  offered: string[] | undefined,
+  accepted: string[]
+): boolean {
+  return Boolean(
+    offered?.length && offered.every((choice) => accepted.includes(choice))
+  )
 }
 
 /** A candidate node definition that can be placed as a new connected node. */
@@ -191,7 +222,11 @@ const cloneNodeDefinition = (
     return dataWithoutValue as NodeDefinitions
   }
 
-  if ('selection_source' in cloned && cloned.selection_source && !cloned.choices) {
+  if (
+    'selection_source' in cloned &&
+    cloned.selection_source &&
+    !cloned.choices
+  ) {
     cloned.choices = [...(cloned.arguments[cloned.outputs[0]]?.choices ?? [])]
   }
 
@@ -206,7 +241,9 @@ function newElementaryValue(node: NodeDefinitions) {
   return {
     configuration: elementary.configuration,
     configuration_exposures: configurationExposures ?? {
-      exposures: [{ path: ['value'], type: elementary.type, input: true, output: false }],
+      exposures: [
+        { path: ['value'], type: elementary.type, input: true, output: false },
+      ],
     },
   }
 }
@@ -338,7 +375,9 @@ export const findCompatibleTargetNodesAsOptions = (
       if (!argument && !inputTypes.length) continue
       if (
         !sourceTypes.some((source) =>
-          inputTypes.some((target) => isTypeCompatible(source, target, nodeDefinition.type_matching))
+          inputTypes.some((target) =>
+            isTypeCompatible(source, target, nodeDefinition.type_matching)
+          )
         )
       )
         continue
@@ -522,47 +561,77 @@ function compatibleValueInputs(
   sourceHandle: string,
   sourceTypes: string[]
 ): CompatibleNodeOption[] {
-  const argument = source.arguments[source.outputs[handleIdToIndex(sourceHandle)]]
+  const argument =
+    source.arguments[source.outputs[handleIdToIndex(sourceHandle)]]
   const runtime = argument?.runtime_value === true
-  const configured = Boolean(parameterExposureForHandle(
-    source as StandardNodeDefinition, sourceHandle, 'output'
-  ) || argument?.configuration_path)
-  if (!runtime && !configured && !elementaryValueConfiguration(source)) return []
+  const configured = Boolean(
+    parameterExposureForHandle(
+      source as StandardNodeDefinition,
+      sourceHandle,
+      'output'
+    ) || argument?.configuration_path
+  )
+  if (!runtime && !configured && !elementaryValueConfiguration(source))
+    return []
 
   // This is a new instance, so it can have the same type as the source.
   return availableNodes.flatMap((nodeDefinition) => {
     const elementary = newElementaryValue(nodeDefinition)
     if (!elementary) return []
-    const input = findParameterExposure(elementary.configuration_exposures.exposures, ['value'])
-    if (!input?.input || !sourceTypes.includes(parameterPortCoralType(input.type))) return []
+    const input = findParameterExposure(
+      elementary.configuration_exposures.exposures,
+      ['value']
+    )
+    if (
+      !input?.input ||
+      !sourceTypes.includes(parameterPortCoralType(input.type))
+    )
+      return []
     if (runtime && !primitiveConfiguration(nodeDefinition)) return []
-    return [{ nodeDefinition, handleId: parameterHandle('input', input.path), argumentName: 'value' }]
+    return [
+      {
+        nodeDefinition,
+        handleId: parameterHandle('input', input.path),
+        argumentName: 'value',
+      },
+    ]
   })
 }
 
-function compatibleFilePaths(availableNodes: NodeDefinitions[]): CompatibleNodeOption[] {
+function compatibleFilePaths(
+  availableNodes: NodeDefinitions[]
+): CompatibleNodeOption[] {
   return availableNodes.flatMap((definition) => {
-    if (!ORCHESTRATOR_FILE_NODES.has(definition.type) || isOverloadNodeDefinition(definition))
+    if (
+      !ORCHESTRATOR_FILE_NODES.has(definition.type) ||
+      isOverloadNodeDefinition(definition)
+    )
       return []
     const configuration = definition.configuration
-    const input = configuration && parameterAtPath(configuration, ['input_file'])
-    const output = configuration && parameterAtPath(configuration, ['output_file'])
+    const input =
+      configuration && parameterAtPath(configuration, ['input_file'])
+    const output =
+      configuration && parameterAtPath(configuration, ['output_file'])
     if (!input || !output || !configuration?.path) return []
-    return [{
-      nodeDefinition: {
-        ...definition,
-        configuration: {
-          ...configuration,
-          input_file: { ...input, value: 'false' },
-          output_file: { ...output, value: 'false' },
+    return [
+      {
+        nodeDefinition: {
+          ...definition,
+          configuration: {
+            ...configuration,
+            input_file: { ...input, value: 'false' },
+            output_file: { ...output, value: 'false' },
+          },
+          configuration_exposures: {
+            exposures: [
+              { path: ['path'], type: 'string', input: false, output: true },
+            ],
+          },
         },
-        configuration_exposures: { exposures: [
-          { path: ['path'], type: 'string', input: false, output: true },
-        ] },
+        handleId: parameterHandle('output', ['path']),
+        argumentName: 'path',
       },
-      handleId: parameterHandle('output', ['path']),
-      argumentName: 'path',
-    }]
+    ]
   })
 }
 
@@ -595,15 +664,31 @@ export const resolveConnectionAndCompatibleNodes = (
   const data = node.data as StandardNodeDefinition
   const domain = selectionDomain(data, connectStartParams.handleId)
   if (domain && connectStartParams.handleType === 'target') {
-    const compatibleOptions = availableNodes.flatMap(definition => {
-      if (!('selection_source' in definition) || !definition.selection_source || !domain.length) return []
-      return [{
-        nodeDefinition: { ...definition, choices: [...domain], value: domain[0] },
-        handleId: 'output-0',
-        argumentName: connectionName,
-      }]
+    const compatibleOptions = availableNodes.flatMap((definition) => {
+      if (
+        !('selection_source' in definition) ||
+        !definition.selection_source ||
+        !domain.length
+      )
+        return []
+      return [
+        {
+          nodeDefinition: {
+            ...definition,
+            choices: [...domain],
+            value: domain[0],
+          },
+          handleId: 'output-0',
+          argumentName: connectionName,
+        },
+      ]
     })
-    return { connectionType: 'selection', connectionName, compatibleOptions, suggestedName: connectionName }
+    return {
+      connectionType: 'selection',
+      connectionName,
+      compatibleOptions,
+      suggestedName: connectionName,
+    }
   }
   const nodeType = data.type
   const parameter = parameterHandlePath(connectStartParams.handleId)
@@ -619,8 +704,17 @@ export const resolveConnectionAndCompatibleNodes = (
   const compatibleOptions =
     connectStartParams.handleType === 'source'
       ? [
-          ...findCompatibleTargetNodesAsOptions(availableNodes, connectionTypes, nodeType),
-          ...compatibleValueInputs(availableNodes, data, connectStartParams.handleId, connectionTypes),
+          ...findCompatibleTargetNodesAsOptions(
+            availableNodes,
+            connectionTypes,
+            nodeType
+          ),
+          ...compatibleValueInputs(
+            availableNodes,
+            data,
+            connectStartParams.handleId,
+            connectionTypes
+          ),
         ]
       : findCompatibleSourceNodesAsOptions(
           availableNodes,
@@ -630,15 +724,19 @@ export const resolveConnectionAndCompatibleNodes = (
           isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
 
-  if (targetIsParameterInput && data.workflow_inputs &&
-      parameter.path[0] === '$workflow' && connectionTypes.includes('std::string')) {
+  if (
+    targetIsParameterInput &&
+    data.workflow_inputs &&
+    parameter.path[0] === '$workflow' &&
+    connectionTypes.includes('std::string')
+  ) {
     compatibleOptions.push(...compatibleFilePaths(availableNodes))
   }
 
   return {
     connectionType,
     connectionName,
-    compatibleOptions: compatibleOptions.filter(option => {
+    compatibleOptions: compatibleOptions.filter((option) => {
       if (connectStartParams.handleType !== 'source') return true
       const accepted = selectionDomain(option.nodeDefinition, option.handleId)
       return accepted === undefined || acceptsSelection(domain, accepted)

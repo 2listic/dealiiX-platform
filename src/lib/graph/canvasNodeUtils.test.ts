@@ -452,20 +452,36 @@ describe('canvasNodeUtils', () => {
       handleId,
       handleType: 'target' as const,
     }
-    const leaf = { value: 'true', default_value: 'true', pattern: '[Bool]', pattern_description: '[Bool]', documentation: '' }
+    const leaf = {
+      value: 'true',
+      default_value: 'true',
+      pattern: '[Bool]',
+      pattern_description: '[Bool]',
+      documentation: '',
+    }
     const file = {
       type: TypeField.ORCHESTRATOR_REMOTE_FILE,
       node_type: NodeType.VOID_FUNCTION,
-      arguments: [], inputs: [], outputs: [],
+      arguments: [],
+      inputs: [],
+      outputs: [],
       configuration: { path: leaf, input_file: leaf, output_file: leaf },
     } as StandardNodeDefinition
     const resolved = resolveConnectionAndCompatibleNodes(connection, target, [
-      registry['std::string'], file,
+      registry['std::string'],
+      file,
     ])
-    const pathSource = resolved?.compatibleOptions.find((option) => option.nodeDefinition.type === file.type)
+    const pathSource = resolved?.compatibleOptions.find(
+      (option) => option.nodeDefinition.type === file.type
+    )
     expect(pathSource).toMatchObject({
       handleId: parameterHandle('output', ['path']),
-      nodeDefinition: { configuration: { input_file: { value: 'false' }, output_file: { value: 'false' } } },
+      nodeDefinition: {
+        configuration: {
+          input_file: { value: 'false' },
+          output_file: { value: 'false' },
+        },
+      },
     })
     expect(file.configuration?.input_file).toMatchObject({ value: 'true' })
     expect(resolved?.suggestedName).toBe('Initial time')
@@ -701,30 +717,49 @@ describe('canvasNodeUtils', () => {
     ['unsigned long long', 'unsigned long long', '0'],
     ['std::vector<double>', 'std::vector<double>', '[]'],
     ['bool', 'bool', 'false'],
-  ])('creates %s with a typed value input and an editable default', (type, exposedType, value) => {
-    const definition = {
-      type, value, node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
-      arguments: [], inputs: [], outputs: [-1],
-    } as StandardNodeDefinition
-    const node = createCanvasNode(definition, { x: 0, y: 0 })
-    expect(node.data.configuration).toMatchObject({ value: { value } })
-    expect(node.data.configuration_exposures).toEqual({
-      exposures: [{ path: ['value'], type: exposedType, input: true, output: false }],
-    })
-    expect(definition.configuration).toBeUndefined()
-  })
+  ])(
+    'creates %s with a typed value input and an editable default',
+    (type, exposedType, value) => {
+      const definition = {
+        type,
+        value,
+        node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+        arguments: [],
+        inputs: [],
+        outputs: [-1],
+      } as StandardNodeDefinition
+      const node = createCanvasNode(definition, { x: 0, y: 0 })
+      expect(node.data.configuration).toMatchObject({ value: { value } })
+      expect(node.data.configuration_exposures).toEqual({
+        exposures: [
+          { path: ['value'], type: exposedType, input: true, output: false },
+        ],
+      })
+      expect(definition.configuration).toBeUndefined()
+    }
+  )
 
   it('offers another int and connects to its value port when dragging from an int', () => {
     const integer = registry.int
     const source = createCanvasNode(integer, { x: 0, y: 0 })
-    const start = { nodeId: source.id, handleId: 'output-0', handleType: 'source' } as const
-    const resolved = resolveConnectionAndCompatibleNodes(start, source, [integer, registry.bool])
+    const start = {
+      nodeId: source.id,
+      handleId: 'output-0',
+      handleType: 'source',
+    } as const
+    const resolved = resolveConnectionAndCompatibleNodes(start, source, [
+      integer,
+      registry.bool,
+    ])
     const valueHandle = parameterHandle('input', ['value'])
 
     expect(resolved?.compatibleOptions).toEqual([
       { nodeDefinition: integer, handleId: valueHandle, argumentName: 'value' },
     ])
-    const target = createCanvasNode(resolved!.compatibleOptions[0].nodeDefinition, { x: 50, y: 50 })
+    const target = createCanvasNode(
+      resolved!.compatibleOptions[0].nodeDefinition,
+      { x: 50, y: 50 }
+    )
     expect(getInputTypeAndName(target, valueHandle)?.connectionType).toBe('int')
     expect(buildEdgeForNewNode(start, target.id, valueHandle)).toMatchObject({
       source: source.id,

@@ -125,22 +125,54 @@ describe('isValidConnection', () => {
   })
 
   it('counts parent consumers when making a connection inside a group', async () => {
-    const {graphStackState} = await import('../stores/graphStack.svelte')
-    const {groupPortKey} = await import('./groupExposure')
+    const { graphStackState } = await import('../stores/graphStack.svelte')
+    const { groupPortKey } = await import('./groupExposure')
     const source = canvasNode('producer', {
-      ...doubleFunction('emit', 'double'), is_valid: true, outputs: [1],
-      arguments: [{name:'in',type:Type.DOUBLE,connection_type:ConnectionType.INPUT},
-        {name:'out',type:Type.DOUBLE,connection_type:ConnectionType.OUTPUT,max_connections:2}],
+      ...doubleFunction('emit', 'double'),
+      is_valid: true,
+      outputs: [1],
+      arguments: [
+        {
+          name: 'in',
+          type: Type.DOUBLE,
+          connection_type: ConnectionType.INPUT,
+        },
+        {
+          name: 'out',
+          type: Type.DOUBLE,
+          connection_type: ConnectionType.OUTPUT,
+          max_connections: 2,
+        },
+      ],
     })
-    nodes = [source, canvasNode('a', doubleFunction('a','double')), canvasNode('b', doubleFunction('b','double'))]
+    nodes = [
+      source,
+      canvasNode('a', doubleFunction('a', 'double')),
+      canvasNode('b', doubleFunction('b', 'double')),
+    ]
     const context = graphStackState.getTopContext()!
-    const spy = vi.spyOn(graphStackState, 'getTopContext').mockReturnValue({...context, lockedGroupPorts: {
-      [groupPortKey(source, 'output-0')]: {direction:'outputs',port:'flow',reserved:1},
-    }})
+    const spy = vi.spyOn(graphStackState, 'getTopContext').mockReturnValue({
+      ...context,
+      lockedGroupPorts: {
+        [groupPortKey(source, 'output-0')]: {
+          direction: 'outputs',
+          port: 'flow',
+          reserved: 1,
+        },
+      },
+    })
     try {
-      expect(connect('producer','a','input-0')).toBe(true)
-      edges = [{id:'inner', source:'producer',sourceHandle:'output-0',target:'a',targetHandle:'input-0'}]
-      expect(connect('producer','b','input-0')).toBe(false)
+      expect(connect('producer', 'a', 'input-0')).toBe(true)
+      edges = [
+        {
+          id: 'inner',
+          source: 'producer',
+          sourceHandle: 'output-0',
+          target: 'a',
+          targetHandle: 'input-0',
+        },
+      ]
+      expect(connect('producer', 'b', 'input-0')).toBe(false)
     } finally {
       spy.mockRestore()
     }

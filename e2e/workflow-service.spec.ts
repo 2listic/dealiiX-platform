@@ -126,7 +126,10 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await app.evaluate(
       ({ dialog, ipcMain }, expected) => {
         ipcMain.removeHandler('pick-save-path')
-        ipcMain.handle('pick-save-path', () => ({directory:expected.start,fileName:'network.json'}))
+        ipcMain.handle('pick-save-path', () => ({
+          directory: expected.start,
+          fileName: 'network.json',
+        }))
         dialog.showOpenDialog = async (parentOrOptions, options) => {
           const actual = options ?? parentOrOptions
           if (
@@ -176,9 +179,14 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
-    const configured = page.getByRole('group', { name: 'Opened check', exact: true })
+    const configured = page.getByRole('group', {
+      name: 'Opened check',
+      exact: true,
+    })
     await expect(configured.locator('[data-handleid="output-0"]')).toBeVisible()
-    await expect(configured.getByText('Parameters', { exact: true })).toBeVisible()
+    await expect(
+      configured.getByText('Parameters', { exact: true })
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Configure Opened check' }).click()
     const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
     const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
@@ -189,21 +197,31 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
       'true'
     )
-    await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Parameter name' }).fill('Time step')
+    await page
+      .getByRole('button', { name: 'Add parameter', exact: true })
+      .click()
+    await page
+      .getByRole('textbox', { name: 'Parameter name' })
+      .fill('Time step')
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await page.getByRole('textbox', { name: 'Time step' }).fill('0.002')
     await page.getByRole('button', { name: 'Add section', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Section name' }).fill('Solver settings')
+    await page
+      .getByRole('textbox', { name: 'Section name' })
+      .fill('Solver settings')
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
     await page
       .locator('details')
-      .filter({ has: page.locator('summary').filter({ hasText: 'Solver settings' }) })
+      .filter({
+        has: page.locator('summary').filter({ hasText: 'Solver settings' }),
+      })
       .last()
       .getByRole('button', { name: 'Add parameter', exact: true })
       .click()
-    await page.getByRole('textbox', { name: 'Parameter name' }).fill('Solver kind')
+    await page
+      .getByRole('textbox', { name: 'Parameter name' })
+      .fill('Solver kind')
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await page.getByRole('textbox', { name: 'Solver kind' }).fill('direct')
     await page.getByTitle('Expose Enabled as a graph input').click()
@@ -214,22 +232,40 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(enabled).toBeChecked()
     await expect(enabled).toBeDisabled()
     await expect(mode).toHaveValue('alternate')
-    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue('0.002')
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue(
+      '0.002'
+    )
     await page.getByRole('button', { name: 'Back to graph' }).click()
     await page.getByTitle('Import / Export', { exact: true }).click()
-    await page.getByRole('button', { name: 'Download Graph', exact: true }).click()
-    await expect.poll(async () => JSON.parse(await readFile(network,'utf8')).registry).toBe('independent')
+    await page
+      .getByRole('button', { name: 'Download Graph', exact: true })
+      .click()
+    await expect
+      .poll(async () => JSON.parse(await readFile(network, 'utf8')).registry)
+      .toBe('independent')
     await page.getByTitle('Import / Export', { exact: true }).click()
-    await page.getByRole('button', { name: 'Import Graph', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Configure Opened check' })).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(
+      page.getByRole('button', { name: 'Configure Opened check' })
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Configure Opened check' }).click()
-    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue('0.002')
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue(
+      '0.002'
+    )
     await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
-    await expect(page.getByRole('textbox', { name: 'Solver kind' })).toHaveValue('direct')
+    await expect(
+      page.getByRole('textbox', { name: 'Solver kind' })
+    ).toHaveValue('direct')
     await page.getByRole('button', { name: 'Back to graph' }).click()
     await page.getByTitle('Run', { exact: true }).click()
-    await page.getByRole('button', { name: 'Validate graph', exact: true }).click()
-    await expect(page.getByText('Workflow is valid',{exact:true})).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Validate graph', exact: true })
+      .click()
+    await expect(
+      page.getByText('Workflow is valid', { exact: true })
+    ).toBeVisible()
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
@@ -243,9 +279,15 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     ).toBeVisible()
 
     await page.getByRole('button', { name: 'Next log page' }).click()
-    await expect(page.getByText('Finished reading', { exact: false })).toBeVisible()
-    await expect(page.getByText('solver → stage_one', { exact: false })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Next log page' })).toHaveCount(0)
+    await expect(
+      page.getByText('Finished reading', { exact: false })
+    ).toBeVisible()
+    await expect(
+      page.getByText('solver → stage_one', { exact: false })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Next log page' })
+    ).toHaveCount(0)
 
     const logDialog = page.locator('#out-log-modal .modal')
     const canvas = page.getByTestId('flow-canvas')
