@@ -369,7 +369,7 @@
           "$ref": "#/$defs/configurationDigest"
         },
         "configuration_file": {
-          "description": "The service accepts --configuration CONFIG_FILE before exchange.",
+          "description": "The service accepts `--configuration CONFIG_FILE` before `exchange`. Only a service with `configure` declares it: see [Launching the backend](../workflow-contract-v1.md#launching-the-backend).",
           "const": true
         },
         "operations": {

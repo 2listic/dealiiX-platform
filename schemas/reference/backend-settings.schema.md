@@ -8,6 +8,8 @@
 | **Required**              | No          |
 | **Additional properties** | Not allowed |
 
+**Description:** A backend settings profile: the identity of the backend it targets and its root parameter tree, such as the file passed as `--configuration CONFIG_FILE`.
+
 <details>
 <summary>
 <strong> <a id="backend"></a>1. [Required] Property Backend settings document > backend</strong>  
@@ -175,7 +177,7 @@
 | **Additional properties** | Any type allowed       |
 | **Defined in**            | parameters.schema.json |
 
-**Description:** The parameter tree the editor reads and writes: sections of entries in deal.II's full JSON form, every value a string. deal.II alias entries and its compressed `Short` JSON form are outside this tree.
+**Description:** Root parameter tree, published by `describe` as `__backend.configuration`.
 
 <details>
 <summary>

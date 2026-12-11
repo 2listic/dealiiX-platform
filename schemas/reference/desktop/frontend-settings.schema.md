@@ -24,6 +24,8 @@
 | **Additional properties** | Not allowed                           |
 | **Defined in**            | ../parameters.schema.json#/$defs/leaf |
 
+**Description:** JSON array of the backend executable, as an absolute path, and its arguments. The desktop appends `exchange`, preceded by `--configuration CONFIG_FILE` when one is used.
+
 <blockquote>
 
 | Any of(Option)                      |
@@ -343,6 +345,8 @@
 | **Required**              | Yes                                 |
 | **Additional properties** | Not allowed                         |
 | **Same definition as**    | [Backend command](#Backend_command) |
+
+**Description:** Optional absolute path passed as `CONFIG_FILE` when discovery declares `configuration_file`.
 
 </blockquote>
 </details>

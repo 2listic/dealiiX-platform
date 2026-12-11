@@ -19,11 +19,7 @@ A v1 client calls only the operations it implements.
 
 ### Launching the backend
 
-The first subprocess discovery uses `backend exchange` with no configuration
-option. A configurable service may advertise `configuration_file: true` in
-`__backend`. A client with a selected file can then discover and use that
-installation through `backend --configuration CONFIG_FILE exchange`. Without
-that declaration the client uses `backend exchange` for all operations.
+The first subprocess discovery uses `backend exchange` with no configuration option. When that reply's `__backend` declares `configuration_file`, a client with a selected file discovers and uses that installation through `backend --configuration CONFIG_FILE exchange`. Otherwise it uses `backend exchange` for all operations. Discovery with the file keeps the same `__backend.id` and still declares `configuration_file`; a client refuses a reply that does not.
 
 ### Unavailable targets
 

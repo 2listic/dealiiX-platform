@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/backend-settings.schema.json",
   "title": "Backend settings document",
+  "description": "A backend settings profile: the identity of the backend it targets and its root parameter tree, such as the file passed as `--configuration CONFIG_FILE`.",
   "type": "object",
   "properties": {
     "backend": {
@@ -9,6 +10,7 @@
       "unevaluatedProperties": false
     },
     "configuration": {
+      "description": "Root parameter tree, published by `describe` as `__backend.configuration`.",
       "$ref": "parameters.schema.json"
     }
   },

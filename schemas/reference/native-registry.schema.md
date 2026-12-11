@@ -914,7 +914,7 @@ Specific value: `""`
 | **Type**     | `const` |
 | **Required** | No      |
 
-**Description:** The service accepts --configuration CONFIG_FILE before exchange.
+**Description:** The service accepts `--configuration CONFIG_FILE` before `exchange`. Only a service with `configure` declares it: see [Launching the backend](../workflow-contract-v1.md#launching-the-backend).
 
 Specific value: `true`
 
