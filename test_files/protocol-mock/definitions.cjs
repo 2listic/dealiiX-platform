@@ -1,0 +1,177 @@
+const version = 1
+const identity = { id: 'mock', version: '1' }
+const operations = [
+  'describe',
+  'configure',
+  'validate',
+  'submit',
+  'status',
+  'pause',
+  'resume',
+  'cancel',
+  'logs',
+  'outputs',
+  'replay',
+  'migrate',
+  'artifact',
+  'list_workflows',
+  'read_workflow',
+  'write_workflow',
+  'resolve_files',
+  'read_parameters',
+  'write_parameters',
+]
+const leaf = (value, pattern = '[Anything]') => ({
+  value,
+  default_value: value,
+  documentation: '',
+  pattern,
+  pattern_description: pattern,
+})
+const argument = (name, type, connection_type) => ({
+  name,
+  type,
+  connection_type,
+})
+const node = (type, fields = {}) => ({
+  type,
+  node_type: 'void_function',
+  arguments: [],
+  inputs: [],
+  outputs: [],
+  ...fields,
+})
+const literal = (type, value, fields = {}) =>
+  node(type, {
+    node_type: 'elementary_constructor',
+    value,
+    outputs: [-1],
+    ...fields,
+  })
+const stringLiteral = literal('std::string', '')
+const dependency = 'mock::dependency'
+const artifact = 'mock::file'
+const file = (type) =>
+  node(type, {
+    display_name: type.split('::').at(-1),
+    palette_section: 'Mock',
+    arguments: [
+      argument('Produced by', artifact, 'input'),
+      argument('Read by', artifact, 'output'),
+    ],
+    inputs: [0],
+    outputs: [1],
+    configuration_exposable: true,
+    configuration: { path: leaf('input.dat') },
+    path_source: { path: ['path'] },
+  })
+
+function definitions(configuration) {
+  return {
+    bool: literal('bool', 'false', { display_name: 'Option' }),
+    int: literal('int', '0'),
+    double: literal('double', '0'),
+    'std::string': stringLiteral,
+    'mock::Controls': node('mock::Controls', {
+      display_name: 'Model controls',
+      parameter_resource: {
+        target_type: 'mock::Child',
+        resource_id: 'demo-controls',
+      },
+    }),
+    'mock::Selection': node('mock::Selection', {
+      selection_source: true,
+      value: 'hello',
+      arguments: [
+        {
+          ...argument('Choice', 'selection', 'output'),
+          choices: ['hello', 'goodbye'],
+          configuration_path: ['choice'],
+        },
+      ],
+      outputs: [0],
+      configuration: {
+        options: leaf('hello|goodbye'),
+        choice: {
+          ...leaf('hello', '[Selection hello|goodbye ]'),
+          selection_options: 'options',
+        },
+      },
+      configuration_exposable: true,
+    }),
+    'mock::LocalFile': file('mock::LocalFile'),
+    'mock::RemoteFile': file('mock::RemoteFile'),
+    'mock::GenericFile': {
+      ...file('mock::GenericFile'),
+      hidden: true,
+    },
+    'mock::Transfer': node('mock::Transfer', {
+      arguments: [
+        argument('Source', artifact, 'input'),
+        { ...argument('Destination', artifact, 'output'), max_connections: 1 },
+      ],
+      inputs: [0],
+      outputs: [1],
+    }),
+    'mock::Stage': node('mock::Stage', {
+      display_name: 'Stage',
+      configuration_preview: true,
+      dynamic_ports: {
+        inputs: { type: 'double', label: 'Measurement', binding: 'name' },
+        outputs: {
+          type: artifact,
+          label: 'Artifact',
+          binding: 'alias',
+          replace: ['Artifacts'],
+        },
+      },
+      class_name: 'Solver',
+      overload_group: 'Solver family',
+      variant_name: 'Local',
+      palette_section: 'Mock',
+      palette_subsection: 'Local',
+      arguments: [
+        { ...argument('After', dependency, 'input'), max_connections: null },
+        argument('Completed', dependency, 'output'),
+        { ...argument('Files', artifact, 'input'), max_connections: null },
+        argument('Artifacts', artifact, 'output'),
+      ],
+      inputs: [0, 2],
+      outputs: [1, 3],
+      configuration: {
+        message: configuration.Greeting,
+        enabled: leaf('false', '[Bool]'),
+        exclusive: leaf('false', '[Bool]'),
+        iterations: leaf('0', '[Integer]'),
+        tolerance: leaf('0', '[Double]'),
+        outcome: leaf('success', '[Selection success|missing_output ]'),
+        run_policy: leaf('always', '[Selection always|if_missing ]'),
+      },
+      configuration_exposable: true,
+    }),
+    'mock::Child': node('mock::Child', {
+      node_type: 'network',
+      display_name: 'CORAL',
+      palette_section: 'Mock',
+      palette_subsection: 'Remote',
+      workflow_inputs: true,
+      file_references: {
+        file_type: artifact,
+        inputs: '@in[{id}]',
+        outputs: '@out[{id}]',
+      },
+      dynamic_ports: {
+        inputs: { type: artifact, label: 'Input file', binding: 'alias' },
+        outputs: { type: artifact, label: 'Output file', binding: 'alias' },
+      },
+      value: {
+        registry: {
+          __backend: { id: 'coral', plugin: 'fixture' },
+          'std::string': stringLiteral,
+        },
+      },
+    }),
+  }
+}
+
+module.exports = { definitions, identity, leaf, operations, version }
