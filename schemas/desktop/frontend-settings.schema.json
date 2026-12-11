@@ -6,19 +6,19 @@
   "type": "object",
   "properties": {
     "Backend command": {
-      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+      "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Backend configuration file": {
-      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+      "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Workflow directory": {
       "description": "Optional directory initially shown by the native workflow file pickers.",
-      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+      "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Theme": {
       "allOf": [
         {
-          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+          "$ref": "../parameters.schema.json#/$defs/leaf"
         },
         { "properties": { "value": { "enum": ["auto", "light", "dark"] } } }
       ]
@@ -27,16 +27,16 @@
       "description": "Animation used for running nodes and registry discovery.",
       "allOf": [
         {
-          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+          "$ref": "../parameters.schema.json#/$defs/leaf"
         },
         { "properties": { "value": { "enum": ["pulse", "spin"] } } }
       ]
     },
     "VTK visualizer URL": {
-      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+      "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Project server URL": {
-      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+      "$ref": "../parameters.schema.json#/$defs/leaf"
     }
   },
   "required": [
