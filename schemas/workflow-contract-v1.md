@@ -49,6 +49,7 @@ overload. Labels and C++ signatures are presentation metadata. Each definition d
 A node definition reserves `extensions` for optional, namespaced metadata. Unknown top-level fields on a node definition are invalid.
 
 Discovery publishes `inputs` and `outputs` as objects keyed by stable port ID. Each entry describes its label (`name`), data type and connection limit. An output may name its corresponding `passthrough_input` for display. Native argument arrays, indices, and implicit return values are private to the adapter.
+A port `type` is an opaque type ID: the contract gives meaning only to `selection`, and clients compare types as [Type matching](#type-matching) describes.
 
 ### Selection ports
 
