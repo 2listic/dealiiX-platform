@@ -10,6 +10,7 @@ export default defineConfig([
   ...svelte.configs.recommended,
   {
     ignores: [
+      '.ai/**',
       'out/**',
       'dist/**',
       'dist-electron/**',
