@@ -11,7 +11,9 @@
       "items": { "type": "string" }
     },
     "parameterResource": {
-      "type": "object", "required": ["target_type", "resource_id"], "additionalProperties": false,
+      "type": "object",
+      "required": ["target_type", "resource_id"],
+      "additionalProperties": false,
       "properties": {
         "target_type": { "type": "string", "minLength": 1, "maxLength": 256 },
         "resource_id": { "type": "string", "minLength": 1, "maxLength": 1024 }
@@ -54,7 +56,8 @@
         "max_connections": { "$ref": "#/$defs/maxConnections" },
         "actions": {
           "description": "Gear operations supported for this family. Omit to allow all three.",
-          "type": "array", "uniqueItems": true,
+          "type": "array",
+          "uniqueItems": true,
           "items": { "enum": ["add", "remove", "reorder"] }
         },
         "binding": { "enum": ["path", "alias", "name"] },
@@ -73,7 +76,12 @@
         "default_filename": { "type": "string", "minLength": 1 },
         "defaults": { "$ref": "parameters.schema.json" }
       },
-      "required": ["template_port", "output_port", "default_filename", "defaults"],
+      "required": [
+        "template_port",
+        "output_port",
+        "default_filename",
+        "defaults"
+      ],
       "additionalProperties": false
     },
     "publicPort": {
@@ -232,7 +240,8 @@
                 "minItems": 1
               },
               "type": {
-                "type": "string", "minLength": 1
+                "type": "string",
+                "minLength": 1
               },
               "choices": { "$ref": "#/$defs/choices" },
               "input": {
@@ -338,7 +347,10 @@
       "description": "Header a backend writes under the registry's `__backend` key.",
       "$ref": "#/$defs/backendIdentity",
       "properties": {
-        "type_matching": { "enum": ["exact", "coral-cpp"], "description": "Type identity rules within this scope. Defaults to exact public IDs." },
+        "type_matching": {
+          "enum": ["exact", "coral-cpp"],
+          "description": "Type identity rules within this scope. Defaults to exact public IDs."
+        },
         "configuration": {
           "$ref": "parameters.schema.json"
         },
@@ -361,7 +373,8 @@
           "description": "Requests the service accepts. Every service supports discovery.",
           "type": "array",
           "items": {
-            "type": "string", "minLength": 1
+            "type": "string",
+            "minLength": 1
           },
           "contains": { "const": "describe" },
           "uniqueItems": true
@@ -423,7 +436,10 @@
       "unevaluatedProperties": false,
       "allOf": [
         {
-          "if": { "required": ["operations"] },
+          "if": {
+            "properties": { "operations": true },
+            "required": ["operations"]
+          },
           "then": {
             "required": ["configuration_digest"],
             "if": {

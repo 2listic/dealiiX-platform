@@ -42,7 +42,10 @@
           "type": "string",
           "minLength": 1
         },
-        "extensions": { "type": "object", "description": "Optional backend-specific metadata keyed by namespace." },
+        "extensions": {
+          "type": "object",
+          "description": "Optional backend-specific metadata keyed by namespace."
+        },
         "node_type": {
           "$ref": "common.schema.json#/$defs/nodeType"
         },
@@ -126,11 +129,15 @@
           "description": "Configuration fields may be exposed as ports. Defaults to false.",
           "type": "boolean"
         },
-        "file_outputs": { "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs" },
+        "file_outputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        },
         "file_inputs": {
           "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
         },
-        "file_references": { "$ref": "common.schema.json#/$defs/fileReferences" },
+        "file_references": {
+          "$ref": "common.schema.json#/$defs/fileReferences"
+        },
         "workflow_inputs": {
           "description": "Forwards inputs from the embedded workflow. Defaults to false.",
           "type": "boolean"
@@ -144,15 +151,21 @@
       "not": { "required": ["arguments"] },
       "allOf": [
         {
-          "if": { "required": ["selection_source"] },
+          "if": {
+            "properties": { "selection_source": true },
+            "required": ["selection_source"]
+          },
           "then": {
             "required": ["value"],
             "properties": {
               "value": { "type": "string" },
               "inputs": { "maxProperties": 0 },
               "outputs": {
-                "minProperties": 1, "maxProperties": 1,
-                "additionalProperties": { "properties": { "type": { "const": "selection" } } }
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": {
+                  "properties": { "type": { "const": "selection" } }
+                }
               }
             }
           }
