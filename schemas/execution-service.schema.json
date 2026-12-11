@@ -91,8 +91,8 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "limit": {"type": "integer", "minimum": 4, "maximum": 65536},
-        "cursor": {"type": "string", "minLength": 1, "maxLength": 256},
+        "limit": { "type": "integer", "minimum": 4, "maximum": 65536 },
+        "cursor": { "type": "string", "minLength": 1, "maxLength": 256 },
         "accept_partial": { "type": "string", "minLength": 1 },
         "artifact_revision": { "type": "string", "minLength": 1 },
         "location_id": {
@@ -175,7 +175,13 @@
           "additionalProperties": false
         },
         {
-          "properties": {"version": {}, "operation": {"const": "logs"}, "run_id": {}, "cursor": {}, "limit": {}},
+          "properties": {
+            "version": {},
+            "operation": { "const": "logs" },
+            "run_id": {},
+            "cursor": {},
+            "limit": {}
+          },
           "required": ["run_id"],
           "additionalProperties": false
         },
@@ -214,8 +220,14 @@
         {
           "required": ["run_id", "name", "offset"],
           "properties": {
-            "version": {}, "operation": { "const": "artifact" }, "run_id": {},
-            "name": {}, "offset": {}, "qualified_id": {}, "node_path": {}, "artifact_revision": {}
+            "version": {},
+            "operation": { "const": "artifact" },
+            "run_id": {},
+            "name": {},
+            "offset": {},
+            "qualified_id": {},
+            "node_path": {},
+            "artifact_revision": {}
           },
           "additionalProperties": false,
           "if": { "properties": { "offset": { "minimum": 1 } } },
@@ -253,7 +265,10 @@
               "const": "write_workflow"
             },
             "expected_revision": {
-              "anyOf": [{ "$ref": "#/$defs/workflowRevision" }, { "type": "null" }]
+              "anyOf": [
+                { "$ref": "#/$defs/workflowRevision" },
+                { "type": "null" }
+              ]
             }
           },
           "required": [
@@ -285,7 +300,8 @@
               "const": "write_parameters"
             },
             "expected_revision": {
-              "type": "string", "minLength": 1
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
@@ -313,10 +329,15 @@
           "type": "object",
           "properties": {
             "token": { "type": "string", "minLength": 1 },
-            "unavailable": { "type": "array", "minItems": 1, "uniqueItems": true,
-              "items": { "$ref": "#/$defs/nodePath" } }
+            "unavailable": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/nodePath" }
+            }
           },
-          "required": ["token", "unavailable"], "additionalProperties": false
+          "required": ["token", "unavailable"],
+          "additionalProperties": false
         },
         "run_id": {
           "$ref": "#/$defs/run_id"
@@ -327,7 +348,9 @@
         },
         "node_path": { "$ref": "#/$defs/nodePath" }
       },
-      "if": { "properties": { "code": { "const": "partial_execution_available" } } },
+      "if": {
+        "properties": { "code": { "const": "partial_execution_available" } }
+      },
       "then": { "required": ["partial"] },
       "else": { "not": { "required": ["partial"] } },
       "required": ["code", "message"],
@@ -340,12 +363,20 @@
           "$ref": "common.schema.json#/$defs/qualifiedId"
         },
         "state": {
-          "anyOf": [{"$ref": "#/$defs/phase"}, {"const": "skipped"}]
+          "anyOf": [{ "$ref": "#/$defs/phase" }, { "const": "skipped" }]
         },
         "error": {
           "$ref": "#/$defs/error"
         },
-        "outcome": {"enum": ["condition_false", "dependency_skipped", "excluded", "blocked", "not_produced"]},
+        "outcome": {
+          "enum": [
+            "condition_false",
+            "dependency_skipped",
+            "excluded",
+            "blocked",
+            "not_produced"
+          ]
+        },
         "reused": {
           "type": "boolean"
         },
@@ -379,7 +410,7 @@
         "state": {
           "$ref": "#/$defs/phase"
         },
-        "revision": {"type": "integer", "minimum": 0},
+        "revision": { "type": "integer", "minimum": 0 },
         "nodes": {
           "type": "object",
           "description": "Execution and check states keyed by qualified node ID. Entries may include stages, groups, artifacts and nodes evaluated during preparation.",
@@ -452,7 +483,7 @@
             "type": "string"
           }
         },
-        "next_cursor": {"type": ["string", "null"], "maxLength": 256},
+        "next_cursor": { "type": ["string", "null"], "maxLength": 256 },
         "node_paths": {
           "type": "object",
           "additionalProperties": { "$ref": "#/$defs/nodePath" }
@@ -483,7 +514,10 @@
                   "minLength": 1
                 },
                 "artifact_revision": { "type": "string", "minLength": 1 },
-                "viewer_url": { "type": "string", "pattern": "^https?://[^/@?#\\s]+(?:[/?#][^\\s]*)?$" },
+                "viewer_url": {
+                  "type": "string",
+                  "pattern": "^https?://[^/@?#\\s]+(?:[/?#][^\\s]*)?$"
+                },
                 "view_path": {
                   "type": "string",
                   "minLength": 1
@@ -516,12 +550,20 @@
           "$ref": "#/$defs/error"
         }
       },
-      "if": { "required": ["error"], "properties": {
-        "error": { "properties": { "code": { "const": "partial_execution_available" } } }
-      } },
-      "then": { "required": ["operation"], "properties": {
-        "operation": { "enum": ["validate", "submit"] }
-      } },
+      "if": {
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "properties": { "code": { "const": "partial_execution_available" } }
+          }
+        }
+      },
+      "then": {
+        "required": ["operation"],
+        "properties": {
+          "operation": { "enum": ["validate", "submit"] }
+        }
+      },
       "required": ["version"],
       "additionalProperties": false,
       "oneOf": [
@@ -546,7 +588,9 @@
                   "$ref": "registry.schema.json",
                   "required": ["__backend"],
                   "properties": {
-                    "__backend": { "required": ["operations", "registry_digest"] }
+                    "__backend": {
+                      "required": ["operations", "registry_digest"]
+                    }
                   }
                 }
               }
@@ -737,7 +781,13 @@
           "minimum": 1
         }
       },
-      "required": ["name", "media_type", "data", "next_offset", "artifact_revision"],
+      "required": [
+        "name",
+        "media_type",
+        "data",
+        "next_offset",
+        "artifact_revision"
+      ],
       "additionalProperties": false
     },
     "workflowName": {
@@ -850,8 +900,12 @@
       "properties": {
         "inputs": { "$ref": "#/$defs/filePeers" },
         "outputs": { "$ref": "#/$defs/filePeers" },
-        "file_inputs": { "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs" },
-        "file_outputs": { "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs" }
+        "file_inputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_outputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        }
       }
     },
     "filePeers": {
@@ -878,7 +932,7 @@
         "template": {
           "type": "object",
           "additionalProperties": false,
-          "oneOf": [{"required": ["parameters"]}, {"required": ["notice"]}],
+          "oneOf": [{ "required": ["parameters"] }, { "required": ["notice"] }],
           "properties": {
             "parameters": { "$ref": "parameters.schema.json" },
             "notice": { "type": "string" }
@@ -887,11 +941,20 @@
         "choices": {
           "type": "array",
           "items": {
-            "type": "object", "required": ["token", "label"], "additionalProperties": false,
-            "properties": { "token": { "type": "string" }, "label": { "type": "string" } }
+            "type": "object",
+            "required": ["token", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "token": { "type": "string" },
+              "label": { "type": "string" }
+            }
           }
         },
-        "valid": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+        "valid": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        }
       }
     },
     "read_parameters": {
