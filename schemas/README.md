@@ -65,6 +65,8 @@ A saved scope is a logical identifier. Adapters resolve the types and connected 
 
 [reference/](reference) holds one page per schema, generated from the schemas by [generate-reference.sh](generate-reference.sh): edit the schemas, never the pages. A shared definition is shown in full on every page that uses it, so the page of [common.schema.json](common.schema.json) lists only the schema's title and description.
 
+Nested fields sit in collapsible blocks. A link to a field works in a local Markdown preview, such as VS Code's, once the blocks around the field are expanded; on GitHub, expand the blocks and use the link icon GitHub shows beside each heading.
+
 The pre-commit hook regenerates the pages when a commit changes a schema, and CI fails when they do not match the schemas. The hook skips regeneration, with a warning, when the generator is not installed. To install it and regenerate by hand:
 
 ```sh
