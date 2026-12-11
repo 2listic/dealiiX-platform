@@ -4,19 +4,20 @@ The [v1 contract](workflow-contract-v1.md) defines the editor–service boundary
 
 The following reference formats also cover native CORAL interchange and the reference services’ optional operations.
 
-| Schema                                                                         | Document                                                                 | Reference                                             |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------- |
-| [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      | [page](reference/common.schema.md)                    |
-| [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` | [page](reference/parameters.schema.md)                |
-| [registry.schema.json](registry.schema.json)                                   | Public node definitions with named input and output ports                | [page](reference/registry.schema.md)                  |
-| [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           | [page](reference/workflow-v1.schema.md)               |
-| [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      | [page](reference/network.schema.md)                   |
-| [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            | [page](reference/network-execution.schema.md)         |
-| [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               | [page](reference/execution-service.schema.md)         |
-| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      | [page](reference/backend-settings.schema.md)          |
-| [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                | [page](reference/desktop/frontend-settings.schema.md) |
+| Schema                                                                         | Document                                                                 | Examples                                                                                                        | Reference                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      |                                                                                                                 | [page](reference/common.schema.md)                    |
+| [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` | [examples/parameters/](../examples/parameters)                                                                  | [page](reference/parameters.schema.md)                |
+| [registry.schema.json](registry.schema.json)                                   | Public node definitions with named input and output ports                | [registry](examples/registry.json), [executables with file ports](examples/registry-executables.json)           | [page](reference/registry.schema.md)                  |
+| [native-registry.schema.json](native-registry.schema.json)                     | CORAL's registry format, including a library of stored network nodes     | [stored network node](examples/registry-coral-network.json)                                                     | [page](reference/native-registry.schema.md)           |
+| [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           | [two registry scopes](examples/workflow-v1.json), [portable one-node workflow](examples/portable-workflow.json) | [page](reference/workflow-v1.schema.md)               |
+| [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      | [network of executables](examples/network-executables.json), [examples/graphs/](../examples/graphs)             | [page](reference/network.schema.md)                   |
+| [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            | [example](examples/network-execution.json)                                                                      | [page](reference/network-execution.schema.md)         |
+| [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               | [`describe` reply of a configurable service](examples/describe-reply.json)                                      | [page](reference/execution-service.schema.md)         |
+| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |                                                                                                                 | [page](reference/backend-settings.schema.md)          |
+| [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |                                                                                                                 | [page](reference/desktop/frontend-settings.schema.md) |
 
-[examples/](examples) holds a registry of executables with file inputs and outputs, a network built against it, and a stored CORAL network node in [native registry format](native-registry.schema.json). The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) exercises the examples and every execution-service operation in CI.
+CI checks each example against its schema. The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) runs the [two-scope workflow](examples/workflow-v1.json) and exercises every execution-service operation.
 
 ## Execution service
 
@@ -27,11 +28,7 @@ invocation reads a versioned request from stdin and writes a single JSON
 response to stdout. The response contains either a result or a structured
 diagnostic. An optional `qualified_id` ties an error to a node in a graph.
 
-`describe` advertises the supported operations and the configuration and
-registry revisions. `validate` and `submit` require both revisions.
-An available `configure` operation publishes a root configuration tree and
-requires its current revision. A service without `configure` publishes an
-empty configuration digest.
+`describe` returns the registry with its `__backend` header, described in [Operations and configuration](workflow-contract-v1.md#operations-and-configuration).
 `migrate` returns a saved workflow and a summary of changes.
 
 `submit` returns a run ID. Use that ID to read `status`, `logs`, `outputs`

@@ -27,7 +27,11 @@ const documents: [ProtocolSchema, string][] = [
   ['workflow-v1', 'schemas/examples/workflow-v1.json'],
   ['workflow-v1', 'schemas/examples/portable-workflow.json'],
   ['registry', 'schemas/examples/registry.json'],
+  ['registry', 'schemas/examples/registry-executables.json'],
+  ['native-registry', 'schemas/examples/registry-coral-network.json'],
+  ['network', 'schemas/examples/network-executables.json'],
   ['network-execution', 'schemas/examples/network-execution.json'],
+  ['execution-service', 'schemas/examples/describe-reply.json'],
 ]
 
 describe('protocol schemas', () => {
