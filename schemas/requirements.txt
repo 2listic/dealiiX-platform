@@ -1,0 +1,2 @@
+# Exact version: the committed reference pages must regenerate identically everywhere.
+json-schema-for-humans==1.5.1
