@@ -68,6 +68,7 @@
           "$ref": "parameters.schema.json"
         },
         "configuration_digest": {
+          "description": "The `configuration_digest` from the latest discovery, unchanged.",
           "$ref": "common.schema.json#/$defs/configurationDigest"
         },
         "registry_digest": {

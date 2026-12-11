@@ -413,7 +413,7 @@ Must be one of:
 | **Additional properties** | Any type allowed       |
 | **Defined in**            | parameters.schema.json |
 
-**Description:** The parameter tree the editor reads and writes: sections of entries in deal.II's full JSON form, every value a string. deal.II alias entries and its compressed `Short` JSON form are outside this tree.
+**Description:** Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.
 
 <details>
 <summary>
@@ -839,7 +839,7 @@ Must be one of:
 | **Required**   | No                     |
 | **Defined in** | #/$defs/registryDigest |
 
-**Description:** SHA-256 digest. Protocol v1 hashes the RFC 8785 canonical JSON representation.
+**Description:** Identifies the published node definitions, independently of the configuration.
 
 | Restrictions                      |                                                                                                     |
 | --------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -862,7 +862,7 @@ Must be one of:
 | **Additional properties** | Any type allowed            |
 | **Defined in**            | #/$defs/configurationDigest |
 
-**Description:** Configuration revision, or the empty string for a service without configure.
+**Description:** Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).
 
 <blockquote>
 
@@ -933,7 +933,7 @@ Specific value: `true`
 | **Type**     | `array of string` |
 | **Required** | No                |
 
-**Description:** Requests the service accepts. Every service supports discovery.
+**Description:** Requests the service accepts. Every service supports discovery. The list may name operations a client does not implement.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |

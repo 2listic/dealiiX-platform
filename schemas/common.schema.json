@@ -352,6 +352,7 @@
           "description": "Type identity rules within this scope. Defaults to exact public IDs."
         },
         "configuration": {
+          "description": "Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.",
           "$ref": "parameters.schema.json"
         },
         "unavailable_targets": {
@@ -360,9 +361,11 @@
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
         "registry_digest": {
+          "description": "Identifies the published node definitions, independently of the configuration.",
           "$ref": "#/$defs/registryDigest"
         },
         "configuration_digest": {
+          "description": "Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).",
           "$ref": "#/$defs/configurationDigest"
         },
         "configuration_file": {
@@ -370,7 +373,7 @@
           "const": true
         },
         "operations": {
-          "description": "Requests the service accepts. Every service supports discovery.",
+          "description": "Requests the service accepts. Every service supports discovery. The list may name operations a client does not implement.",
           "type": "array",
           "items": {
             "type": "string",

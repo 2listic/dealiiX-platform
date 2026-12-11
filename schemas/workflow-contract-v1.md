@@ -13,18 +13,9 @@ Saved workflows, execution requests, replies and registry progress messages carr
 
 ### Operations and configuration
 
-`describe` identifies the service, operations, registry scopes and current
-registry revision. Every service publishes `configuration_digest`. Services
-that advertise `configure` publish an editable root parameter tree and its
-current digest. A successful `configure` matches the supplied digest, saves
-the new tree and returns updated discovery data. The backend owns persistence.
-With no `configure`, the digest is the empty string and the root settings control
-is unavailable. Clients pass the returned digest unchanged. Node configuration
-is declared separately and saved with each workflow instance.
+`describe` returns the registry, whose `__backend` header identifies the service, its operations, registry scopes and current digests. A successful `configure` checks the supplied `configuration_digest`, saves the new tree and returns updated discovery data. The backend owns persistence. Without `configure`, the root settings control is unavailable. Node configuration is declared separately and saved with each workflow instance.
 
-Discovery may advertise additional operation names. A v1 client calls only operations it implements.
-
-The registry digest identifies the registry independently of the configuration.
+A v1 client calls only the operations it implements.
 
 ### Launching the backend
 

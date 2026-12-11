@@ -5833,7 +5833,7 @@ Specific value: `1`
 | **Additional properties** | Any type allowed                              |
 | **Defined in**            | common.schema.json#/$defs/configurationDigest |
 
-**Description:** Configuration revision, or the empty string for a service without configure.
+**Description:** The `configuration_digest` from the latest discovery, unchanged.
 
 <blockquote>
 
@@ -6935,7 +6935,7 @@ Must be one of:
 | **Additional properties** | Any type allowed                                                                              |
 | **Same definition as**    | [configuration](#oneOf_i0_network_anyOf_i1_workflow_nodes_additionalProperties_configuration) |
 
-**Description:** The parameter tree the editor reads and writes: sections of entries in deal.II's full JSON form, every value a string. deal.II alias entries and its compressed `Short` JSON form are outside this tree.
+**Description:** Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.
 
 </blockquote>
 </details>
@@ -6990,7 +6990,7 @@ Must be one of:
 | **Required**           | No                                                                    |
 | **Same definition as** | [registry_digest](#oneOf_i0_network_anyOf_i1_backend_registry_digest) |
 
-**Description:** SHA-256 digest. Protocol v1 hashes the RFC 8785 canonical JSON representation.
+**Description:** Identifies the published node definitions, independently of the configuration.
 
 </blockquote>
 </details>
@@ -7009,7 +7009,7 @@ Must be one of:
 | **Additional properties** | Any type allowed                                       |
 | **Same definition as**    | [configuration_digest](#oneOf_i0_configuration_digest) |
 
-**Description:** Configuration revision, or the empty string for a service without configure.
+**Description:** Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).
 
 </blockquote>
 </details>
@@ -7045,7 +7045,7 @@ Specific value: `true`
 | **Type**     | `array of string` |
 | **Required** | No                |
 
-**Description:** Requests the service accepts. Every service supports discovery.
+**Description:** Requests the service accepts. Every service supports discovery. The list may name operations a client does not implement.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |
@@ -8936,7 +8936,7 @@ Must be one of:
 | **Additional properties** | Any type allowed                                                                              |
 | **Same definition as**    | [configuration](#oneOf_i0_network_anyOf_i1_workflow_nodes_additionalProperties_configuration) |
 
-**Description:** The parameter tree the editor reads and writes: sections of entries in deal.II's full JSON form, every value a string. deal.II alias entries and its compressed `Short` JSON form are outside this tree.
+**Description:** Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.
 
 </blockquote>
 </details>
@@ -8991,7 +8991,7 @@ Must be one of:
 | **Required**           | No                                                                    |
 | **Same definition as** | [registry_digest](#oneOf_i0_network_anyOf_i1_backend_registry_digest) |
 
-**Description:** SHA-256 digest. Protocol v1 hashes the RFC 8785 canonical JSON representation.
+**Description:** Identifies the published node definitions, independently of the configuration.
 
 </blockquote>
 </details>
@@ -9010,7 +9010,7 @@ Must be one of:
 | **Additional properties** | Any type allowed                                       |
 | **Same definition as**    | [configuration_digest](#oneOf_i0_configuration_digest) |
 
-**Description:** Configuration revision, or the empty string for a service without configure.
+**Description:** Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).
 
 </blockquote>
 </details>
@@ -9046,7 +9046,7 @@ Specific value: `true`
 | **Type**     | `array of string` |
 | **Required** | No                |
 
-**Description:** Requests the service accepts. Every service supports discovery.
+**Description:** Requests the service accepts. Every service supports discovery. The list may name operations a client does not implement.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |
