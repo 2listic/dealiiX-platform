@@ -11,6 +11,8 @@ Saved workflows, execution requests, replies and registry progress messages carr
 
 ## Discovery
 
+### Operations and configuration
+
 `describe` identifies the service, operations, registry scopes and current
 registry revision. Every service publishes `configuration_digest`. Services
 that advertise `configure` publish an editable root parameter tree and its
@@ -20,28 +22,40 @@ With no `configure`, the digest is the empty string and the root settings contro
 is unavailable. Clients pass the returned digest unchanged. Node configuration
 is declared separately and saved with each workflow instance.
 
+Discovery may advertise additional operation names. A v1 client calls only operations it implements.
+
+The registry digest identifies the registry independently of the configuration.
+
+### Launching the backend
+
 The first subprocess discovery uses `backend exchange` with no configuration
 option. A configurable service may advertise `configuration_file: true` in
 `__backend`. A client with a selected file can then discover and use that
 installation through `backend --configuration CONFIG_FILE exchange`. Without
 that declaration the client uses `backend exchange` for all operations.
-Discovery may advertise additional operation names. A v1 client calls only operations it implements.
-A node definition reserves `extensions` for optional, namespaced metadata. Unknown top-level fields on a node definition are invalid.
 
-The registry digest identifies the registry independently of the configuration.
+### Unavailable targets
 
 When some configured targets cannot be discovered, the service may return
 the available nodes and an `__backend.unavailable_targets` object mapping
 each omitted type ID to a diagnostic. Clients can display these diagnostics
 alongside the available palette.
 
+### Type IDs and ports
+
 Each registry publishes stable,
 case-sensitive type IDs within its scope, including a distinct ID for each
 overload. Labels and C++ signatures are presentation metadata. Each definition declares its ports and may supply a configuration template or a child registry.
+A node definition reserves `extensions` for optional, namespaced metadata. Unknown top-level fields on a node definition are invalid.
 
 Discovery publishes `inputs` and `outputs` as objects keyed by stable port ID. Each entry describes its label (`name`), data type and connection limit. An output may name its corresponding `passthrough_input` for display. Native argument arrays, indices, and implicit return values are private to the adapter.
 
+### Selection ports
+
 A port with `type: "selection"` declares a nonempty array of unique string `choices`. A registry scope that offers selection inputs declares a selection source for the editor. Dragging a selection input onto the canvas creates and connects a registered `selection_source: true` literal in the same scope. The instance copies the destination choices and starts with a member as its editable `value`. Such a definition has one selection output and no inputs. The workflow saves the instance's `choices` and `value`; editing the value preserves the domain. Ordinary selection outputs publish their fixed domain directly on the port. A selection input accepts only a selection output whose **entire offered domain is a subset** of its accepted domain. Order does not affect compatibility. Both preflight and submission check this rule using the actual endpoints, including across transparent groups. For example, an output offering `["CG","LU"]` cannot feed an input accepting `["CG","GMRES"]`, even when `value` is `"CG"`.
+
+### Connection limits and groups
+
 The per-port `max_connections` is a positive integer or `null` for unlimited.
 When omitted, it defaults to one for an input and unlimited for an output.
 Each direction of a pass-through has its own ID, label, cardinality and runtime metadata.
@@ -56,15 +70,21 @@ can feed any number of inputs. A list-valued input receives one list per
 connection. To assemble independent values into one ordered list, use a stage
 which declares how its inputs are ordered.
 
+### Type matching
+
 Public type IDs match exactly by default. A backend can publish accepted base types on its outputs.
 A scope that advertises `__backend.type_matching: "coral-cpp"` also matches native C++ types that differ only in spelling: whitespace, `const`, the ABI namespaces `__cxx11::` and `__1::`, `std::basic_string<char, …>` read as `std::string`, and `, std::monostate` in a template argument list. `coral-cpp` converts no values: an `int` output does not feed an `unsigned int` or `double` input.
 A definition's optional `scalar` selects its literal editor independently of its type ID.
+
+### Parameter editors
 
 A parameter leaf can describe its editor in JSON, for example
 `"editor": {"kind":"integer","minimum":1,"maximum":32,"port_type":"mesh-count"}`.
 The controls are `text`, `boolean`, `integer`, `number` and `selection` (with ordered `choices`).
 Unknown kinds use a text editor and preserve the original string.
 An explicit descriptor takes precedence over native pattern hints. The backend validates submitted values.
+
+### Gear and capabilities
 
 The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` forwards child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
