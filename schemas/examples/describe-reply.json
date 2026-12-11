@@ -1,0 +1,909 @@
+{
+  "version": 1,
+  "operation": "describe",
+  "result": {
+    "__backend": {
+      "id": "orchestrator",
+      "version": "1",
+      "operations": [
+        "describe",
+        "configure",
+        "validate",
+        "submit",
+        "status",
+        "logs",
+        "outputs",
+        "cancel",
+        "pause",
+        "resume",
+        "replay",
+        "migrate",
+        "artifact",
+        "read_parameters",
+        "write_parameters",
+        "resolve_files"
+      ],
+      "configuration_section_renames": [
+        {
+          "path": ["Hosts"],
+          "key_pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+          "references": [["Executables", "*", "target"]]
+        },
+        {
+          "path": ["Executables"],
+          "key_pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+        }
+      ],
+      "workflow_locations": [],
+      "configuration_digest": "sha256:38c52b1105b223dafdde55c5bc623ab4b592908c513b64d830ab1de2cfcc64d7",
+      "configuration": {
+        "runs_directory": {
+          "value": "/tmp/dealiix-orchestrator/runs",
+          "default_value": "/tmp/dealiix-orchestrator/runs",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]",
+          "documentation": "Directory for run records."
+        },
+        "Hosts": {
+          "local": {
+            "address": {
+              "value": "",
+              "default_value": "",
+              "documentation": "SSH address. Empty runs on this machine.",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            },
+            "workdir": {
+              "value": "/tmp/dealiix-orchestrator/local",
+              "default_value": "/tmp/dealiix-orchestrator/local",
+              "pattern": "[DirectoryName]",
+              "pattern_description": "[DirectoryName]",
+              "documentation": "Directory for target run files."
+            },
+            "rundir": {
+              "value": "/tmp/dealiix-orchestrator/local/runs",
+              "default_value": "/tmp/dealiix-orchestrator/local/runs",
+              "documentation": "Directory for stage run files.",
+              "pattern": "[DirectoryName]",
+              "pattern_description": "[DirectoryName]"
+            },
+            "scheduler": {
+              "value": "none",
+              "default_value": "none",
+              "documentation": "Execution scheduler.",
+              "pattern": "[Selection none|slurm ]",
+              "pattern_description": "[Selection none|slurm ]"
+            },
+            "mpi": {
+              "launcher": {
+                "value": "mpirun",
+                "default_value": "mpirun",
+                "documentation": "Host MPI launcher.",
+                "pattern": "[Anything]",
+                "pattern_description": "[Anything]"
+              }
+            }
+          }
+        },
+        "Executables": {
+          "local": {
+            "binary": {
+              "value": "/opt/coral/bin/coral",
+              "default_value": "/opt/coral/bin/coral",
+              "pattern": "[FileName (Type: input)]",
+              "pattern_description": "[FileName (Type: input)]",
+              "documentation": "CORAL CLI executable."
+            },
+            "plugin": {
+              "value": "/opt/coral/lib/libcoral_backend_dealii.so",
+              "default_value": "/opt/coral/lib/libcoral_backend_dealii.so",
+              "pattern": "[FileName (Type: input)]",
+              "pattern_description": "[FileName (Type: input)]",
+              "documentation": "CORAL plugin library."
+            },
+            "plugin_id": {
+              "value": "dealii",
+              "default_value": "dealii",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": "Logical CORAL plugin name."
+            },
+            "target": {
+              "value": "local",
+              "default_value": "local",
+              "documentation": "Host section that runs this program.",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            },
+            "node_id": {
+              "value": "CoralLocal",
+              "default_value": "CoralLocal",
+              "documentation": "Stable node identifier.",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            },
+            "mpi_enabled": {
+              "value": "false",
+              "default_value": "false",
+              "documentation": "Enable MPI by default.",
+              "pattern": "[Bool]",
+              "pattern_description": "[Bool]"
+            },
+            "mpi_processes": {
+              "value": "1",
+              "default_value": "1",
+              "documentation": "Default number of MPI ranks.",
+              "pattern": "[Integer range 1...2147483647 (inclusive)]",
+              "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+            }
+          },
+          "CountLines": {
+            "binary": {
+              "value": "/usr/bin/wc",
+              "default_value": "/usr/bin/wc",
+              "pattern": "[FileName (Type: input)]",
+              "pattern_description": "[FileName (Type: input)]",
+              "documentation": "Standalone executable."
+            },
+            "target": {
+              "value": "local",
+              "default_value": "local",
+              "documentation": "Host section that runs this program.",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            },
+            "node_id": {
+              "value": "CountLines",
+              "default_value": "CountLines",
+              "documentation": "Stable node identifier.",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            },
+            "mpi_enabled": {
+              "value": "false",
+              "default_value": "false",
+              "documentation": "Enable MPI by default.",
+              "pattern": "[Bool]",
+              "pattern_description": "[Bool]"
+            },
+            "mpi_processes": {
+              "value": "1",
+              "default_value": "1",
+              "documentation": "Default number of MPI ranks.",
+              "pattern": "[Integer range 1...2147483647 (inclusive)]",
+              "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+            }
+          }
+        }
+      },
+      "configuration_file": true,
+      "registry_digest": "sha256:5d536b1f56b6fa3b783019fd5e1bde0d5cd0354f8fee477ae6b7cabcebf673d6",
+      "unavailable_targets": {
+        "orchestrator::CoralLocal": "Executable is missing or not executable: /opt/coral/bin/coral"
+      }
+    },
+    "bool": {
+      "type": "bool",
+      "scalar": "boolean",
+      "node_type": "elementary_constructor",
+      "inputs": {},
+      "outputs": {
+        "self": {
+          "name": "self",
+          "type": "bool"
+        }
+      },
+      "value": "false",
+      "configuration_exposable": true,
+      "configuration": {
+        "value": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Value used when the input is disconnected.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "output_value": {
+          "value": "{value}",
+          "default_value": "{value}",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Expression used to compute the typed output.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      },
+      "display_name": "Option"
+    },
+    "int": {
+      "type": "int",
+      "scalar": "integer",
+      "node_type": "elementary_constructor",
+      "inputs": {},
+      "outputs": {
+        "self": {
+          "name": "self",
+          "type": "int"
+        }
+      },
+      "value": "0",
+      "configuration_exposable": true,
+      "configuration": {
+        "value": {
+          "value": "0",
+          "default_value": "0",
+          "pattern": "[Integer range -2147483648...2147483647 (inclusive)]",
+          "pattern_description": "[Integer range -2147483648...2147483647 (inclusive)]",
+          "documentation": "Value used when the input is disconnected.",
+          "editor": {
+            "kind": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        },
+        "output_value": {
+          "value": "{value}",
+          "default_value": "{value}",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Expression used to compute the typed output.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "double": {
+      "type": "double",
+      "scalar": "number",
+      "node_type": "elementary_constructor",
+      "inputs": {},
+      "outputs": {
+        "self": {
+          "name": "self",
+          "type": "double"
+        }
+      },
+      "value": "0",
+      "configuration_exposable": true,
+      "configuration": {
+        "value": {
+          "value": "0",
+          "default_value": "0",
+          "pattern": "[Double]",
+          "pattern_description": "[Double]",
+          "documentation": "Value used when the input is disconnected.",
+          "editor": {
+            "kind": "number"
+          }
+        },
+        "output_value": {
+          "value": "{value}",
+          "default_value": "{value}",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Expression used to compute the typed output.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "std::string": {
+      "type": "std::string",
+      "scalar": "string",
+      "node_type": "elementary_constructor",
+      "inputs": {},
+      "outputs": {
+        "self": {
+          "name": "self",
+          "type": "std::string"
+        }
+      },
+      "value": "",
+      "configuration_exposable": true,
+      "configuration": {
+        "value": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Value used when the input is disconnected.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "output_value": {
+          "value": "{value}",
+          "default_value": "{value}",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Expression used to compute the typed output.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      },
+      "display_name": "string"
+    },
+    "orchestrator::ReadJsonDouble": {
+      "type": "orchestrator::ReadJsonDouble",
+      "node_type": "void_function",
+      "display_name": "Read JSON field",
+      "supports_run_when": true,
+      "palette_section": "Orchestrator",
+      "overload_group": "Read JSON field",
+      "variant_name": "double",
+      "inputs": {
+        "Input file": {
+          "name": "Input file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Result": {
+          "name": "Result",
+          "type": "double",
+          "runtime_value": true
+        }
+      },
+      "configuration": {
+        "pointer": {
+          "value": "/result",
+          "default_value": "/result",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "JSON Pointer. Use an empty pointer for the entire document.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "orchestrator::ReadJsonInt": {
+      "type": "orchestrator::ReadJsonInt",
+      "node_type": "void_function",
+      "display_name": "Read JSON field",
+      "supports_run_when": true,
+      "palette_section": "Orchestrator",
+      "overload_group": "Read JSON field",
+      "variant_name": "int",
+      "inputs": {
+        "Input file": {
+          "name": "Input file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Result": {
+          "name": "Result",
+          "type": "int",
+          "runtime_value": true
+        }
+      },
+      "configuration": {
+        "pointer": {
+          "value": "/result",
+          "default_value": "/result",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "JSON Pointer. Use an empty pointer for the entire document.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "orchestrator::ReadJsonBool": {
+      "type": "orchestrator::ReadJsonBool",
+      "node_type": "void_function",
+      "display_name": "Read JSON field",
+      "supports_run_when": true,
+      "palette_section": "Orchestrator",
+      "overload_group": "Read JSON field",
+      "variant_name": "bool",
+      "inputs": {
+        "Input file": {
+          "name": "Input file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Result": {
+          "name": "Result",
+          "type": "bool",
+          "runtime_value": true
+        }
+      },
+      "configuration": {
+        "pointer": {
+          "value": "/result",
+          "default_value": "/result",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "JSON Pointer. Use an empty pointer for the entire document.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "orchestrator::ReadJsonString": {
+      "type": "orchestrator::ReadJsonString",
+      "node_type": "void_function",
+      "display_name": "Read JSON field",
+      "supports_run_when": true,
+      "palette_section": "Orchestrator",
+      "overload_group": "Read JSON field",
+      "variant_name": "string",
+      "inputs": {
+        "Input file": {
+          "name": "Input file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Result": {
+          "name": "Result",
+          "type": "std::string",
+          "runtime_value": true
+        }
+      },
+      "configuration": {
+        "pointer": {
+          "value": "/result",
+          "default_value": "/result",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "JSON Pointer. Use an empty pointer for the entire document.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "orchestrator::ReadJsonSelection": {
+      "type": "orchestrator::ReadJsonSelection",
+      "node_type": "void_function",
+      "display_name": "Read JSON field",
+      "supports_run_when": true,
+      "palette_section": "Orchestrator",
+      "overload_group": "Read JSON field",
+      "variant_name": "selection",
+      "inputs": {
+        "Input file": {
+          "name": "Input file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Result": {
+          "name": "Result",
+          "type": "selection",
+          "choices": ["value"],
+          "runtime_value": true
+        }
+      },
+      "configuration": {
+        "pointer": {
+          "value": "/result",
+          "default_value": "/result",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "JSON Pointer. Use an empty pointer for the entire document.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "options": {
+          "value": "[\"value\"]",
+          "default_value": "[\"value\"]",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Allowed values as a JSON array of strings.",
+          "editor": {
+            "kind": "text"
+          }
+        }
+      }
+    },
+    "orchestrator::GenericFile": {
+      "type": "orchestrator::GenericFile",
+      "palette_section": "Orchestrator",
+      "node_type": "void_function",
+      "inputs": {
+        "Produced by": {
+          "name": "Produced by",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Read by": {
+          "name": "Read by",
+          "type": "orchestrator::file"
+        }
+      },
+      "display_name": "GenericFile",
+      "configuration": {
+        "path": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Path relative to the selected directory.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "input_file": {
+          "value": "true",
+          "default_value": "true",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is read by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "output_file": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is written by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "optional": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Allow the file to be absent.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "workdir_collection": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Optional workdir subdirectory for complete, reusable generations of this producer's outputs.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "overwrite": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Replace an existing regular file on publication to a persistent directory.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "location": {
+          "value": "auto",
+          "default_value": "auto",
+          "pattern": "[Selection auto|workdir|rundir|workflowdir ]",
+          "pattern_description": "[Selection auto|workdir|rundir|workflowdir ]",
+          "documentation": "File lifetime and root directory.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["auto", "workdir", "rundir", "workflowdir"]
+          }
+        }
+      },
+      "configuration_exposable": true,
+      "hidden": true
+    },
+    "orchestrator::LocalFile": {
+      "type": "orchestrator::LocalFile",
+      "palette_section": "Orchestrator",
+      "node_type": "void_function",
+      "inputs": {
+        "Produced by": {
+          "name": "Produced by",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Read by": {
+          "name": "Read by",
+          "type": "orchestrator::file"
+        }
+      },
+      "display_name": "LocalFile",
+      "configuration": {
+        "path": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Path relative to the selected directory.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "input_file": {
+          "value": "true",
+          "default_value": "true",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is read by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "output_file": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is written by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "optional": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Allow the file to be absent.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "workdir_collection": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Optional workdir subdirectory for complete, reusable generations of this producer's outputs.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "overwrite": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Replace an existing regular file on publication to a persistent directory.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "location": {
+          "value": "auto",
+          "default_value": "auto",
+          "pattern": "[Selection auto|workdir|rundir|workflowdir ]",
+          "pattern_description": "[Selection auto|workdir|rundir|workflowdir ]",
+          "documentation": "File lifetime and root directory.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["auto", "workdir", "rundir", "workflowdir"]
+          }
+        },
+        "target": {
+          "value": "auto",
+          "default_value": "auto",
+          "pattern": "[Selection auto|CoralLocal|CountLines ]",
+          "pattern_description": "[Selection auto|CoralLocal|CountLines ]",
+          "documentation": "Working directory and connection used for this file.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["auto", "CoralLocal", "CountLines"]
+          }
+        }
+      },
+      "configuration_exposable": true
+    },
+    "orchestrator::RemoteFile": {
+      "type": "orchestrator::RemoteFile",
+      "palette_section": "Orchestrator",
+      "node_type": "void_function",
+      "inputs": {
+        "Produced by": {
+          "name": "Produced by",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Read by": {
+          "name": "Read by",
+          "type": "orchestrator::file"
+        }
+      },
+      "display_name": "RemoteFile",
+      "configuration": {
+        "path": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Path relative to the selected directory.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "input_file": {
+          "value": "true",
+          "default_value": "true",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is read by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "output_file": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "The file is written by a stage.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "optional": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Allow the file to be absent.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "workdir_collection": {
+          "value": "",
+          "default_value": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Optional workdir subdirectory for complete, reusable generations of this producer's outputs.",
+          "editor": {
+            "kind": "text"
+          }
+        },
+        "overwrite": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Replace an existing regular file on publication to a persistent directory.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "location": {
+          "value": "auto",
+          "default_value": "auto",
+          "pattern": "[Selection auto|workdir|rundir|workflowdir ]",
+          "pattern_description": "[Selection auto|workdir|rundir|workflowdir ]",
+          "documentation": "File lifetime and root directory.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["auto", "workdir", "rundir", "workflowdir"]
+          }
+        },
+        "target": {
+          "value": "auto",
+          "default_value": "auto",
+          "pattern": "[Selection auto ]",
+          "pattern_description": "[Selection auto ]",
+          "documentation": "Working directory and connection used for this file.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["auto"]
+          }
+        }
+      },
+      "configuration_exposable": true
+    },
+    "orchestrator::Transfer": {
+      "type": "orchestrator::Transfer",
+      "palette_section": "Orchestrator",
+      "node_type": "void_function",
+      "inputs": {
+        "Source file": {
+          "name": "Source file",
+          "type": "orchestrator::file"
+        }
+      },
+      "outputs": {
+        "Destination file": {
+          "name": "Destination file",
+          "type": "orchestrator::file",
+          "max_connections": 1
+        }
+      },
+      "display_name": "Transfer",
+      "supports_run_when": true,
+      "configuration": {
+        "run_policy": {
+          "value": "always",
+          "default_value": "always",
+          "pattern": "[Selection always|if_missing ]",
+          "pattern_description": "[Selection always|if_missing ]",
+          "documentation": "Reuse permanent outputs if their checksums and the effective inputs match a successful run.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["always", "if_missing"]
+          }
+        }
+      }
+    },
+    "orchestrator::Selection": {
+      "type": "orchestrator::Selection",
+      "palette_section": "Orchestrator",
+      "display_name": "Selection",
+      "selection_source": true,
+      "value": "first",
+      "node_type": "void_function",
+      "inputs": {},
+      "outputs": {
+        "Selected value": {
+          "name": "Selected value",
+          "type": "selection",
+          "choices": ["first", "second"]
+        }
+      }
+    },
+    "orchestrator::CountLines": {
+      "type": "orchestrator::CountLines",
+      "display_name": "CountLines",
+      "node_type": "void_function",
+      "supports_run_when": true,
+      "inputs": {},
+      "outputs": {},
+      "configuration": {
+        "run_policy": {
+          "value": "always",
+          "default_value": "always",
+          "pattern": "[Selection always|if_missing ]",
+          "pattern_description": "[Selection always|if_missing ]",
+          "documentation": "Reuse permanent outputs if their checksums and the effective inputs match a successful run.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["always", "if_missing"]
+          }
+        },
+        "mpi_enabled": {
+          "value": "false",
+          "default_value": "false",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]",
+          "documentation": "Launch the program through MPI.",
+          "editor": {
+            "kind": "boolean"
+          }
+        },
+        "mpi_processes": {
+          "value": "1",
+          "default_value": "1",
+          "pattern": "[Integer range 1...2147483647 (inclusive)]",
+          "pattern_description": "[Integer range 1...2147483647 (inclusive)]",
+          "documentation": "Total MPI ranks when MPI is enabled.",
+          "editor": {
+            "kind": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        }
+      },
+      "configuration_exposable": true,
+      "palette_subsection": "local",
+      "palette_section": "Orchestrator"
+    }
+  }
+}

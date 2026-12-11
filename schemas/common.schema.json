@@ -1,0 +1,708 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/common.schema.json",
+  "title": "common",
+  "description": "Definitions shared by the registry and network schemas.",
+  "$defs": {
+    "choices": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "parameterResource": {
+      "type": "object",
+      "required": ["target_type", "resource_id"],
+      "additionalProperties": false,
+      "properties": {
+        "target_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Type that owns the resource. It can differ from the visible node type."
+        },
+        "resource_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Opaque resource identifier supplied to read and write operations."
+        }
+      }
+    },
+    "fileReferences": {
+      "description": "On delegated workflows, templates for inserting a connected File into a child string. Each template surrounds one {id} with literal delimiters.",
+      "type": "object",
+      "required": ["file_type", "inputs", "outputs"],
+      "properties": {
+        "file_type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wire type of the ports participating in file reference resolution."
+        },
+        "input_directory": {
+          "$ref": "#/$defs/fileReferenceTemplate"
+        },
+        "inputs": {
+          "$ref": "#/$defs/fileReferenceTemplate"
+        },
+        "outputs": {
+          "$ref": "#/$defs/fileReferenceTemplate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "fileReferenceTemplate": {
+      "type": "string",
+      "pattern": "^(?:(?!\\{id\\}).)+\\{id\\}(?:(?!\\{id\\}).)+$"
+    },
+    "dynamicPorts": {
+      "description": "Per-instance port families offered by this node. An omitted direction cannot be edited.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/dynamicPortFamily"
+        },
+        "outputs": {
+          "$ref": "#/$defs/dynamicPortFamily"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dynamicPortFamily": {
+      "type": "object",
+      "required": ["type", "label", "binding"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Wire type of each member."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display label for members of this family."
+        },
+        "choices": {
+          "$ref": "#/$defs/choices"
+        },
+        "min_connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_connections": {
+          "$ref": "#/$defs/maxConnections"
+        },
+        "actions": {
+          "description": "Gear operations supported for this family. Omit to allow all three.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["add", "remove", "reorder"]
+          }
+        },
+        "binding": {
+          "enum": ["path", "alias", "name"],
+          "description": "Determines how an instance saves this family. See [Optional ports on a placed node](../workflow-contract-v1.md#optional-ports-on-a-placed-node)."
+        },
+        "replace": {
+          "$ref": "#/$defs/typeList",
+          "description": "Static port IDs superseded when instance ports are present."
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "selection"
+          }
+        }
+      },
+      "then": {
+        "required": ["choices"]
+      },
+      "else": {
+        "not": {
+          "required": ["choices"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "publicPort": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Label shown on the canvas. Edges address the stable key in the port map."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque port type ID, interpreted using the matching mode of this registry scope."
+        },
+        "choices": {
+          "$ref": "#/$defs/choices",
+          "description": "Values available on a selection endpoint."
+        },
+        "max_connections": {
+          "$ref": "#/$defs/maxConnections",
+          "description": "Maximum simultaneous connections. Defaults to one for inputs and unlimited for outputs."
+        },
+        "min_connections": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minimum connections required for validation. Defaults to zero."
+        },
+        "runtime_value": {
+          "const": true,
+          "description": "The producing stage supplies this output during execution."
+        },
+        "runtime_input": {
+          "const": true
+        },
+        "configuration_path": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Configuration leaf supplying or receiving the value at this endpoint."
+        },
+        "bases": {
+          "$ref": "#/$defs/typeList"
+        },
+        "passthrough_input": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Input port ID corresponding to this output on a pass-through node."
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "selection"
+          }
+        }
+      },
+      "then": {
+        "required": ["choices"]
+      },
+      "else": {
+        "not": {
+          "required": ["choices"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "nodeType": {
+      "description": "Rendering hint for a node. Backends identify a node by its `type`, never by `node_type`.",
+      "enum": [
+        "elementary_constructor",
+        "primitive",
+        "empty_constructor",
+        "constructor",
+        "abstract",
+        "output_only",
+        "method",
+        "const_method",
+        "void_method",
+        "void_const_method",
+        "function",
+        "void_function",
+        "network"
+      ]
+    },
+    "argument": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "$ref": "#/$defs/choices"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connection_type": {
+          "enum": ["input", "output", "pass_through"]
+        },
+        "max_connections": {
+          "$ref": "#/$defs/maxConnections"
+        },
+        "min_connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runtime_value": {
+          "const": true
+        },
+        "runtime_input": {
+          "const": true
+        },
+        "configuration_path": {
+          "description": "For a configuration output, the path of the scalar value in the source node's configuration.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bases": {
+          "$ref": "#/$defs/typeList"
+        },
+        "port_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable identifier within a direction; the argument name is used when omitted."
+        }
+      },
+      "required": ["name", "type", "connection_type"],
+      "dependentSchemas": {
+        "configuration_path": {
+          "properties": {
+            "connection_type": {
+              "const": "output"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "inputs": {
+      "description": "Indices into `arguments`, one per input port.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "uniqueItems": true
+    },
+    "outputs": {
+      "description": "Indices into `arguments`, one per output port; -1 is the node itself (SELF).",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": -1
+      },
+      "uniqueItems": true
+    },
+    "typeList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "qualifiedId": {
+      "description": "Hierarchical node id, `<parent>_<child>` for nested nodes. It names the node's status files (`<qualified_id>.running`), so it never contains `.`, `/` or `\\`.",
+      "type": "string",
+      "pattern": "^[^./\\\\]+$"
+    },
+    "position": {
+      "description": "Canvas position written by the editor.",
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": ["x", "y"],
+      "additionalProperties": false
+    },
+    "parameterBindings": {
+      "description": "Fields exposed as typed input or output ports. Paths address entries in the JSON parameter tree.",
+      "type": "object",
+      "properties": {
+        "exposures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "description": "Section names followed by the entry name.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "choices": {
+                "$ref": "#/$defs/choices"
+              },
+              "input": {
+                "type": "boolean"
+              },
+              "output": {
+                "type": "boolean"
+              }
+            },
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "selection"
+                }
+              }
+            },
+            "then": {
+              "required": ["choices"]
+            },
+            "else": {
+              "not": {
+                "required": ["choices"]
+              }
+            },
+            "required": ["path", "type", "input", "output"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["exposures"],
+      "additionalProperties": false
+    },
+    "plugin": {
+      "description": "Initialization object passed unchanged to the backend plugin. CORAL reads `MPI.enabled`; the deal.II plugin also reads `MPI.args` and `MPI.max_num_threads`. Other keys belong to the plugin.",
+      "type": "object",
+      "properties": {
+        "MPI": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "max_num_threads": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "backendIdentity": {
+      "description": "Names a backend and its plugins independently of installation paths.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plugin": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+        },
+        "version": {
+          "description": "Backend implementation version.",
+          "type": "string",
+          "minLength": 1
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["id"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id"]
+    },
+    "maxConnections": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "featureIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "registryDigest": {
+      "description": "SHA-256 digest. Protocol v1 hashes the RFC 8785 canonical JSON representation.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "configurationDigest": {
+      "description": "Configuration revision, or the empty string for a service without configure.",
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "$ref": "#/$defs/registryDigest"
+        }
+      ]
+    },
+    "registryBackend": {
+      "description": "Header a backend writes under the registry's `__backend` key.",
+      "$ref": "#/$defs/backendIdentity",
+      "properties": {
+        "type_matching": {
+          "enum": ["exact", "coral-cpp"],
+          "description": "Type identity rules within this scope. Defaults to exact public IDs."
+        },
+        "configuration": {
+          "description": "Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.",
+          "$ref": "parameters.schema.json"
+        },
+        "unavailable_targets": {
+          "description": "Configured targets omitted during discovery, keyed by type with an actionable diagnostic.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "registry_digest": {
+          "description": "Identifies the published node definitions, independently of the configuration.",
+          "$ref": "#/$defs/registryDigest"
+        },
+        "configuration_digest": {
+          "description": "Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).",
+          "$ref": "#/$defs/configurationDigest"
+        },
+        "configuration_file": {
+          "description": "The service accepts `--configuration CONFIG_FILE` before `exchange`. Only a service with `configure` declares it: see [Launching the backend](../workflow-contract-v1.md#launching-the-backend).",
+          "const": true
+        },
+        "operations": {
+          "description": "Requests the service accepts. Every service supports discovery. The list may name operations a client does not implement.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "contains": {
+            "const": "describe"
+          },
+          "uniqueItems": true
+        },
+        "workflow_locations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/workflowLocation"
+          },
+          "maxItems": 64
+        },
+        "configuration_section_renames": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "maxItems": 32
+              },
+              "fixed_keys": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "maxItems": 32,
+                  "minItems": 1
+                }
+              },
+              "key_pattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+          }
+        },
+        "features": {
+          "$ref": "#/$defs/featureIds",
+          "description": "Feature IDs accepted in saved workflow requirements."
+        }
+      },
+      "required": ["id"],
+      "unevaluatedProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operations": true
+            },
+            "required": ["operations"]
+          },
+          "then": {
+            "required": ["configuration_digest"],
+            "if": {
+              "properties": {
+                "operations": {
+                  "contains": {
+                    "const": "configure"
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": ["configuration"],
+              "properties": {
+                "configuration_digest": {
+                  "$ref": "#/$defs/registryDigest"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "configuration_digest": {
+                  "const": ""
+                }
+              },
+              "not": {
+                "anyOf": [
+                  {
+                    "required": ["configuration"]
+                  },
+                  {
+                    "required": ["configuration_file"]
+                  },
+                  {
+                    "required": ["configuration_section_renames"]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operations": {
+                "contains": {
+                  "const": "submit"
+                }
+              }
+            },
+            "required": ["operations"]
+          },
+          "then": {
+            "required": ["configuration_digest", "registry_digest"],
+            "properties": {
+              "operations": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "validate"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "status"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "networkBackend": {
+      "description": "Header naming the backend a network targets. With `registry_digest`, the backend rejects the network as stale when its current registry differs; without it, `version` must match when given.",
+      "$ref": "#/$defs/backendIdentity",
+      "properties": {
+        "registry_digest": {
+          "$ref": "#/$defs/registryDigest"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "workflowLocationId": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "workflowLocation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/workflowLocationId"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "label", "writable"],
+      "additionalProperties": false
+    },
+    "pathSource": {
+      "type": "object",
+      "description": "Preset for offering a node as a path source in the connection menu.",
+      "required": ["path"],
+      "properties": {
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Configuration path of the exposed string output."
+        },
+        "configuration": {
+          "$ref": "parameters.schema.json",
+          "description": "Optional fields applied over the node configuration when placed from the path menu."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

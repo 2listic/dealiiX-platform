@@ -1,0 +1,1136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/execution-service.schema.json",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/response"
+    },
+    {
+      "$ref": "#/$defs/registryProgress"
+    }
+  ],
+  "$defs": {
+    "nodePath": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run-[a-f0-9]{32}$"
+    },
+    "revision": {
+      "$ref": "common.schema.json#/$defs/registryDigest"
+    },
+    "phase": {
+      "enum": ["queued", "running", "succeeded", "failed", "cancelled"]
+    },
+    "operation": {
+      "enum": [
+        "describe",
+        "configure",
+        "validate",
+        "submit",
+        "status",
+        "logs",
+        "outputs",
+        "cancel",
+        "pause",
+        "resume",
+        "replay",
+        "migrate",
+        "artifact",
+        "list_workflows",
+        "read_workflow",
+        "write_workflow",
+        "resolve_files",
+        "read_parameters",
+        "write_parameters"
+      ]
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "network": {
+          "anyOf": [
+            {
+              "$ref": "workflow-v1.schema.json"
+            },
+            {
+              "$ref": "network.schema.json"
+            }
+          ]
+        },
+        "configuration": {
+          "$ref": "parameters.schema.json"
+        },
+        "configuration_digest": {
+          "description": "The `configuration_digest` from the latest discovery, unchanged.",
+          "$ref": "common.schema.json#/$defs/configurationDigest"
+        },
+        "registry_digest": {
+          "$ref": "#/$defs/revision",
+          "description": "Registry revision observed when the client prepared this request."
+        },
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "document": {
+          "type": "object"
+        },
+        "qualified_id": {
+          "$ref": "common.schema.json#/$defs/qualifiedId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based byte offset in the artifact."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 65536,
+          "description": "Maximum log bytes in a page. Defaults to 65536."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Opaque continuation from a previous log page of this run."
+        },
+        "accept_partial": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque token accepting the partial execution offered for this graph and its revisions."
+        },
+        "artifact_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "location_id": {
+          "$ref": "common.schema.json#/$defs/workflowLocationId"
+        },
+        "workflow_name": {
+          "$ref": "#/$defs/workflowName"
+        },
+        "expected_revision": {
+          "type": ["string", "null"],
+          "description": "Last revision observed by the editor. For a new stored workflow send null."
+        },
+        "target_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Registry type that owns the requested operation."
+        },
+        "connections": {
+          "$ref": "#/$defs/fileConnections"
+        },
+        "resource_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Opaque identifier supplied by the backend for an editable resource."
+        },
+        "parameters": {
+          "$ref": "parameters.schema.json"
+        },
+        "request_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Client-generated key reused when retrying the same submission. See [Validate and submit](../workflow-contract-v1.md#validate-and-submit)."
+        },
+        "node_path": {
+          "$ref": "#/$defs/nodePath"
+        }
+      },
+      "required": ["version", "operation"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "operation": {
+              "const": "describe"
+            }
+          },
+          "maxProperties": 2
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "configure"
+            },
+            "configuration_digest": {
+              "$ref": "#/$defs/revision"
+            }
+          },
+          "required": ["configuration", "configuration_digest"],
+          "maxProperties": 4
+        },
+        {
+          "properties": {
+            "version": {},
+            "network": {},
+            "configuration_digest": {},
+            "registry_digest": {},
+            "operation": {
+              "const": "validate"
+            }
+          },
+          "required": ["network", "configuration_digest", "registry_digest"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "version": {},
+            "network": {},
+            "configuration_digest": {},
+            "registry_digest": {},
+            "operation": {
+              "const": "submit"
+            },
+            "accept_partial": {},
+            "request_key": {}
+          },
+          "required": ["network", "configuration_digest", "registry_digest"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "version": {},
+            "operation": {
+              "const": "logs"
+            },
+            "run_id": {},
+            "cursor": {},
+            "limit": {}
+          },
+          "required": ["run_id"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "operation": {
+              "enum": ["outputs", "cancel", "pause", "resume", "replay"]
+            }
+          },
+          "required": ["run_id"],
+          "maxProperties": 3
+        },
+        {
+          "required": ["run_id"],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "const": 1
+            },
+            "operation": {
+              "const": "status"
+            },
+            "run_id": {},
+            "network": {}
+          }
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "migrate"
+            }
+          },
+          "required": ["document"],
+          "maxProperties": 3
+        },
+        {
+          "required": ["run_id", "name", "offset"],
+          "properties": {
+            "version": {},
+            "operation": {
+              "const": "artifact"
+            },
+            "run_id": {},
+            "name": {},
+            "offset": {},
+            "qualified_id": {},
+            "node_path": {},
+            "artifact_revision": {}
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "offset": {
+                "minimum": 1
+              }
+            }
+          },
+          "then": {
+            "required": ["artifact_revision"]
+          },
+          "oneOf": [
+            {
+              "required": ["qualified_id"]
+            },
+            {
+              "required": ["node_path"]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "list_workflows"
+            }
+          },
+          "required": ["location_id", "configuration_digest"],
+          "maxProperties": 4
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "read_workflow"
+            }
+          },
+          "required": ["location_id", "configuration_digest", "workflow_name"],
+          "maxProperties": 5
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "write_workflow"
+            },
+            "expected_revision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/workflowRevision"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "location_id",
+            "configuration_digest",
+            "workflow_name",
+            "network",
+            "expected_revision"
+          ],
+          "maxProperties": 7
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "resolve_files"
+            }
+          },
+          "required": ["target_type", "connections", "configuration_digest"],
+          "maxProperties": 5
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "read_parameters"
+            }
+          },
+          "required": ["target_type", "resource_id", "configuration_digest"],
+          "maxProperties": 5
+        },
+        {
+          "properties": {
+            "operation": {
+              "const": "write_parameters"
+            },
+            "expected_revision": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "target_type",
+            "resource_id",
+            "configuration_digest",
+            "expected_revision",
+            "parameters"
+          ],
+          "maxProperties": 7
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Machine-readable diagnostic identifier."
+        },
+        "message": {
+          "type": "string",
+          "description": "Backend explanation for the user."
+        },
+        "partial": {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unavailable": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/nodePath"
+              }
+            }
+          },
+          "required": ["token", "unavailable"],
+          "additionalProperties": false
+        },
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "qualified_id": {
+          "description": "Node implicated by the diagnostic, when the backend can attribute the failure to a node in the workflow.",
+          "$ref": "common.schema.json#/$defs/qualifiedId"
+        },
+        "node_path": {
+          "$ref": "#/$defs/nodePath"
+        }
+      },
+      "if": {
+        "properties": {
+          "code": {
+            "const": "partial_execution_available"
+          }
+        }
+      },
+      "then": {
+        "required": ["partial"]
+      },
+      "else": {
+        "not": {
+          "required": ["partial"]
+        }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": false
+    },
+    "node_state": {
+      "type": "object",
+      "properties": {
+        "qualified_id": {
+          "$ref": "common.schema.json#/$defs/qualifiedId"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/phase"
+            },
+            {
+              "const": "skipped"
+            }
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "outcome": {
+          "enum": [
+            "condition_false",
+            "dependency_skipped",
+            "excluded",
+            "blocked",
+            "not_produced"
+          ]
+        },
+        "reused": {
+          "type": "boolean"
+        },
+        "waiting_for": {
+          "type": "string"
+        },
+        "input_value": {
+          "description": "The resolved input of a primitive, including a connected value when available.",
+          "type": ["boolean", "number", "string"]
+        },
+        "output_value": {
+          "description": "The typed result of a primitive's output expression.",
+          "type": ["boolean", "number", "string"]
+        },
+        "port_values": {
+          "description": "Typed values produced at the declared scalar output ports.",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["boolean", "number", "string"]
+          }
+        },
+        "node_path": {
+          "$ref": "#/$defs/nodePath"
+        }
+      },
+      "required": ["qualified_id", "state"],
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "state": {
+          "$ref": "#/$defs/phase"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Monotonic revision of this run snapshot, including its nodes and scheduling state."
+        },
+        "nodes": {
+          "type": "object",
+          "description": "Execution and check states keyed by qualified node ID. Entries may include stages, groups, artifacts and nodes evaluated during preparation.",
+          "additionalProperties": {
+            "$ref": "#/$defs/node_state"
+          }
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "cancellation_requested": {
+          "type": "boolean"
+        },
+        "scheduling": {
+          "description": "Run-level admission state. Paused confirms that admitted stages finished or their pending Slurm jobs are held.",
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "state": {
+              "enum": ["active", "draining", "paused", "resuming"]
+            }
+          },
+          "required": ["revision", "state"],
+          "additionalProperties": false
+        },
+        "source_run_id": {
+          "$ref": "#/$defs/run_id",
+          "description": "Run from which this replay was created."
+        }
+      },
+      "required": ["run_id", "revision", "state", "nodes"],
+      "additionalProperties": false
+    },
+    "validation": {
+      "type": "object",
+      "properties": {
+        "valid": {
+          "const": true
+        },
+        "nodes": {
+          "type": "object",
+          "description": "Preflight states keyed by qualified node ID. Reports only evaluated values, verified files, and execution that can be skipped. The backend rechecks these observations when it runs.",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/qualifiedId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/node_state",
+            "properties": {
+              "state": {
+                "enum": ["succeeded", "skipped"]
+              }
+            }
+          }
+        }
+      },
+      "required": ["valid"],
+      "additionalProperties": false
+    },
+    "logs": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "logs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "next_cursor": {
+          "type": ["string", "null"],
+          "maxLength": 256,
+          "description": "Opaque continuation for this run, or null at the end of currently available logs."
+        },
+        "node_paths": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/nodePath"
+          },
+          "description": "Maps log record keys to snapshot paths."
+        }
+      },
+      "required": ["run_id", "logs", "next_cursor"],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "$ref": "#/$defs/run_id"
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "media_type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "artifact_revision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "viewer_url": {
+                  "type": "string",
+                  "pattern": "^https?://[^/@?#\\s]+(?:[/?#][^\\s]*)?$"
+                },
+                "view_path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": ["name", "media_type"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "node_paths": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/nodePath"
+          },
+          "description": "Maps output record keys to snapshot paths."
+        }
+      },
+      "required": ["run_id", "outputs"],
+      "additionalProperties": false
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/operation"
+        },
+        "result": {},
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "if": {
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "const": "partial_execution_available"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["operation"],
+        "properties": {
+          "operation": {
+            "enum": ["validate", "submit"]
+          }
+        }
+      },
+      "required": ["version"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["error"],
+          "not": {
+            "required": ["result"]
+          }
+        },
+        {
+          "required": ["operation", "result"],
+          "not": {
+            "required": ["error"]
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "operation": {
+                  "const": "describe"
+                },
+                "result": {
+                  "$ref": "registry.schema.json",
+                  "required": ["__backend"],
+                  "properties": {
+                    "__backend": {
+                      "required": ["operations", "registry_digest"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "configure"
+                },
+                "result": {
+                  "$ref": "registry.schema.json",
+                  "required": ["__backend"],
+                  "properties": {
+                    "__backend": {
+                      "required": ["operations", "registry_digest"],
+                      "properties": {
+                        "operations": {
+                          "contains": {
+                            "const": "configure"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "validate"
+                },
+                "result": {
+                  "$ref": "#/$defs/validation"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "submit",
+                    "status",
+                    "cancel",
+                    "pause",
+                    "resume",
+                    "replay"
+                  ]
+                },
+                "result": {
+                  "$ref": "#/$defs/status"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "logs"
+                },
+                "result": {
+                  "$ref": "#/$defs/logs"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "outputs"
+                },
+                "result": {
+                  "$ref": "#/$defs/outputs"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "migrate"
+                },
+                "result": {
+                  "$ref": "#/$defs/migrate"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "artifact"
+                },
+                "result": {
+                  "$ref": "#/$defs/artifact"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "list_workflows"
+                },
+                "result": {
+                  "$ref": "#/$defs/list_workflows"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "read_workflow"
+                },
+                "result": {
+                  "$ref": "#/$defs/read_workflow"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "write_workflow"
+                },
+                "result": {
+                  "$ref": "#/$defs/write_workflow"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "resolve_files"
+                },
+                "result": {
+                  "$ref": "#/$defs/resolvedFiles"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "read_parameters"
+                },
+                "result": {
+                  "$ref": "#/$defs/read_parameters"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": {
+                  "const": "write_parameters"
+                },
+                "result": {
+                  "$ref": "#/$defs/write_parameters"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "migrate": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "anyOf": [
+            {
+              "$ref": "workflow-v1.schema.json"
+            },
+            {
+              "$ref": "network.schema.json"
+            }
+          ]
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["network", "changes"],
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "media_type": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string",
+          "contentEncoding": "base64"
+        },
+        "artifact_revision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Revision of the bytes being read. Pass it on every continuation."
+        },
+        "next_offset": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Byte offset for the next chunk, or null at the end."
+        }
+      },
+      "required": [
+        "name",
+        "media_type",
+        "data",
+        "next_offset",
+        "artifact_revision"
+      ],
+      "additionalProperties": false
+    },
+    "workflowName": {
+      "description": "A JSON file name within a configured workflow location.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_. -]*\\.json$"
+    },
+    "workflowRevision": {
+      "description": "SHA-256 of the persisted file bytes.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "list_workflows": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/workflowName"
+              },
+              "revision": {
+                "$ref": "#/$defs/workflowRevision"
+              }
+            },
+            "required": ["name", "revision"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["entries"],
+      "additionalProperties": false
+    },
+    "read_workflow": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/workflowName"
+        },
+        "revision": {
+          "$ref": "#/$defs/workflowRevision"
+        },
+        "network": {
+          "anyOf": [
+            {
+              "$ref": "workflow-v1.schema.json"
+            },
+            {
+              "$ref": "network.schema.json"
+            }
+          ]
+        }
+      },
+      "required": ["name", "revision", "network"],
+      "additionalProperties": false
+    },
+    "write_workflow": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/workflowName"
+        },
+        "revision": {
+          "$ref": "#/$defs/workflowRevision"
+        }
+      },
+      "required": ["name", "revision"],
+      "additionalProperties": false
+    },
+    "registryProgress": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "backend": {
+          "$ref": "common.schema.json#/$defs/backendIdentity",
+          "unevaluatedProperties": false
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of definitions delivered so far."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total definitions expected."
+        },
+        "nodes": {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "pattern": "^__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "registry.schema.json#/$defs/definition"
+          }
+        }
+      },
+      "required": ["version", "backend", "completed", "total", "nodes"],
+      "additionalProperties": false
+    },
+    "fileConnections": {
+      "type": "object",
+      "required": ["inputs", "outputs"],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/filePeers",
+          "description": "Connected upstream peers keyed by the target input port ID."
+        },
+        "outputs": {
+          "$ref": "#/$defs/filePeers",
+          "description": "Connected downstream peers keyed by the target output port ID."
+        },
+        "file_inputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_outputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        }
+      }
+    },
+    "filePeers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "configuration": {
+              "$ref": "parameters.schema.json"
+            },
+            "bound": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "resolvedFiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["token", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "token": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Tokens and display labels offered for insertion."
+        },
+        "valid": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "Accepted tokens, including aliases."
+        },
+        "message": {
+          "type": "string",
+          "description": "Text displayed in the configuration editor."
+        },
+        "inherited_configuration": {
+          "$ref": "parameters.schema.json",
+          "description": "Values inherited from connected resources. Explicit configuration fields take precedence."
+        }
+      }
+    },
+    "read_parameters": {
+      "type": "object",
+      "properties": {
+        "parameters": {
+          "$ref": "parameters.schema.json",
+          "description": "Editable tree with the same field descriptors used for discovery."
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opaque resource revision for the next edit."
+        }
+      },
+      "required": ["parameters", "revision"],
+      "additionalProperties": false
+    },
+    "write_parameters": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["revision"],
+      "additionalProperties": false
+    }
+  }
+}

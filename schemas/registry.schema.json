@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/registry.schema.json",
+  "title": "registry",
+  "description": "Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.",
+  "type": "object",
+  "properties": {
+    "__backend": {
+      "$ref": "common.schema.json#/$defs/registryBackend"
+    },
+    "__backend_name": {
+      "description": "Backend name CORAL writes when its registry header is switched on.",
+      "type": "string"
+    }
+  },
+  "propertyNames": {
+    "anyOf": [
+      {
+        "enum": ["__backend", "__backend_name"]
+      },
+      {
+        "not": {
+          "pattern": "^__"
+        }
+      }
+    ]
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/definition"
+  },
+  "$defs": {
+    "ports": {
+      "type": "object",
+      "propertyNames": {
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "common.schema.json#/$defs/publicPort"
+      }
+    },
+    "definition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable case-sensitive type ID within the owning scope."
+        },
+        "extensions": {
+          "type": "object",
+          "description": "Optional backend-specific metadata keyed by namespace."
+        },
+        "node_type": {
+          "$ref": "common.schema.json#/$defs/nodeType"
+        },
+        "inputs": {
+          "$ref": "#/$defs/ports",
+          "description": "Input ports declared by this type."
+        },
+        "outputs": {
+          "$ref": "#/$defs/ports",
+          "description": "Output ports declared by this type."
+        },
+        "selection_source": {
+          "description": "A selection literal. Its instance owns choices and value.",
+          "const": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "description": "Default literal or embedded registry of a backend node."
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "palette_section": {
+          "description": "Optional visual section in the node palette, independent of the node's class or overload family.",
+          "type": "string",
+          "minLength": 1
+        },
+        "palette_subsection": {
+          "description": "Optional group within the node's palette section or class, such as the name of its execution host.",
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_name": {
+          "type": "string"
+        },
+        "overload_group": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "class_name": {
+          "type": "string"
+        },
+        "method_name": {
+          "type": "string"
+        },
+        "scalar": {
+          "description": "Editable scalar representation. The wire type is the port type ID.",
+          "enum": ["string", "integer", "number", "boolean"]
+        },
+        "output_type": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "base": {
+          "description": "Single base type written by older CORAL releases.",
+          "type": "string",
+          "minLength": 1
+        },
+        "bases": {
+          "$ref": "common.schema.json#/$defs/typeList"
+        },
+        "derived": {
+          "$ref": "common.schema.json#/$defs/typeList"
+        },
+        "configuration": {
+          "description": "Template of the node's parameter document. A node instance starts from it and carries its own copy.",
+          "$ref": "parameters.schema.json"
+        },
+        "parameter_resource": {
+          "$ref": "common.schema.json#/$defs/parameterResource",
+          "description": "Backend-owned resource that may be edited independently of the workflow instance."
+        },
+        "dynamic_ports": {
+          "$ref": "common.schema.json#/$defs/dynamicPorts"
+        },
+        "supports_run_when": {
+          "description": "Offers a configuration-based execution condition in the stage editor. Defaults to false.",
+          "type": "boolean"
+        },
+        "configuration_exposable": {
+          "description": "Configuration fields may be exposed as ports. Defaults to false.",
+          "type": "boolean"
+        },
+        "file_outputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_inputs": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_references": {
+          "$ref": "common.schema.json#/$defs/fileReferences"
+        },
+        "workflow_inputs": {
+          "description": "Forwards inputs from the embedded workflow. Defaults to false.",
+          "type": "boolean"
+        },
+        "hidden": {
+          "description": "Hide the type from the creation palette while keeping it available for existing graphs.",
+          "type": "boolean"
+        },
+        "configuration_preview": {
+          "const": true,
+          "description": "Offer inherited configuration fields and a display message through resolve_files."
+        },
+        "path_source": {
+          "$ref": "common.schema.json#/$defs/pathSource"
+        }
+      },
+      "required": ["type", "inputs", "outputs"],
+      "not": {
+        "required": ["arguments"]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "selection_source": true
+            },
+            "required": ["selection_source"]
+          },
+          "then": {
+            "required": ["value"],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "inputs": {
+                "maxProperties": 0
+              },
+              "outputs": {
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": {
+                  "properties": {
+                    "type": {
+                      "const": "selection"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["configuration_exposable"],
+            "properties": {
+              "configuration_exposable": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["configuration"]
+          }
+        },
+        {
+          "if": {
+            "required": ["workflow_inputs"],
+            "properties": {
+              "workflow_inputs": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "node_type": {
+                "const": "network"
+              }
+            },
+            "required": ["value"]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "network"
+              }
+            },
+            "required": ["node_type"]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "maxProperties": 0
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "registry": {
+                        "$ref": "#"
+                      }
+                    },
+                    "required": ["registry"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["configuration_preview"],
+            "properties": {
+              "configuration_preview": {}
+            }
+          },
+          "then": {
+            "required": ["configuration"]
+          }
+        },
+        {
+          "if": {
+            "required": ["path_source"],
+            "properties": {
+              "path_source": {}
+            }
+          },
+          "then": {
+            "required": ["configuration"]
+          }
+        }
+      ]
+    }
+  }
+}

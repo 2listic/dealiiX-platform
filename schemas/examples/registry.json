@@ -1,0 +1,18 @@
+{
+  "__backend": {
+    "id": "coral",
+    "plugin": "dealii"
+  },
+  "std::string": {
+    "inputs": {},
+    "node_type": "elementary_constructor",
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "std::string"
+      }
+    },
+    "type": "std::string",
+    "value": ""
+  }
+}
