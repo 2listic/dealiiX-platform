@@ -4,17 +4,17 @@ The [v1 contract](workflow-contract-v1.md) defines the editor–service boundary
 
 The following reference formats also cover native CORAL interchange and the reference services’ optional operations.
 
-| Schema                                                                         | Document                                                                 |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      |
-| [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` |
-| [registry.schema.json](registry.schema.json)                                   | Public node definitions with named input and output ports                |
-| [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           |
-| [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      |
-| [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            |
-| [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               |
-| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |
-| [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |
+| Schema                                                                         | Document                                                                 | Reference                                             |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------- |
+| [common.schema.json](common.schema.json)                                       | Definitions the other schemas share                                      | [page](reference/common.schema.md)                    |
+| [parameters.schema.json](parameters.schema.json)                               | A parameter tree: a backend's configuration, or a node's `configuration` | [page](reference/parameters.schema.md)                |
+| [registry.schema.json](registry.schema.json)                                   | Public node definitions with named input and output ports                | [page](reference/registry.schema.md)                  |
+| [workflow-v1.schema.json](workflow-v1.schema.json)                             | Canonical saved workflow, also accepted by validate and submit           | [page](reference/workflow-v1.schema.md)               |
+| [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      | [page](reference/network.schema.md)                   |
+| [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            | [page](reference/network-execution.schema.md)         |
+| [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               | [page](reference/execution-service.schema.md)         |
+| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      | [page](reference/backend-settings.schema.md)          |
+| [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                | [page](reference/desktop/frontend-settings.schema.md) |
 
 [examples/](examples) holds a registry of executables with file inputs and outputs, a network built against it, and a stored CORAL network node in [native registry format](native-registry.schema.json). The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) exercises the examples and every execution-service operation in CI.
 
@@ -60,3 +60,17 @@ the same run ID; scheduling state and its revision are separate from stage state
 A [portable one-node workflow](examples/portable-workflow.json) is a complete input to both reference services. It has a stable instance ID and one named output. The [nested example](examples/workflow-v1.json) shows separate scopes for a delegated stage and its parent. Examples of native CORAL networks use the network adapter schemas.
 
 A saved scope is a logical identifier. Adapters resolve the types and connected ports in each scope against the selected installation. A refresh can add types, add optional ports or reorder a registry without invalidating those connections.
+
+## Reference pages
+
+[reference/](reference) holds one page per schema, generated from the schemas by [generate-reference.sh](generate-reference.sh): edit the schemas, never the pages. A shared definition is shown in full on every page that uses it, so the page of [common.schema.json](common.schema.json) lists only the schema's title and description.
+
+The pre-commit hook regenerates the pages when a commit changes a schema, and CI fails when they do not match the schemas. The hook skips regeneration, with a warning, when the generator is not installed. To install it and regenerate by hand:
+
+```sh
+python3 -m venv .ai/orchestrator-venv
+.ai/orchestrator-venv/bin/pip install -r schemas/requirements.txt
+schemas/generate-reference.sh
+```
+
+The script uses `generate-schema-doc` from `PATH` when available, else the one in `.ai/orchestrator-venv`.
