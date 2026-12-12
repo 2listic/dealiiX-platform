@@ -1,0 +1,22 @@
+:root {
+  --font-display: 'Space Grotesk Variable', system-ui, sans-serif;
+  --sl-color-accent-low: #451f20;
+  --sl-color-accent: #d35239;
+  --sl-color-accent-high: #ffc0af;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f9ded8;
+  --sl-color-accent: #a5311c;
+  --sl-color-accent-high: #631a16;
+  --sl-color-bg: #fffcfa;
+}
+
+.sl-markdown-content :is(h1, h2, h3), h1[data-page-title] {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.sl-markdown-content .landing-grid {
+  margin-block: 1rem 2.5rem;
+}

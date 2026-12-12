@@ -1,0 +1,98 @@
+---
+import { Image } from 'astro:assets'
+import { LinkButton } from '@astrojs/starlight/components'
+import screenshot from '../assets/coral-editor.webp'
+
+const { data } = Astro.locals.starlightRoute.entry
+const { tagline, actions = [] } = data.hero ?? {}
+const base = import.meta.env.BASE_URL
+---
+
+<section class="hero" aria-labelledby="_top">
+  <div class="copy">
+    <img class="coral" src={base + 'coral-orange.svg'} width="52" height="52" alt="CORAL" />
+    <h1 id="_top" data-page-title>{data.title}</h1>
+    <p>{tagline}</p>
+    <div class="actions">
+      {actions.map(({ link, text, variant, icon }) => (
+        <LinkButton
+          href={link.startsWith('/') ? base + link.slice(1) : link}
+          variant={variant}
+          icon={icon?.name}
+        >{text}</LinkButton>
+      ))}
+    </div>
+  </div>
+  <figure>
+    <Image
+      src={screenshot}
+      alt="CORAL node graph with a two-dimensional grid generator connected to mesh refinement and VTK output"
+      widths={[480, 768, 1152, 1440]}
+      sizes="(max-width: 55rem) 92vw, 55vw"
+      format="webp"
+      loading="eager"
+      fetchpriority="high"
+    />
+    <figcaption>A CORAL workflow for generating, refining, and exporting a mesh.</figcaption>
+  </figure>
+</section>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+    padding-block: clamp(2.5rem, 6vw, 5.5rem) 2rem;
+  }
+
+  .coral {
+    display: block;
+    margin-block-end: 0.85rem;
+  }
+
+  h1 {
+    margin: 0;
+    font: 650 clamp(2.4rem, 2rem + 2.6vw, 4.65rem) / 1.03 var(--font-display);
+    letter-spacing: -0.06em;
+    text-wrap: balance;
+  }
+
+  p {
+    margin-block: 1.25rem 1.5rem;
+    max-width: 46ch;
+    color: var(--sl-color-gray-2);
+    font-size: clamp(1rem, 0.94rem + 0.24vw, 1.18rem);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.7rem;
+    box-shadow: 0 1.25rem 3rem rgb(20 14 29 / 0.15);
+  }
+
+  figcaption {
+    margin-block-start: 0.75rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+
+  @media (min-width: 55rem) {
+    .hero {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: clamp(2rem, 5vw, 5rem);
+    }
+  }
+</style>

@@ -1,0 +1,75 @@
+import { defineConfig } from 'astro/config'
+import starlight from '@astrojs/starlight'
+import { unified } from '@astrojs/markdown-remark'
+import { linkFromGuide, syncGuides } from './scripts/guides.mjs'
+
+const base = '/dealiiX-platform'
+const github = 'https://github.com/2listic/dealiiX-platform'
+
+export default defineConfig({
+  site: 'https://2listic.github.io',
+  base,
+  publicDir: '../public',
+  trailingSlash: 'always',
+  markdown: { processor: unified({ remarkPlugins: [[linkFromGuide, { base }]] }) },
+  integrations: [
+    syncGuides(),
+    starlight({
+      title: 'dealii-X Platform',
+      description: 'Build, run, and inspect scientific workflows with dealii-X Platform and CORAL.',
+      favicon: '/coral-orange.svg',
+      social: [{ icon: 'github', label: 'GitHub', href: github }],
+      customCss: ['@fontsource-variable/space-grotesk', './src/styles/site.css'],
+      components: {
+        SiteTitle: './src/components/SiteTitle.astro',
+        Hero: './src/components/Hero.astro',
+      },
+      pagination: false,
+      sidebar: [
+        {
+          label: 'Platform',
+          items: [
+            { label: 'Overview', slug: 'platform' },
+            { label: 'Installation', slug: 'platform/installation' },
+            {
+              label: 'Run guides',
+              items: [
+                { label: 'CORAL locally', slug: 'platform/guides/run-coral-local' },
+                { label: 'Executable locally', slug: 'platform/guides/run-executable-local' },
+                { label: 'Docker with SSH and Slurm', slug: 'platform/guides/run-coral-docker' },
+                { label: 'Set up a remote host', slug: 'platform/guides/remote-setup' },
+                { label: 'Executable over SSH', slug: 'platform/guides/run-executable-remote' },
+                { label: 'ImmersX tutorial stack', slug: 'platform/guides/tutorial-stack' },
+                { label: 'Pipelines', slug: 'platform/guides/pipelines' },
+                { label: 'Parameter files', slug: 'platform/guides/parameter-files' },
+              ],
+            },
+            {
+              label: 'Development and reference',
+              collapsed: true,
+              items: [
+                { label: 'Development guide', slug: 'platform/development' },
+                { label: 'Workflow contract v1', slug: 'platform/reference/workflow-contract' },
+                { label: 'Schemas and examples', slug: 'platform/reference/schemas' },
+                { label: 'JavaScript protocol mock', slug: 'platform/reference/protocol-mock' },
+                { label: 'Overloaded nodes', slug: 'platform/reference/unified-node' },
+              ],
+            },
+            { label: 'Changelog', slug: 'platform/releases/changelog' },
+          ],
+        },
+        {
+          label: 'Components',
+          items: [
+            { label: 'Overview', slug: 'components' },
+            { label: 'CORAL', slug: 'components/coral' },
+            { label: 'coral-python', slug: 'components/coral-python' },
+            { label: 'Coral Visualizer', slug: 'components/coral-visualizer' },
+            { label: 'Coral Remote Server', slug: 'components/coral-remote-server' },
+          ],
+        },
+        { label: 'About', slug: 'about' },
+      ],
+    }),
+  ],
+})

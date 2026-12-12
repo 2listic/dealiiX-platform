@@ -1,3 +1,7 @@
+# dealii-X Platform
+
+[Read the documentation](https://2listic.github.io/dealiiX-platform/) for installation, execution guides, the workflow contract, and the CORAL components.
+
 # Installation
 
 ### Cloning the repository
