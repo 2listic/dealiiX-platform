@@ -75,6 +75,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- Drag and resize workflow dashboard panels and save their layout with the workflow.
+
 - [#290](https://github.com/2listic/dealiiX-platform/pull/290) Open a prepared workflow in the dashboard, change its exposed configuration inputs for one run and follow its status.
 
 - [#281](https://github.com/2listic/dealiiX-platform/pull/281) The jobs table is hidden while a node's configuration is open, so it no longer covers the top of the editor.

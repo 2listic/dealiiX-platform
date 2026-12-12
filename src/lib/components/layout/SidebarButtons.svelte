@@ -51,8 +51,15 @@
   } from '../../stores/workflowService.svelte'
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
+  import {
+    dashboardLayoutKey,
+    type DashboardLayout,
+  } from '../../parameters/dashboardLayout'
 
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+  let dashboardLayout:
+    | { generation: number; layout: DashboardLayout }
+    | undefined
 
   const { fitView, getInternalNode } = useSvelteFlow()
 
@@ -540,14 +547,20 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
-  const snapshotWorkflow = () => ({
-    ...parseGraphWithQualifiedIds(
+  const snapshotWorkflow = () => {
+    const network = parseGraphWithQualifiedIds(
       getNodesSnapshot(),
       getEdgesSnapshot(),
       getRegistryBackend()
-    ),
-    version: 1 as const,
-  })
+    )
+    if (dashboardLayout?.generation === graphStackState.generation) {
+      network.extensions = {
+        ...network.extensions,
+        [dashboardLayoutKey]: dashboardLayout.layout,
+      }
+    }
+    return { ...network, version: 1 as const }
+  }
 
   const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
     JSON.stringify(network.workflow, function (key, value: unknown) {
@@ -1008,7 +1021,12 @@
 </Modal>
 
 {#key graphStackState.generation}
-  <WorkflowDashboard bind:this={dashboard} />
+  <WorkflowDashboard
+    bind:this={dashboard}
+    onlayout={(layout) => {
+      dashboardLayout = { generation: graphStackState.generation, layout }
+    }}
+  />
 {/key}
 
 <style>
