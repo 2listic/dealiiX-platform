@@ -1,0 +1,2 @@
+trame==4.0.0
+trame-vuetify==3.3.0
