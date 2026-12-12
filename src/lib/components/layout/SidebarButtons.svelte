@@ -29,6 +29,7 @@
   import { graphHistoryState } from '../../stores/graphStack.svelte'
   import UploadIcon from '../icons/UploadIcon.svelte'
   import SettingsIcon from '../icons/SettingsIcon.svelte'
+  import DashboardIcon from '../icons/DashboardIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -752,16 +753,6 @@
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem
-          label="Configure dashboard"
-          onclick={() => openDashboard(true)}
-          disabled={runActionPending || graphStackState.canGoBack}
-        />
-        <SidebarGroupButtonItem
-          label="Workflow dashboard"
-          onclick={() => openDashboard()}
-          disabled={runActionPending || graphStackState.canGoBack}
-        />
-        <SidebarGroupButtonItem
           label="Run new job"
           onclick={handleExecution}
           disabled={runActionPending}
@@ -981,6 +972,25 @@
       />
     {/snippet}
   </SidebarGroupButton>
+  {#if !isParameterEditorOpen}
+    <SidebarGroupButton title="Dashboard">
+      {#snippet icon()}
+        <DashboardIcon width="30px" height="30px" />
+      {/snippet}
+      {#snippet items()}
+        <SidebarGroupButtonItem
+          label="Configure"
+          onclick={() => openDashboard(true)}
+          disabled={runActionPending || graphStackState.canGoBack}
+        />
+        <SidebarGroupButtonItem
+          label="Open"
+          onclick={() => openDashboard()}
+          disabled={runActionPending || graphStackState.canGoBack}
+        />
+      {/snippet}
+    </SidebarGroupButton>
+  {/if}
   <Settings
     bind:this={backendSettings}
     modalId="settings-modal"

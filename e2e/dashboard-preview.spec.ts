@@ -38,13 +38,16 @@ test('saves a named dashboard and updates a nested PNG and CSV while the executo
         .click()
       await expect(page.getByText('Circulation', { exact: true })).toBeVisible()
     }
-    const open = async (label: string) => {
-      await page.getByTitle('Run', { exact: true }).click()
-      await page.getByRole('button', { name: label, exact: true }).click()
+    const open = async (label: 'Open' | 'Configure') => {
+      await page.getByTitle('Dashboard', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: label, exact: true })
+        .click()
     }
 
     await importWorkflow()
-    await open('Configure dashboard')
+    await open('Configure')
     const dashboard = page.getByRole('dialog', {
       name: 'dashboard-preview.json',
     })
@@ -130,7 +133,7 @@ test('saves a named dashboard and updates a nested PNG and CSV while the executo
     })
 
     await importWorkflow()
-    await open('Workflow dashboard')
+    await open('Open')
     await expect(
       dashboard
         .getByLabel('Dashboard', { exact: true })

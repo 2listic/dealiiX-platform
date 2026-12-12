@@ -52,9 +52,12 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(
       page.getByRole('button', { name: 'Configure Prepared stage' })
     ).toBeVisible()
-    const open = async (mode = 'Workflow dashboard') => {
-      await page.getByTitle('Run', { exact: true }).click()
-      await page.getByRole('button', { name: mode }).click()
+    const open = async (mode: 'Open' | 'Configure' = 'Open') => {
+      await page.getByTitle('Dashboard', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: mode, exact: true })
+        .click()
     }
     await open()
     const panel = page.getByRole('dialog', { name: 'dashboard-mock.json' })
@@ -92,7 +95,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(panel.getByRole('status')).toContainText(runId)
     expect(await readFile(file, 'utf8')).toBe(original)
     await panel.getByRole('button', { name: 'Back to editor' }).click()
-    await open('Configure dashboard')
+    await open('Configure')
     const inputs = panel.locator('[data-panel="inputs"]')
     const stages = panel.locator('[data-panel="stages"]')
     await expect(inputs).toHaveAttribute('gs-h', '8')
