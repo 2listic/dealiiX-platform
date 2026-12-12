@@ -8,3 +8,5 @@ The dealii-X Platform documentation brings together the desktop editor, the CORA
 The platform composes and runs software supplied by its backends and executables. The [ImmersX tutorial](../platform/guides/tutorial-stack/) shows how the pieces fit together for a finite-element simulation. Use the [component guides](../components/) for other runtimes and services.
 
 Contributions and bug reports belong in the repository that owns the component. For the editor and this site, use the [platform repository](https://github.com/2listic/dealiiX-platform) and its [issue tracker](https://github.com/2listic/dealiiX-platform/issues).
+
+The platform is distributed under the [MIT license](https://github.com/2listic/dealiiX-platform/blob/main/LICENSE). See the [README attribution](https://github.com/2listic/dealiiX-platform#license) for the CORAL icon.

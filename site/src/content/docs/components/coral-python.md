@@ -14,4 +14,15 @@ Run `coral register` to generate the registry and `coral run path/to/workflow.js
 
 ## Connect the platform
 
-Set the platform's CORAL binary path to the installed `coral` executable or the workspace's `coral-py` launcher. Set the CORAL plugin field to the list of Python plugin names. See the [launcher instructions](https://github.com/2listic/coral-python#coral-launcher-for-the-dealiix-platform) for the two setups and the [onboarding guide](https://github.com/2listic/coral-python/blob/main/docs/ONBOARDING.md) to add a library.
+Set the platform's CORAL binary path to the installed `coral` executable or the workspace's `coral-py` launcher. Set the CORAL plugin field to the list of Python plugin names. See the [launcher instructions](https://github.com/2listic/coral-python#coral-launcher-for-the-dealiix-platform) for the two setups.
+
+## Usage and examples
+
+- [Install from wheels](https://github.com/2listic/coral-python#installation), [build wheels](https://github.com/2listic/coral-python#building-the-wheels-for-end-users), and [CLI usage](https://github.com/2listic/coral-python#usage)
+- [Basic workflows](https://github.com/2listic/coral-python/tree/main/coral-app/examples), [PhiFlow workflows](https://github.com/2listic/coral-python/tree/main/plugins/coral-phiflow/examples), and [py-pde workflows](https://github.com/2listic/coral-python/tree/main/plugins/coral-pypde/examples)
+
+## Development
+
+- [Workspace setup](https://github.com/2listic/coral-python#development-setup) and [test suite guide](https://github.com/2listic/coral-python/blob/main/tests/README.md)
+- [Implementation and extension guide](https://github.com/2listic/coral-python/blob/main/docs/ONBOARDING.md) for graph execution, registry generation, and adding plugins
+- [Reviewing generated pull requests](https://github.com/2listic/coral-python/blob/main/docs/reviewing-generated-prs.md), [repository conventions](https://github.com/2listic/coral-python/blob/main/CLAUDE.md), and [design notes by issue](https://github.com/2listic/coral-python/tree/main/issues)

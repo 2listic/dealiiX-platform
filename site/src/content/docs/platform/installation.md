@@ -22,4 +22,4 @@ npm run dev
 
 The submodule URLs use GitHub SSH. Configure GitHub SSH access first if your Git installation has no URL rewrite for those remotes.
 
-See the [repository README](https://github.com/2listic/dealiiX-platform#development) for frontend-only development, type checks, tests, and packaging.
+See the [development guide](../development/) for frontend-only development, type checks, tests, and packaging.

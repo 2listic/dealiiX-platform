@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { visit } from 'unist-util-visit'
@@ -18,6 +18,8 @@ const guides = new Map([
   ['schemas/workflow-contract-v1.md', 'platform/reference/workflow-contract'],
   ['schemas/README.md', 'platform/reference/schemas'],
   ['docs/developer/unified-node.md', 'platform/reference/unified-node'],
+  ['test_files/protocol-mock/README.md', 'platform/reference/protocol-mock'],
+  ['CHANGELOG.md', 'platform/releases/changelog'],
 ])
 const sources = new Map(
   [...guides].map(([source, route]) => [path.join(content, route + '.md'), source]),
@@ -44,7 +46,7 @@ export function syncGuides() {
         }
 
         // Retire pages removed from the documentation map.
-        for (const directory of ['platform/guides', 'platform/reference']) {
+        for (const directory of ['platform/guides', 'platform/reference', 'platform/releases']) {
           const folder = path.join(content, directory)
           for (const name of await readdir(folder)) {
             const file = path.join(folder, name)
@@ -61,7 +63,7 @@ export function linkFromGuide({ base }) {
     const source = file.path && sources.get(path.resolve(file.path))
     if (!source) return
 
-    const repositoryLinks = []
+    const repositoryLinks = new Map()
     visit(tree, ['link', 'definition', 'image'], (node) => {
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
@@ -70,17 +72,19 @@ export function linkFromGuide({ base }) {
       if (route) {
         node.url = `${base}/${route}/${suffix}`
       } else {
-        const version = node.type === 'image' ? 'raw' : 'blob'
-        node.url = `${github}/${version}/main/${target}${suffix}`
-        repositoryLinks.push(target)
+        const links = repositoryLinks.get(target) ?? []
+        links.push({ node, suffix })
+        repositoryLinks.set(target, links)
       }
     })
 
-    await Promise.all([...new Set(repositoryLinks)].map(async (target) => {
-      try {
-        await access(path.join(repository, target))
-      } catch {
-        throw new Error(`Broken repository link in ${source}: ${target}`)
+    await Promise.all([...repositoryLinks].map(async ([target, links]) => {
+      const entry = await stat(path.join(repository, target)).catch((error) => {
+        throw new Error(`Broken repository link in ${source}: ${target}`, { cause: error })
+      })
+      for (const { node, suffix } of links) {
+        const view = entry.isDirectory() ? 'tree' : node.type === 'image' ? 'raw' : 'blob'
+        node.url = `${github}/${view}/main/${target}${suffix}`
       }
     }))
   }

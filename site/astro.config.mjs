@@ -45,14 +45,17 @@ export default defineConfig({
               ],
             },
             {
-              label: 'Developer reference',
+              label: 'Development and reference',
               collapsed: true,
               items: [
+                { label: 'Development guide', slug: 'platform/development' },
                 { label: 'Workflow contract v1', slug: 'platform/reference/workflow-contract' },
                 { label: 'Schemas and examples', slug: 'platform/reference/schemas' },
+                { label: 'JavaScript protocol mock', slug: 'platform/reference/protocol-mock' },
                 { label: 'Overloaded nodes', slug: 'platform/reference/unified-node' },
               ],
             },
+            { label: 'Changelog', slug: 'platform/releases/changelog' },
           ],
         },
         {

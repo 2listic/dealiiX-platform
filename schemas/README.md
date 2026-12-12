@@ -17,7 +17,7 @@ The following reference formats also cover native CORAL interchange and the refe
 | [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |                                                                                                                 | [page](reference/backend-settings.schema.md)          |
 | [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |                                                                                                                 | [page](reference/desktop/frontend-settings.schema.md) |
 
-CI checks each example against its schema. The [JavaScript mock in #291](https://github.com/2listic/dealiiX-platform/pull/291) exercises the service operations. The two-scope example illustrates the document format and requires a backend offering `example.coral`.
+CI checks each example against its schema. The [JavaScript protocol mock](../test_files/protocol-mock/README.md) exercises the service operations. The two-scope example illustrates the document format and requires a backend offering `example.coral`.
 
 ## Execution service
 
