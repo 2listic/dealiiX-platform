@@ -75,7 +75,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
-- Drag and resize workflow dashboard panels and save their layout with the workflow.
+- [#293](https://github.com/2listic/dealiiX-platform/pull/293) Drag and resize workflow dashboard panels and save their layout with the workflow.
 
 - [#290](https://github.com/2listic/dealiiX-platform/pull/290) Open a prepared workflow in the dashboard, change its exposed configuration inputs for one run and follow its status.
 
