@@ -1,0 +1,1200 @@
+{
+  "artifactJsonType": "APPLICATION",
+  "clientSchemaVersion": 2,
+  "serverSchemaVersion": 11,
+  "exportedApplication": {
+    "name": "dealiiX Workflow Dashboard",
+    "slug": "dealiix-workflow-dashboard",
+    "isPublic": false,
+    "pages": [
+      {
+        "id": "Workflow",
+        "isDefault": true
+      }
+    ],
+    "publishedPages": [
+      {
+        "id": "Workflow",
+        "isDefault": true
+      }
+    ],
+    "evaluationVersion": 2,
+    "applicationVersion": 2,
+    "unpublishedApplicationDetail": {
+      "appPositioning": {
+        "type": "FIXED"
+      }
+    },
+    "publishedApplicationDetail": {
+      "appPositioning": {
+        "type": "FIXED"
+      }
+    }
+  },
+  "pageList": [
+    {
+      "unpublishedPage": {
+        "name": "Workflow",
+        "slug": "workflow",
+        "layouts": [
+          {
+            "id": "Workflow",
+            "viewMode": false,
+            "validOnPageLoadActions": true,
+            "layoutOnLoadActions": [
+              [
+                {
+                  "id": "Workflow_GetWorkflow",
+                  "name": "GetWorkflow",
+                  "pluginType": "API",
+                  "jsonPathKeys": [],
+                  "timeoutInMillisecond": 15000
+                }
+              ]
+            ],
+            "dsl": {
+              "widgetId": "0",
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "version": 95,
+              "containerStyle": "none",
+              "backgroundColor": "#F5F7FB",
+              "parentRowSpace": 1,
+              "parentColumnSpace": 1,
+              "snapRows": 125,
+              "snapColumns": 64,
+              "topRow": 0,
+              "bottomRow": 690,
+              "leftColumn": 0,
+              "rightColumn": 1024,
+              "minHeight": 690,
+              "canExtend": true,
+              "detachFromLayout": true,
+              "dynamicBindingPathList": [],
+              "dynamicTriggerPathList": [],
+              "children": [
+                {
+                  "widgetId": "eyebrow",
+                  "widgetName": "Eyebrow",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 3,
+                  "bottomRow": 6,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "dealiiX Platform",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#464DB2",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "dashboardtitle",
+                  "widgetName": "DashboardTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 6,
+                  "bottomRow": 11,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Workflow dashboard",
+                  "fontSize": "HEADING1",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "workflowfile",
+                  "widgetName": "WorkflowFile",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 12,
+                  "bottomRow": 15,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "dashboard-mock.json",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#576B81",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "inputstitle",
+                  "widgetName": "InputsTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 18,
+                  "bottomRow": 22,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Run inputs",
+                  "fontSize": "HEADING2",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "message",
+                  "widgetName": "Message",
+                  "type": "INPUT_WIDGET_V2",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 23,
+                  "bottomRow": 30,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultText"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Message",
+                  "labelPosition": "Top",
+                  "inputType": "TEXT",
+                  "defaultText": "{{ GetWorkflow.data?.defaults?.message ?? '' }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "iterations",
+                  "widgetName": "Iterations",
+                  "type": "INPUT_WIDGET_V2",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 32,
+                  "bottomRow": 39,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultText"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Iterations",
+                  "labelPosition": "Top",
+                  "inputType": "NUMBER",
+                  "defaultText": "{{ String(GetWorkflow.data?.defaults?.iterations ?? '') }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "outcome",
+                  "widgetName": "Outcome",
+                  "type": "SELECT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 41,
+                  "bottomRow": 48,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "sourceData"
+                    },
+                    {
+                      "key": "defaultOptionValue"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "labelText": "Outcome",
+                  "labelPosition": "Top",
+                  "sourceData": "{{ (GetWorkflow.data?.outcomes ?? []).map(value => ({label: value, value})) }}",
+                  "optionLabel": "label",
+                  "optionValue": "value",
+                  "defaultOptionValue": "{{ GetWorkflow.data?.defaults?.outcome ?? '' }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "enabled",
+                  "widgetName": "Enabled",
+                  "type": "CHECKBOX_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 50,
+                  "bottomRow": 54,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultCheckedState"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Enabled",
+                  "defaultCheckedState": "{{ !!GetWorkflow.data?.defaults?.enabled }}"
+                },
+                {
+                  "widgetId": "startbutton",
+                  "widgetName": "StartButton",
+                  "type": "BUTTON_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 17,
+                  "topRow": 56,
+                  "bottomRow": 61,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "isDisabled"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [
+                    {
+                      "key": "onClick"
+                    }
+                  ],
+                  "text": "Start run",
+                  "buttonColor": "#464DB2",
+                  "buttonVariant": "PRIMARY",
+                  "isDisabled": "{{ !GetWorkflow.data?.defaults || !Iterations.isValid || !Outcome.selectedOptionValue || StartRun.isLoading }}",
+                  "onClick": "{{ StartRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                },
+                {
+                  "widgetId": "statustitle",
+                  "widgetName": "StatusTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 18,
+                  "bottomRow": 22,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Last dashboard run",
+                  "fontSize": "HEADING2",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "status",
+                  "widgetName": "Status",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 23,
+                  "bottomRow": 27,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.state || 'No run submitted' }}",
+                  "fontSize": "HEADING3",
+                  "textColor": "#464DB2",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "runid",
+                  "widgetName": "RunId",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 28,
+                  "bottomRow": 33,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ StartRun.data?.run_id || '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "progress",
+                  "widgetName": "Progress",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 34,
+                  "bottomRow": 38,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ StartRun.data?.run_id ? (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).finished + ' of ' + (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).total + ' stages finished' : '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "error",
+                  "widgetName": "Error",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 39,
+                  "bottomRow": 44,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.error || '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#9B2635",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "refreshbutton",
+                  "widgetName": "RefreshButton",
+                  "type": "BUTTON_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 55,
+                  "topRow": 46,
+                  "bottomRow": 51,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "isDisabled"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [
+                    {
+                      "key": "onClick"
+                    }
+                  ],
+                  "text": "Refresh status",
+                  "buttonColor": "#464DB2",
+                  "buttonVariant": "SECONDARY",
+                  "isDisabled": "{{ !StartRun.data?.run_id || ReadRun.isLoading }}",
+                  "onClick": "{{ ReadRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "publishedPage": {
+        "name": "Workflow",
+        "slug": "workflow",
+        "layouts": [
+          {
+            "id": "Workflow",
+            "viewMode": false,
+            "validOnPageLoadActions": true,
+            "layoutOnLoadActions": [
+              [
+                {
+                  "id": "Workflow_GetWorkflow",
+                  "name": "GetWorkflow",
+                  "pluginType": "API",
+                  "jsonPathKeys": [],
+                  "timeoutInMillisecond": 15000
+                }
+              ]
+            ],
+            "dsl": {
+              "widgetId": "0",
+              "widgetName": "MainContainer",
+              "type": "CANVAS_WIDGET",
+              "version": 95,
+              "containerStyle": "none",
+              "backgroundColor": "#F5F7FB",
+              "parentRowSpace": 1,
+              "parentColumnSpace": 1,
+              "snapRows": 125,
+              "snapColumns": 64,
+              "topRow": 0,
+              "bottomRow": 690,
+              "leftColumn": 0,
+              "rightColumn": 1024,
+              "minHeight": 690,
+              "canExtend": true,
+              "detachFromLayout": true,
+              "dynamicBindingPathList": [],
+              "dynamicTriggerPathList": [],
+              "children": [
+                {
+                  "widgetId": "eyebrow",
+                  "widgetName": "Eyebrow",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 3,
+                  "bottomRow": 6,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "dealiiX Platform",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#464DB2",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "dashboardtitle",
+                  "widgetName": "DashboardTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 6,
+                  "bottomRow": 11,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Workflow dashboard",
+                  "fontSize": "HEADING1",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "workflowfile",
+                  "widgetName": "WorkflowFile",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 47,
+                  "topRow": 12,
+                  "bottomRow": 15,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "dashboard-mock.json",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#576B81",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "inputstitle",
+                  "widgetName": "InputsTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 18,
+                  "bottomRow": 22,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Run inputs",
+                  "fontSize": "HEADING2",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "message",
+                  "widgetName": "Message",
+                  "type": "INPUT_WIDGET_V2",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 23,
+                  "bottomRow": 30,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultText"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Message",
+                  "labelPosition": "Top",
+                  "inputType": "TEXT",
+                  "defaultText": "{{ GetWorkflow.data?.defaults?.message ?? '' }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "iterations",
+                  "widgetName": "Iterations",
+                  "type": "INPUT_WIDGET_V2",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 32,
+                  "bottomRow": 39,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultText"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Iterations",
+                  "labelPosition": "Top",
+                  "inputType": "NUMBER",
+                  "defaultText": "{{ String(GetWorkflow.data?.defaults?.iterations ?? '') }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "outcome",
+                  "widgetName": "Outcome",
+                  "type": "SELECT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 41,
+                  "bottomRow": 48,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "sourceData"
+                    },
+                    {
+                      "key": "defaultOptionValue"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "labelText": "Outcome",
+                  "labelPosition": "Top",
+                  "sourceData": "{{ (GetWorkflow.data?.outcomes ?? []).map(value => ({label: value, value})) }}",
+                  "optionLabel": "label",
+                  "optionValue": "value",
+                  "defaultOptionValue": "{{ GetWorkflow.data?.defaults?.outcome ?? '' }}",
+                  "isRequired": true
+                },
+                {
+                  "widgetId": "enabled",
+                  "widgetName": "Enabled",
+                  "type": "CHECKBOX_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 34,
+                  "topRow": 50,
+                  "bottomRow": 54,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "defaultCheckedState"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "label": "Enabled",
+                  "defaultCheckedState": "{{ !!GetWorkflow.data?.defaults?.enabled }}"
+                },
+                {
+                  "widgetId": "startbutton",
+                  "widgetName": "StartButton",
+                  "type": "BUTTON_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 4,
+                  "rightColumn": 17,
+                  "topRow": 56,
+                  "bottomRow": 61,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "isDisabled"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [
+                    {
+                      "key": "onClick"
+                    }
+                  ],
+                  "text": "Start run",
+                  "buttonColor": "#464DB2",
+                  "buttonVariant": "PRIMARY",
+                  "isDisabled": "{{ !GetWorkflow.data?.defaults || !Iterations.isValid || !Outcome.selectedOptionValue || StartRun.isLoading }}",
+                  "onClick": "{{ StartRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                },
+                {
+                  "widgetId": "statustitle",
+                  "widgetName": "StatusTitle",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 18,
+                  "bottomRow": 22,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [],
+                  "dynamicTriggerPathList": [],
+                  "text": "Last dashboard run",
+                  "fontSize": "HEADING2",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "status",
+                  "widgetName": "Status",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 23,
+                  "bottomRow": 27,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.state || 'No run submitted' }}",
+                  "fontSize": "HEADING3",
+                  "textColor": "#464DB2",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "runid",
+                  "widgetName": "RunId",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 28,
+                  "bottomRow": 33,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ StartRun.data?.run_id || '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "progress",
+                  "widgetName": "Progress",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 34,
+                  "bottomRow": 38,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ StartRun.data?.run_id ? (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).finished + ' of ' + (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).total + ' stages finished' : '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#273B52",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "error",
+                  "widgetName": "Error",
+                  "type": "TEXT_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 61,
+                  "topRow": 39,
+                  "bottomRow": 44,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "text"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [],
+                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.error || '' }}",
+                  "fontSize": "PARAGRAPH",
+                  "textColor": "#9B2635",
+                  "textAlign": "LEFT",
+                  "overflow": "NONE"
+                },
+                {
+                  "widgetId": "refreshbutton",
+                  "widgetName": "RefreshButton",
+                  "type": "BUTTON_WIDGET",
+                  "version": 1,
+                  "parentId": "0",
+                  "parentRowSpace": 10,
+                  "parentColumnSpace": 16,
+                  "leftColumn": 39,
+                  "rightColumn": 55,
+                  "topRow": 46,
+                  "bottomRow": 51,
+                  "isVisible": true,
+                  "isLoading": false,
+                  "dynamicHeight": "FIXED",
+                  "dynamicBindingPathList": [
+                    {
+                      "key": "isDisabled"
+                    }
+                  ],
+                  "dynamicTriggerPathList": [
+                    {
+                      "key": "onClick"
+                    }
+                  ],
+                  "text": "Refresh status",
+                  "buttonColor": "#464DB2",
+                  "buttonVariant": "SECONDARY",
+                  "isDisabled": "{{ !StartRun.data?.run_id || ReadRun.isLoading }}",
+                  "onClick": "{{ ReadRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "actionList": [
+    {
+      "id": "Workflow_GetWorkflow",
+      "pluginType": "API",
+      "pluginId": "restapi-plugin",
+      "unpublishedAction": {
+        "name": "GetWorkflow",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/workflow",
+          "httpMethod": "GET",
+          "httpVersion": "HTTP11",
+          "headers": [],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "none"
+          }
+        },
+        "runBehaviour": "ON_PAGE_LOAD",
+        "userSetOnLoad": true,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [],
+        "jsonPathKeys": [],
+        "isValid": true
+      },
+      "publishedAction": {
+        "name": "GetWorkflow",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/workflow",
+          "httpMethod": "GET",
+          "httpVersion": "HTTP11",
+          "headers": [],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "none"
+          }
+        },
+        "runBehaviour": "ON_PAGE_LOAD",
+        "userSetOnLoad": true,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [],
+        "jsonPathKeys": [],
+        "isValid": true
+      }
+    },
+    {
+      "id": "Workflow_StartRun",
+      "pluginType": "API",
+      "pluginId": "restapi-plugin",
+      "unpublishedAction": {
+        "name": "StartRun",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/runs",
+          "httpMethod": "POST",
+          "httpVersion": "HTTP11",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "{{ JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }) }}",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "application/json"
+          }
+        },
+        "runBehaviour": "MANUAL",
+        "userSetOnLoad": false,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [
+          {
+            "key": "body"
+          }
+        ],
+        "jsonPathKeys": [
+          "JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue })"
+        ],
+        "isValid": true
+      },
+      "publishedAction": {
+        "name": "StartRun",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/runs",
+          "httpMethod": "POST",
+          "httpVersion": "HTTP11",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "{{ JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }) }}",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "application/json"
+          }
+        },
+        "runBehaviour": "MANUAL",
+        "userSetOnLoad": false,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [
+          {
+            "key": "body"
+          }
+        ],
+        "jsonPathKeys": [
+          "JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue })"
+        ],
+        "isValid": true
+      }
+    },
+    {
+      "id": "Workflow_ReadRun",
+      "pluginType": "API",
+      "pluginId": "restapi-plugin",
+      "unpublishedAction": {
+        "name": "ReadRun",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/runs/{{ StartRun.data.run_id }}",
+          "httpMethod": "GET",
+          "httpVersion": "HTTP11",
+          "headers": [],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "none"
+          }
+        },
+        "runBehaviour": "MANUAL",
+        "userSetOnLoad": false,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [
+          {
+            "key": "path"
+          }
+        ],
+        "jsonPathKeys": [
+          "StartRun.data.run_id"
+        ],
+        "isValid": true
+      },
+      "publishedAction": {
+        "name": "ReadRun",
+        "pageId": "Workflow",
+        "datasource": {
+          "name": "DEFAULT_REST_DATASOURCE",
+          "pluginId": "restapi-plugin",
+          "datasourceConfiguration": {
+            "url": "http://dashboard-api:17847"
+          },
+          "isValid": true
+        },
+        "actionConfiguration": {
+          "timeoutInMillisecond": 15000,
+          "paginationType": "NONE",
+          "path": "/runs/{{ StartRun.data.run_id }}",
+          "httpMethod": "GET",
+          "httpVersion": "HTTP11",
+          "headers": [],
+          "queryParameters": [],
+          "encodeParamsToggle": true,
+          "body": "",
+          "bodyFormData": [],
+          "pluginSpecifiedTemplates": [
+            {
+              "value": false
+            }
+          ],
+          "formData": {
+            "apiContentType": "none"
+          }
+        },
+        "runBehaviour": "MANUAL",
+        "userSetOnLoad": false,
+        "confirmBeforeExecute": false,
+        "dynamicBindingPathList": [
+          {
+            "key": "path"
+          }
+        ],
+        "jsonPathKeys": [
+          "StartRun.data.run_id"
+        ],
+        "isValid": true
+      }
+    }
+  ],
+  "datasourceList": [],
+  "actionCollectionList": [],
+  "customJSLibList": []
+}

@@ -1,0 +1,8 @@
+{
+  "name": "dealiix-appsmith-mock-datasource",
+  "private": true,
+  "dependencies": {
+    "ajv": "8.18.0",
+    "proper-lockfile": "4.1.2"
+  }
+}

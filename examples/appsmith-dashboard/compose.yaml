@@ -1,0 +1,24 @@
+services:
+  appsmith:
+    image: appsmith/appsmith-ce@sha256:2a15f4f9ade46a3da4882bc92b9c54f50d0899aeeae6e28164c2b3bee47975ce
+    ports:
+      - "127.0.0.1:17848:80"
+    environment:
+      APPSMITH_DISABLE_TELEMETRY: "true"
+    volumes:
+      - appsmith-data:/appsmith-stacks
+    depends_on:
+      - dashboard-api
+
+  dashboard-api:
+    build:
+      context: ../..
+      dockerfile: examples/appsmith-dashboard/Dockerfile
+    networks:
+      - default
+    read_only: true
+    tmpfs:
+      - /tmp
+
+volumes:
+  appsmith-data:
