@@ -1,3 +1,4 @@
+const executable = require('./executable.cjs')
 const { createHash, randomUUID } = require('node:crypto')
 const {
   existsSync,
@@ -103,13 +104,13 @@ function describe(configuration) {
   }
 }
 
-function queued(network, registry, resource, source_run_id) {
-  const plan = prepare(network, registry, resource)
+function queued(network, registry, resource, plan, source_run_id) {
   return {
     network,
     registry,
     resource,
     plan,
+    started: [],
     status: {
       run_id: 'run-' + randomUUID().replaceAll('-', ''),
       state: 'queued',
@@ -167,7 +168,55 @@ function authoredConfigurations(workflow, prefix = '') {
   return result
 }
 
-function advance(run) {
+// Exercise the optional consent handshake on canonical workflows. Only the
+// fixture knows which stages are unavailable. Clients see snapshot paths.
+function checkConsent(plan, paths, saved, request, header, resource) {
+  const excluded = new Set(plan.unavailable)
+  if (!excluded.size) {
+    if (request.accept_partial)
+      fail('invalid_consent', 'No partial execution was offered')
+    return
+  }
+  for (const id of excluded) {
+    if (!paths[id])
+      fail('unavailable', 'Partial execution requires a canonical workflow', id)
+    for (const child of plan.dependents[id] ?? []) {
+      if (plan.nodes[child].state !== 'skipped') excluded.add(child)
+    }
+  }
+  const unavailable = [...excluded].map((id) => paths[id])
+  const token = digest([
+    saved,
+    request.registry_digest,
+    header.registry_digest,
+    header.configuration_digest,
+    resource,
+    unavailable,
+  ])
+  if (request.accept_partial !== token)
+    throw Object.assign(
+      new Error('A solver is offline. Run the independent branches?'),
+      {
+        code: 'partial_execution_available',
+        partial: { token, unavailable },
+      }
+    )
+  for (const id of excluded) {
+    Object.assign(plan.nodes[id], {
+      state: 'failed',
+      outcome: 'excluded',
+      error: {
+        code: 'unavailable',
+        message: 'Excluded from partial execution',
+        qualified_id: id,
+        node_path: paths[id],
+      },
+    })
+  }
+  plan.work = plan.work.filter((id) => !excluded.has(id))
+}
+
+function advance(run, now) {
   const { status, plan } = run
   if (terminal.has(status.state)) return
   const setState = (id, state) => {
@@ -176,7 +225,8 @@ function advance(run) {
   }
   if (status.cancellation_requested) {
     for (const [id, node] of Object.entries(status.nodes))
-      if (!terminal.has(node.state)) setState(id, 'cancelled')
+      if (!terminal.has(node.state) && node.state !== 'skipped')
+        setState(id, 'cancelled')
     status.state = 'cancelled'
     delete status.scheduling
     return
@@ -184,19 +234,16 @@ function advance(run) {
   const active = plan.work.find((id) => status.nodes[id].state === 'running')
   if (active) {
     const configuration = plan.effective[active]
-    if (configuration.outcome?.value === 'missing_output') {
-      const qualified_id = plan.files[active]?.[0] ?? active
-      const error = {
-        code: 'missing_output',
-        message: 'Expected artifact was not produced',
-        qualified_id,
-      }
+    if (run.readyAt > now) return
+    const error = executable.failure(plan, active)
+    if (error) {
+      const { qualified_id } = error
       status.nodes[active] = { ...status.nodes[active], state: 'failed', error }
       status.error = error
       const propagate = (source) => {
         for (const child of plan.dependents[source] ?? []) {
           const node = status.nodes[child]
-          if (terminal.has(node.state)) continue
+          if (terminal.has(node.state) || node.state === 'skipped') continue
           const produced = plan.files[source]?.includes(child)
           if (child === qualified_id && produced) {
             Object.assign(node, { state: 'failed', error })
@@ -217,7 +264,22 @@ function advance(run) {
       }
       propagate(active)
     } else {
+      const input = plan.transfers?.[active]
+      if (input)
+        for (const file of plan.files[active] ?? [])
+          plan.contents[file] = plan.contents[input]
       setState(active, 'succeeded')
+      const node = status.nodes[active]
+      if (plan.executables?.[active]) {
+        node.output_value = plan.executables[active].duration
+        node.port_values = { Duration: node.output_value }
+      }
+      if (Object.hasOwn(plan.scales ?? {}, active)) {
+        const { source, factor, offset } = plan.scales[active]
+        node.input_value = status.nodes[source].output_value
+        node.output_value = factor * node.input_value + offset
+        node.port_values = { Result: node.output_value }
+      }
       if (
         status.source_run_id &&
         configuration.run_policy?.value === 'if_missing'
@@ -227,27 +289,32 @@ function advance(run) {
   }
   const next = plan.work.find((id) => status.nodes[id].state === 'queued')
   if (!next) {
-    status.state = status.error ? 'failed' : 'succeeded'
+    status.state =
+      status.error || plan.unavailable?.length ? 'failed' : 'succeeded'
     delete status.scheduling
   } else if (status.scheduling.state === 'draining') {
     status.scheduling.state = 'paused'
   } else if (status.scheduling.state !== 'paused') {
     status.scheduling.state = 'active'
     status.state = 'running'
-    if (!active) setState(next, 'running')
+    if (!active) {
+      setState(next, 'running')
+      ;(run.started ??= []).push(next)
+      run.readyAt = now + (plan.executables?.[next]?.wait ?? 0)
+    }
   }
 }
 
-const artifactContents = (plan, id) =>
-  Buffer.from((plan.effective[id].message?.value ?? 'fixture') + '\n')
+const artifactContents = (plan, file) =>
+  Buffer.from(plan.contents?.[file] ?? 'fixture\n')
 const artifactRevision = (contents) =>
   createHash('sha256').update(contents).digest('hex')
 
-function runOperation(run, request) {
+function runOperation(run, request, now) {
   const { status, plan } = run
   switch (request.operation) {
     case 'status':
-      advance(run)
+      advance(run, now())
       return status
     case 'pause':
     case 'resume': {
@@ -274,7 +341,7 @@ function runOperation(run, request) {
       let index = Number(match[1]),
         offset = Number(match[2])
       let budget = request.limit ?? 65536
-      const keys = [...plan.work].sort()
+      const keys = run.started ?? []
       if (request.cursor && index >= keys.length)
         fail('invalid_cursor', 'Invalid log cursor')
       const logs = {}
@@ -286,10 +353,12 @@ function runOperation(run, request) {
         const key = keys[index]
         const params = plan.effective[key]
         const bytes = Buffer.from(
-          params.message?.value ??
+          plan.executables?.[key]?.message ??
             params.Greeting?.value ??
             'Completed fixture step'
         )
+        if (offset > bytes.length || (bytes[offset] & 0xc0) === 0x80)
+          fail('invalid_cursor', 'Invalid byte offset in log cursor')
         let end = Math.min(offset + budget, bytes.length)
         // Start the next page at a UTF-8 character boundary.
         while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--
@@ -322,7 +391,7 @@ function runOperation(run, request) {
                   name,
                   media_type: outputMediaType(name),
                   artifact_revision: artifactRevision(
-                    artifactContents(plan, id)
+                    artifactContents(plan, file)
                   ),
                 }
               }),
@@ -336,7 +405,7 @@ function runOperation(run, request) {
       )
       if (!file || status.nodes[file].state !== 'succeeded')
         fail('unknown_output', 'Artifact is not available', qualified_id)
-      const contents = artifactContents(plan, qualified_id)
+      const contents = artifactContents(plan, file)
       const revision = artifactRevision(contents)
       if (request.artifact_revision && request.artifact_revision !== revision)
         fail(
@@ -524,7 +593,7 @@ function accessParameters(profilePath, header, request) {
   return { revision: next }
 }
 
-function dispatch(profilePath, request, useDefaults) {
+function dispatch(profilePath, request, useDefaults, now) {
   const profile =
     useDefaults && !existsSync(profilePath)
       ? { backend: identity, configuration: { Greeting: leaf('hello') } }
@@ -536,6 +605,8 @@ function dispatch(profilePath, request, useDefaults) {
     fail('invalid_configuration', 'Greeting is required')
   const registry = describe(profile.configuration)
   const header = registry.__backend
+  if (!header.operations.includes(request.operation))
+    fail('unsupported_operation', 'Operation not advertised by this profile')
   if (archiveOperations.includes(request.operation))
     return archive(profilePath, header, request)
   if (
@@ -564,7 +635,9 @@ function dispatch(profilePath, request, useDefaults) {
       const target = registry[request.target_type]
       if (target?.configuration_preview)
         return {
-          inherited_configuration: { message: target.configuration.message },
+          inherited_configuration: {
+            log_message: target.configuration.log_message,
+          },
           message: 'Greeting from the active mock profile',
         }
       const formats = target?.file_references
@@ -632,13 +705,10 @@ function dispatch(profilePath, request, useDefaults) {
       }
       if (request.configuration_digest !== header.configuration_digest)
         fail('stale_configuration', 'Reload settings before submitting')
-      if (request.accept_partial)
-        fail('invalid_consent', 'No partial execution was offered')
       const saved = request.network
       let paths = {}
       if (saved.registries) {
-        let decoded
-        decoded = openWorkflow(saved, registry)
+        const decoded = openWorkflow(saved, registry)
         request = { ...request, network: decoded.network }
         paths = decoded.paths
       }
@@ -647,8 +717,18 @@ function dispatch(profilePath, request, useDefaults) {
         request.registry_digest !== header.registry_digest
       )
         fail('stale_registry', 'Reload the registry before submitting')
+      const snapshot = resource()
+      let plan
+      try {
+        plan = prepare(request.network, registry, snapshot)
+      } catch (error) {
+        if (paths[error.qualified_id])
+          error.node_path = paths[error.qualified_id]
+        throw error
+      }
+      checkConsent(plan, paths, saved, request, header, snapshot)
       if (request.operation === 'submit') {
-        const run = queued(request.network, registry, resource())
+        const run = queued(request.network, registry, snapshot, plan)
         run.paths = paths
         run.document = saved
         for (const [k, v] of Object.entries(run.status.nodes))
@@ -675,8 +755,8 @@ function dispatch(profilePath, request, useDefaults) {
       return {
         valid: true,
         nodes: Object.fromEntries(
-          Object.entries(prepare(request.network, registry, resource()).nodes)
-            .filter(([, node]) => node.state === 'succeeded')
+          Object.entries(plan.nodes)
+            .filter(([, node]) => ['succeeded', 'skipped'].includes(node.state))
             .map(([key, node]) => [
               key,
               { ...node, ...(paths[key] && { node_path: paths[key] }) },
@@ -700,6 +780,7 @@ function dispatch(profilePath, request, useDefaults) {
       run.network,
       run.registry,
       run.resource,
+      prepare(run.network, run.registry, run.resource),
       run.status.run_id
     )
     replay.paths = run.paths
@@ -736,7 +817,7 @@ function dispatch(profilePath, request, useDefaults) {
     request = { ...request, qualified_id: key }
   }
   const previous = canonical(run.status)
-  const result = runOperation(run, request)
+  const result = runOperation(run, request, now)
   if (
     Object.keys(run.paths ?? {}).length &&
     ['logs', 'outputs'].includes(request.operation)
@@ -762,7 +843,7 @@ function dispatch(profilePath, request, useDefaults) {
   return result
 }
 
-async function exchange(profilePath) {
+async function exchange(profilePath, { now = Date.now } = {}) {
   const useDefaults = profilePath === undefined
   profilePath = useDefaults
     ? join(
@@ -806,12 +887,12 @@ async function exchange(profilePath) {
         retries: { retries: 50, minTimeout: 10, maxTimeout: 100 },
       })
       try {
-        response.result = dispatch(profilePath, request, useDefaults)
+        response.result = dispatch(profilePath, request, useDefaults, now)
       } finally {
         await release()
       }
     } else {
-      response.result = dispatch(profilePath, request, useDefaults)
+      response.result = dispatch(profilePath, request, useDefaults, now)
     }
     if (
       request.operation === 'describe' &&
@@ -844,6 +925,7 @@ async function exchange(profilePath) {
   } catch (error) {
     if (typeof error.code !== 'string') throw error
     response.error = { code: error.code, message: error.message }
+    if (error.partial) response.error.partial = error.partial
     if (error.qualified_id) response.error.qualified_id = error.qualified_id
     if (error.node_path) response.error.node_path = error.node_path
   }

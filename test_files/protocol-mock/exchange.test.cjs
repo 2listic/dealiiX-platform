@@ -1,73 +1,19 @@
 const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
-const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
-const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
-const { ajv, validator, schemaNames } = require('./schemas.cjs')
+const { validator, schemaNames } = require('./schemas.cjs')
 
-const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
-const write = (path, value) => writeFileSync(path, JSON.stringify(value))
-const coveredSchemas = new Set()
-const validates = (schema, document, fragment) => {
-  const validate = validator(schema, fragment)
-  assert.ok(validate(document), ajv.errorsText(validate.errors))
-  coveredSchemas.add(schema)
-}
-const success = new Set()
-
-function fixture(t) {
-  const directory = mkdtempSync(join(tmpdir(), 'dealiix-wire-'))
-  t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const profile = join(directory, 'backend.config.json')
-  write(profile, {
-    backend: { id: 'mock' },
-    configuration: {
-      Greeting: leaf('hello'),
-    },
-  })
-  const send = (request) => {
-    const child = spawnSync(
-      process.execPath,
-      [join(__dirname, 'backend.cjs'), '--configuration', profile, 'exchange'],
-      {
-        input: JSON.stringify(request),
-        encoding: 'utf8',
-        timeout: 5000,
-      }
-    )
-    assert.equal(child.error, undefined)
-    assert.equal(child.status, 0, child.stderr)
-    const response = JSON.parse(child.stdout)
-    validates('execution-service', response, '#/$defs/response')
-    if (response.operation) assert.equal(response.operation, request.operation)
-    if ('result' in response) {
-      validates('execution-service', request, '#/$defs/request')
-      success.add(response.operation)
-    }
-    return response
-  }
-  const call = (operation, args) => send({ version: 1, operation, ...args })
-  const result = (operation, args) => {
-    const response = call(operation, args)
-    assert.ok('result' in response, JSON.stringify(response))
-    return response.result
-  }
-  const rejection = (operation, args, code) => {
-    const response = call(operation, args)
-    assert.equal(response.error?.code, code, JSON.stringify(response))
-    return response.error
-  }
-  return { call, result, rejection, send, profile }
-}
-
-const revision = ({
-  __backend: { configuration_digest, registry_digest },
-}) => ({
-  configuration_digest,
-  registry_digest,
-})
+const {
+  fixture,
+  read,
+  write,
+  revision,
+  validates,
+  coveredSchemas,
+  success,
+} = require('./client.cjs')
 const edge = (source, source_output, target, target_input) => ({
   source,
   source_output,
@@ -235,9 +181,12 @@ function workflow() {
         },
         1: { type: 'mock::LocalFile' },
         2: {
-          type: 'mock::Stage',
-          configuration: { run_policy: leaf('if_missing') },
-          configuration_exposures: exposure('message', 'input'),
+          type: 'mock::Executable',
+          configuration: {
+            run_policy: leaf('if_missing'),
+            expected_inputs: leaf('{"input.dat":null}'),
+          },
+          configuration_exposures: exposure('log_message', 'input'),
         },
         3: {
           type: 'mock::RemoteFile',
@@ -254,7 +203,7 @@ function workflow() {
           source: 0,
           source_output: 0,
           target: 2,
-          target_handle: handle('input', 'message'),
+          target_handle: handle('input', 'log_message'),
         },
         1: edge(1, 0, 2, 1),
         2: edge(2, 1, 3, 0),
@@ -356,17 +305,17 @@ test('discovers registry capabilities, families, file ports and a scoped CORAL r
   assert.equal(registry.__backend.id, 'mock')
   assert.ok(registry.__backend.operations.includes('configure'))
   assert.equal(registry.__backend.configuration_file, true)
-  assert.ok(registry['mock::Stage'].configuration)
-  assert.equal(registry['mock::Stage'].configuration_exposable, true)
-  assert.equal(registry['mock::Stage'].overload_group, 'Solver family')
-  assert.equal(registry['mock::Stage'].palette_subsection, 'Local')
+  assert.ok(registry['mock::Executable'].configuration)
+  assert.equal(registry['mock::Executable'].configuration_exposable, true)
+  assert.equal(registry['mock::Executable'].overload_group, 'Solver family')
+  assert.equal(registry['mock::Executable'].palette_subsection, 'Local')
   assert.equal(registry['mock::Child'].palette_subsection, 'Remote')
   assert.equal(
     registry['mock::Child'].value.registry.__backend.plugin,
     'fixture'
   )
   assert.equal(registry['mock::GenericFile'].hidden, true)
-  assert.equal(registry['mock::Stage'].inputs.Files.max_connections, null)
+  assert.equal(registry['mock::Executable'].inputs.Files.max_connections, null)
   assert.deepEqual(registry['mock::Selection'].outputs.Choice.choices, [
     'hello',
     'goodbye',
@@ -414,7 +363,7 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
     {
       type: 'std::string',
       port: 'string',
-      name: 'message',
+      name: 'label',
       fallback: '',
       value: null,
       bound: '',
@@ -439,8 +388,10 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
           literals.map(({ type, value }, index) => [index, { type, value }])
         ),
         4: {
-          type: 'mock::Stage',
-          configuration: {},
+          type: 'mock::Executable',
+          configuration: {
+            log_message: leaf('{enabled}|{iterations}|{tolerance}|{label}'),
+          },
           configuration_exposures: {
             exposures: literals.map(
               ({ name, port }) => exposure(name, 'input', port).exposures[0]
@@ -467,12 +418,12 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
     assert.equal(run.nodes[id].state, 'succeeded')
   assert.equal(run.nodes[4].state, 'queued')
 
-  const snapshot = read(join(client.profile + '.runs', run.run_id + '.json'))
-  assert.deepEqual(snapshot.plan.work, ['4'])
-  for (const { name, bound } of literals)
-    assert.equal(snapshot.plan.effective[4][name].value, bound)
-  assert.equal(snapshot.network.workflow.nodes[1].value, '+007')
   assert.equal(complete(client, run.run_id).state, 'succeeded')
+  assert.equal(
+    client.result('logs', { run_id: run.run_id }).logs[4],
+    literals.map((item) => item.bound).join('|')
+  )
+  assert.equal(network.workflow.nodes[1].value, '+007')
 
   const wrongType = structuredClone(network)
   wrongType.workflow.nodes[4].configuration_exposures.exposures[0].type = 'int'
@@ -590,7 +541,10 @@ test('rejects invalid request shapes, nodes, ports, cycles and unavailable input
     client.rejection('validate', { network, ...rev }, code)
   }
   const network = workflow()
-  network.workflow.nodes[1].configuration = { path: leaf('missing.dat') }
+  network.workflow.nodes[1].configuration = {
+    path: leaf('any.dat'),
+    available: leaf('false'),
+  }
   assert.equal(
     client.rejection('submit', { network, ...rev }, 'missing_input')
       .qualified_id,
@@ -599,20 +553,14 @@ test('rejects invalid request shapes, nodes, ports, cycles and unavailable input
   network.workflow.nodes[1] = {
     type: 'mock::LocalFile',
     configuration: { path: leaf('input.dat') },
-    configuration_exposures: exposure('path', 'input'),
+    configuration_exposures: exposure('available', 'input', 'bool'),
   }
-  network.workflow.nodes[6] = {
-    type: 'mock::Selection',
-    configuration: {
-      options: leaf('input.dat|missing.dat'),
-      choice: leaf('missing.dat'),
-    },
-  }
+  network.workflow.nodes[6] = { type: 'bool', value: 'false' }
   network.workflow.edges[5] = {
     source: 6,
     source_output: 0,
     target: 1,
-    target_handle: handle('input', 'path'),
+    target_handle: handle('input', 'available'),
   }
   assert.equal(
     client.rejection('validate', { network, ...rev }, 'missing_input')
@@ -810,20 +758,27 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
       4: [{ name: 'copied.txt', media_type: 'text/plain' }],
     }
   )
+  assert.equal(files[2][0].artifact_revision, files[4][0].artifact_revision)
   const args = {
     run_id,
     qualified_id: '2',
     name: 'result.txt',
     artifact_revision: files[2][0].artifact_revision,
   }
-  // The test service stores fixture bytes as a string in its isolated run record.
-  const snapshotFile = join(client.profile + '.runs', run_id + '.json')
-  const original = read(snapshotFile)
-  const changed = structuredClone(original)
-  changed.plan.effective['2'].message.value += ' edited'
-  write(snapshotFile, changed)
-  client.rejection('artifact', { ...args, offset: 0 }, 'artifact_changed')
-  write(snapshotFile, original)
+  // The same name in another run can identify different bytes.
+  const changed = structuredClone(network)
+  changed.workflow.nodes[2].configuration.output_ports = leaf(
+    '{"result.txt":"edited"}'
+  )
+  const other = complete(
+    client,
+    client.result('submit', { network: changed, ...rev }).run_id
+  )
+  client.rejection(
+    'artifact',
+    { ...args, run_id: other.run_id, offset: 0 },
+    'artifact_changed'
+  )
   client.rejection(
     'artifact',
     { ...args, offset: 3, artifact_revision: 'stale' },
@@ -838,7 +793,20 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
     chunks.push(Buffer.from(piece.data, 'base64'))
     offset = piece.next_offset
   }
-  assert.equal(Buffer.concat(chunks).toString(), 'goodbye\n')
+  assert.deepEqual(Buffer.concat(chunks), Buffer.from('goodbye\n'))
+  const copy = []
+  offset = 0
+  do {
+    const chunk = client.result('artifact', {
+      ...args,
+      qualified_id: '4',
+      name: 'copied.txt',
+      offset,
+    })
+    copy.push(Buffer.from(chunk.data, 'base64'))
+    offset = chunk.next_offset
+  } while (offset !== null)
+  assert.deepEqual(Buffer.concat(copy), Buffer.concat(chunks))
   client.rejection(
     'artifact',
     { ...args, name: 'missing.txt', offset: 0 },
@@ -854,7 +822,7 @@ test('preflight rejects unsupported conditions before accepting the run', (t) =>
   const client = fixture(t)
   const rev = revision(client.result('describe'))
   const network = workflow()
-  network.workflow.nodes[2].run_when = {
+  network.workflow.nodes[4].run_when = {
     path: ['run_policy'],
     equals: 'always',
   }
@@ -887,15 +855,15 @@ test('discovers and previews an ordinary configurable stage', (t) => {
   const client = fixture(t)
   const registry = client.result('describe')
   assert.deepEqual(registry['mock::LocalFile'].path_source, { path: ['path'] })
-  assert.equal(registry['mock::Stage'].configuration_preview, true)
+  assert.equal(registry['mock::Executable'].configuration_preview, true)
   const args = {
     configuration_digest: registry.__backend.configuration_digest,
-    target_type: 'mock::Stage',
+    target_type: 'mock::Executable',
     connections: { inputs: {}, outputs: {} },
   }
   assert.deepEqual(client.result('resolve_files', args), {
     inherited_configuration: {
-      message: registry['mock::Stage'].configuration.message,
+      log_message: registry['mock::Executable'].configuration.log_message,
     },
     message: 'Greeting from the active mock profile',
   })
@@ -1044,7 +1012,10 @@ test('describe can stream verified node batches and advertises editable section 
     assert.ok(line.startsWith(prefix))
     const batch = JSON.parse(line.slice(prefix.length))
     validates('execution-service', batch, '#/$defs/registryProgress')
+    assert.equal(batch.backend.id, __backend.id)
     assert.equal(batch.completed, index)
+    assert.ok(batch.completed <= batch.total)
+    if (index === batches.length - 1) assert.equal(batch.completed, batch.total)
     Object.assign(merged, batch.nodes)
   }
   assert.deepEqual(merged, nodes)
@@ -1096,7 +1067,7 @@ test('edits a JSON parameter resource with revision protection', (t) => {
   client.rejection('write_parameters', replacement, 'parameter_conflict')
   client.rejection(
     'read_parameters',
-    { ...scope, target_type: 'mock::Stage' },
+    { ...scope, target_type: 'mock::Executable' },
     'unknown_parameter_target'
   )
 })

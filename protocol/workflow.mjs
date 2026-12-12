@@ -134,7 +134,7 @@ function namedInstanceEntries(entries, family, direction, location = {}) {
   return entries.map(({ port_id, name }) => ({ port_id, id: name }))
 }
 
-export function withInstanceFilePorts(definition, node) {
+export function withInstanceFilePorts(definition, node, location = {}) {
   let result = definition
   for (const [direction, field] of [
     ['inputs', 'file_inputs'],
@@ -148,7 +148,8 @@ export function withInstanceFilePorts(definition, node) {
     if (!family)
       error(
         `Unsupported instance ${direction} on ${definition.type}`,
-        'incompatible_port'
+        'incompatible_port',
+        location
       )
     const replaced = new Set(family.replace ?? [])
     // Discovery may already expose the backend's required path entries.
@@ -182,12 +183,14 @@ export function withInstanceFilePorts(definition, node) {
       )
         error(
           `Reserved instance port ID on ${definition.type}: ${id}`,
-          'incompatible_port'
+          'incompatible_port',
+          location
         )
       if (ids.has(id) || (family.binding !== 'name' && names.has(name)))
         error(
           `Duplicate instance ${side} port on ${definition.type}: ${id} (${name})`,
-          'incompatible_port'
+          'incompatible_port',
+          location
         )
       ids.add(id)
       names.add(name)
@@ -607,26 +610,30 @@ export function saveWorkflow(network, registry) {
         }))
         delete saved[field]
       }
-      const configuration = { ...current.configuration, ...node.configuration }
+      const configuration = { ...node.configuration }
       const primitive = primitiveTemplate(
         node.type,
-        configuration,
+        { ...current.configuration, ...configuration },
         current.scalar
       )
       if (
         (!primitive || !node.parameter_bindings) &&
-        (node.configuration ?? current.configuration)
+        (node.configuration || (primitive && node.value != null))
       ) {
-        if (primitive && !node.configuration?.value && node.value != null) {
-          configuration.value = {
-            ...configuration.value,
-            value: String(node.value),
-          }
+        if (primitive) {
+          configuration.output_value ??= current.configuration?.output_value
+          if (!configuration.value && node.value != null)
+            configuration.value = {
+              ...current.configuration?.value,
+              value: String(node.value),
+            }
         }
         saved.configuration = parameterValues(
           configuration,
           previous?.configuration
         )
+      } else if (node.configuration_exposures) {
+        saved.configuration = {}
       }
       if (node.stable_id !== undefined) saved.id = node.stable_id
       if (child) {
@@ -717,9 +724,10 @@ export function openWorkflow(document, registry, editor = false) {
   )
     error('Unsupported required feature', 'unsupported_feature')
   const paths = Object.create(null)
-  function open(graph, scope, definitions, prefix, parent) {
+  function open(graph, scope, definitions, prefix, parent, group) {
     const savedTypes = document.registries[scope]
-    if (!savedTypes) error('Missing registry scope: ' + scope)
+    if (!has(document.registries, scope))
+      error('Missing registry scope: ' + scope)
     const ids = identities(graph.nodes)
     const interfaces = Object.create(null)
     const nodes = mapValues(graph.nodes, (saved, key) => {
@@ -727,6 +735,23 @@ export function openWorkflow(document, registry, editor = false) {
       const qid = prefix + key
       paths[qid] = [...parent, id]
       const type = saved.type ?? 'coral::Network'
+      const location = { qualified_id: qid, node_path: paths[qid] }
+      if (
+        saved.kind !== 'group' &&
+        (!has(definitions, type) || type.startsWith('__'))
+      )
+        error('Unknown type: ' + type, 'unknown_node', location)
+      if (
+        !editor &&
+        saved.kind !== 'group' &&
+        (saved.kind === 'delegated') !==
+          Boolean(definitions[type].value?.registry)
+      )
+        error(
+          'Node kind does not match the child registry of ' + type,
+          'invalid_network',
+          location
+        )
       let fileShape =
         'file_inputs' in saved
           ? { file_inputs: saved.file_inputs }
@@ -740,17 +765,17 @@ export function openWorkflow(document, registry, editor = false) {
       )) {
         if (!entries.length) continue
         const family = definitions[type]?.dynamic_ports?.[direction]
-        if (saved[`file_${direction}`])
+        if (saved[`file_${direction}`]?.length)
           error(
             `Duplicate instance ${direction} on ${type}`,
             'incompatible_port',
-            { qualified_id: qid }
+            location
           )
         fileShape[`file_${direction}`] = namedInstanceEntries(
           entries,
           family,
           direction,
-          { qualified_id: qid }
+          location
         )
       }
       for (const direction of ['inputs', 'outputs']) {
@@ -758,7 +783,11 @@ export function openWorkflow(document, registry, editor = false) {
         const family = definitions[type]?.dynamic_ports?.[direction]
         const field = `file_${direction}`
         if (
-          (saved[field]?.length && family?.binding === 'name') ||
+          saved[field]?.some(
+            (entry) =>
+              family?.binding !==
+              (typeof entry === 'string' || 'path' in entry ? 'path' : 'alias')
+          ) ||
           (fileShape[field]?.length &&
             recorded &&
             (recorded.type !== family?.type ||
@@ -767,22 +796,26 @@ export function openWorkflow(document, registry, editor = false) {
           error(
             `Incompatible instance ${direction} on ${type}`,
             'incompatible_port',
-            { qualified_id: qid }
+            location
           )
       }
       const live =
         saved.kind === 'group'
           ? { type }
-          : definitionFor(definitions, { type, ...fileShape })
+          : withInstanceFilePorts(definitions[type], fileShape, location)
       const def =
         saved.kind === 'group' ? { ...live, ...saved.interface } : live
       if (saved.kind !== 'group' && !has(savedTypes, type))
-        error('Missing saved signature: ' + type)
-      if (!editor && def.selection_source && saved.configuration)
+        error('Missing saved signature: ' + type, 'invalid_network', location)
+      if (
+        !editor &&
+        def.selection_source &&
+        (saved.configuration || !saved.choices)
+      )
         error(
           'Selection literals store choices and value on the instance',
           'invalid_parameters',
-          { qualified_id: qid }
+          location
         )
       interfaces[key] = def
       const node = { type, ...pick(saved, instanceFields), ...fileShape }
@@ -797,6 +830,8 @@ export function openWorkflow(document, registry, editor = false) {
             if (entries.length) delete node[`file_${direction}`]
         }
       }
+      if (!editor && saved.configuration_exposures && !saved.configuration)
+        node.configuration = {}
       if (saved.configuration)
         node.configuration = parameterTree(
           saved.configuration,
@@ -826,7 +861,8 @@ export function openWorkflow(document, registry, editor = false) {
                   live.value?.registry)
               : definitions,
             qid + '_',
-            paths[qid]
+            paths[qid],
+            nested ? undefined : saved
           ),
         }
         if (!nested) {
@@ -871,6 +907,38 @@ export function openWorkflow(document, registry, editor = false) {
       }
       return node
     })
+    function checkedPort(endpoint, direction, key) {
+      const definition = interfaces[key]
+      const port = endpoint.port
+      const current = ports(definition, direction)
+      const node = graph.nodes[key]
+      const instance =
+        node[`file_${direction}`] ?? node.instance_ports?.[direction]
+      const saved = instance?.some(
+        (entry, i) => instancePortId(entry, direction, i) === port
+      )
+        ? current.get(port)
+        : savedTypes[definition.type]?.[direction]?.[port]
+      const live = current.get(port)
+      if (!saved || !live || saved.type !== live.type)
+        error(
+          'Incompatible port: ' + endpoint.node + ' / ' + port,
+          'incompatible_port',
+          { qualified_id: prefix + key, node_path: paths[prefix + key] }
+        )
+      return [...current.keys()].indexOf(port)
+    }
+    for (const [, direction] of sides) {
+      for (const endpoint of Object.values(group?.[direction] ?? {})) {
+        const key = ids.get(endpoint.node)
+        if (
+          key !== undefined &&
+          graph.nodes[key].kind !== 'group' &&
+          !endpoint.port.startsWith('parameter-' + direction.slice(0, -1) + '-')
+        )
+          checkedPort(endpoint, direction, key)
+      }
+    }
     const groupUses = new Map()
     const edges = mapValues(graph.edges, (edge) => {
       const decoded = {}
@@ -899,20 +967,7 @@ export function openWorkflow(document, registry, editor = false) {
           decoded[index] = position
           continue
         }
-        const current = ports(definition, direction)
-        const saved = (
-          graph.nodes[key][`file_${direction}`] ??
-          graph.nodes[key].instance_ports?.[direction]
-        )?.some((entry, i) => instancePortId(entry, direction, i) === port)
-          ? current.get(port)
-          : savedTypes[definition.type]?.[direction]?.[port]
-        if (!saved || saved.type !== current.get(port)?.type)
-          error(
-            'Incompatible port: ' + endpoint.node + ' / ' + port,
-            'incompatible_port',
-            { qualified_id: prefix + key, node_path: paths[prefix + key] }
-          )
-        decoded[index] = [...current.keys()].indexOf(port)
+        decoded[index] = checkedPort(endpoint, direction, key)
       }
       return decoded
     })

@@ -1,3 +1,4 @@
+const executable = require('./executable.cjs')
 const { validator } = require('./schemas.cjs')
 
 const isFile = (type) =>
@@ -44,6 +45,10 @@ function parameter(tree, path) {
 
 function selectionChoices(template, values, path) {
   const declaration = parameter(template, path)
+  if (declaration?.editor)
+    return declaration.editor.kind === 'selection'
+      ? declaration.editor.choices
+      : undefined
   if (declaration?.selection_options) {
     const parent = parameter(values, path.slice(0, -1))
     return parent?.[declaration.selection_options]?.value
@@ -212,6 +217,11 @@ function prepare(network, registry, resource) {
   const dependents = {}
   const files = {}
   const effective = {}
+  const executables = {}
+  const contents = {}
+  const transfers = {}
+  const scales = {}
+  const unavailable = []
   const fileInputs = new Map()
   const walk = (graph, definitions, prefix = '') => {
     checkIdentity(graph.backend, definitions.__backend)
@@ -240,7 +250,19 @@ function prepare(network, registry, resource) {
       const definition = interfaces[key]
       if (!definition?.arguments)
         fail('unknown_node', 'Unknown type: ' + item.type, qualified_id)
-      if (item.run_when !== undefined)
+      for (const side of ['inputs', 'outputs']) {
+        if (definition.dynamic_ports?.[side]?.binding !== 'path') continue
+        for (const entry of item['file_' + side] ?? []) {
+          const path = typeof entry === 'string' ? entry : entry.path
+          if (!path || path.startsWith('/') || path.split('/').includes('..'))
+            fail(
+              'incompatible_port',
+              'Expected a relative fixture file path',
+              qualified_id
+            )
+        }
+      }
+      if (item.run_when !== undefined && !definition.supports_run_when)
         fail(
           'unsupported_feature',
           'This node does not support run_when',
@@ -263,6 +285,16 @@ function prepare(network, registry, resource) {
       parameters[key] = {
         ...structuredClone(definition.configuration ?? {}),
         ...structuredClone(item.configuration ?? {}),
+      }
+      for (const { path } of item.configuration_exposures?.exposures ?? []) {
+        if (
+          typeof parameter(definition.configuration, path)?.value !== 'string'
+        )
+          fail(
+            'invalid_parameters',
+            'Unknown configuration exposure',
+            qualified_id
+          )
       }
       if (item.choices && !definition.selection_source)
         fail(
@@ -365,6 +397,8 @@ function prepare(network, registry, resource) {
       }
     }
 
+    // Resolve static configuration before scheduling. A producer can read the
+    // configured destination of a file whose contents it will later supply.
     const usedInputs = new Set()
     for (const key of order(keys, bindings)) {
       const item = graphNodes[key]
@@ -454,22 +488,90 @@ function prepare(network, registry, resource) {
         (!produced && file) ||
         item.type === 'mock::Selection' ||
         Object.hasOwn(literals, key)
-      if (file && !produced && parameters[key].path.value === 'missing.dat')
+      const condition = item.run_when
+      let outcome
+      if (condition) {
+        const value = parameter(parameters[key], condition.path)?.value
+        if (
+          typeof parameter(interfaces[key].configuration, condition.path)
+            ?.value !== 'string' ||
+          typeof value !== 'string'
+        )
+          fail('invalid_parameters', 'Unknown run_when path', qualified_id)
+        if (value !== condition.equals) outcome = 'condition_false'
+      }
+      if (
+        !outcome &&
+        runtime.some(
+          (e) =>
+            String(e.target) === key &&
+            nodes[prefix + e.source].state === 'skipped'
+        )
+      )
+        outcome = 'dependency_skipped'
+      if (file && !parameters[key].path?.value)
+        fail('invalid_parameters', 'Missing file path', qualified_id)
+      if (file && !produced && parameters[key].available?.value === 'false')
         fail('missing_input', 'Required file is missing', qualified_id)
       nodes[qualified_id] = {
         qualified_id,
-        state: checked ? 'succeeded' : 'queued',
+        state: outcome ? 'skipped' : checked ? 'succeeded' : 'queued',
+        ...(outcome && { outcome }),
       }
       effective[qualified_id] = parameters[key]
+      if (['mock::Executable', 'mock::Stage'].includes(item.type)) {
+        const spec = executable.settings(
+          parameters[key],
+          interfaces[key].configuration,
+          fail,
+          qualified_id
+        )
+        executables[qualified_id] = spec
+        if (!outcome && spec.outcome === 'unavailable')
+          unavailable.push(qualified_id)
+      }
+      if (item.type === 'mock::Transfer') {
+        const source = runtime.find((e) => String(e.target) === key)
+        if (source) transfers[qualified_id] = prefix + source.source
+      }
+      if (item.type === 'mock::Scale') {
+        const input = runtime.find((e) => String(e.target) === key)
+        if (
+          !input ||
+          !interfaces[input.source].arguments[
+            interfaces[input.source].outputs[input.source_output]
+          ]?.runtime_value
+        )
+          fail('invalid_edge', 'Scale needs a runtime source', qualified_id)
+        const factor = Number(parameters[key].factor.value)
+        const offset = Number(parameters[key].offset.value)
+        if (!Number.isFinite(factor) || !Number.isFinite(offset))
+          fail(
+            'invalid_parameters',
+            'Expected a numeric factor and offset',
+            qualified_id
+          )
+        scales[qualified_id] = { source: prefix + input.source, factor, offset }
+      }
       if (file) {
         if (produced) {
           const writer = runtime.find(
             ({ target }) => String(target) === key
           ).source
           const list = (files[prefix + writer] ??= [])
+          if (
+            list.some(
+              (id) => effective[id].path.value === parameters[key].path.value
+            )
+          )
+            fail(
+              'invalid_parameters',
+              'Ambiguous output name for producer',
+              prefix + writer
+            )
           list.push(qualified_id)
-        }
-      } else if (!checked) {
+        } else contents[qualified_id] = parameters[key].contents.value
+      } else if (!outcome && !checked) {
         work.push(qualified_id)
       }
       if (item.node_type === 'network') {
@@ -478,11 +580,50 @@ function prepare(network, registry, resource) {
         walk(item.value, child, qualified_id + '_')
       }
     }
+    const connectionsByStage = new Map()
+    for (const edge of runtime) {
+      for (const [side, field, peer, index] of [
+        ['source', 'outputs', 'target', 'source_output'],
+        ['target', 'inputs', 'source', 'target_input'],
+      ]) {
+        const id = prefix + edge[side]
+        if (!executables[id] || !isFile(graphNodes[edge[peer]].type)) continue
+        const def = interfaces[edge[side]]
+        const port = def.arguments[def[field][edge[index]]].port_id
+        const connections = connectionsByStage.get(id) ?? {
+          inputs: [],
+          outputs: [],
+        }
+        connections[field].push({ port, file: prefix + edge[peer] })
+        connectionsByStage.set(id, connections)
+      }
+    }
+    for (const key of keys) {
+      const id = prefix + key
+      if (executables[id])
+        executable.connect(
+          { executables, effective, contents },
+          id,
+          connectionsByStage.get(id) ?? { inputs: [], outputs: [] },
+          fail
+        )
+    }
   }
   if (!validator('network')(network))
     fail('invalid_network', 'Invalid saved workflow')
   walk(network, registry)
-  return { nodes, work, files, effective, dependents }
+  return {
+    nodes,
+    work,
+    files,
+    effective,
+    dependents,
+    executables,
+    contents,
+    transfers,
+    scales,
+    unavailable,
+  }
 }
 
 module.exports = { fail, checkIdentity, prepare }

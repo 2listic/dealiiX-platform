@@ -62,9 +62,63 @@ const file = (type) =>
     inputs: [0],
     outputs: [1],
     configuration_exposable: true,
-    configuration: { path: leaf('input.dat') },
+    configuration: {
+      path: leaf('input.dat'),
+      available: leaf('true', '[Bool]'),
+      contents: leaf(''),
+    },
     path_source: { path: ['path'] },
   })
+
+function executable(type, greeting, measurement = false) {
+  const pathFamily = (label, replace) => ({
+    type: artifact,
+    label,
+    binding: 'path',
+    min_connections: 1,
+    max_connections: 1,
+    replace: [replace],
+  })
+  return node(type, {
+    display_name: measurement ? 'Measurement stage' : 'Mock executable',
+    configuration_preview: true,
+    configuration_exposable: true,
+    supports_run_when: true,
+    class_name: 'Solver',
+    overload_group: 'Solver family',
+    variant_name: measurement ? 'Measurement' : 'Local',
+    palette_section: 'Mock',
+    palette_subsection: 'Local',
+    arguments: [
+      { ...argument('After', dependency, 'input'), max_connections: null },
+      argument('Completed', dependency, 'output'),
+      { ...argument('Files', artifact, 'input'), max_connections: null },
+      argument('Artifacts', artifact, 'output'),
+      { ...argument('Duration', 'double', 'output'), runtime_value: true },
+    ],
+    inputs: [0, 2],
+    outputs: [1, 3, 4],
+    dynamic_ports: measurement
+      ? {
+          inputs: { type: 'double', label: 'Measurement', binding: 'name' },
+          outputs: {
+            type: artifact,
+            label: 'Artifact',
+            binding: 'alias',
+            replace: ['Artifacts'],
+          },
+        }
+      : {
+          inputs: pathFamily('Source', 'Files'),
+          outputs: pathFamily('Result', 'Artifacts'),
+        },
+    configuration: require('./executable.cjs').template(
+      greeting,
+      // Preserve the field exposed by saved mock::Stage workflows.
+      measurement ? 'message' : 'log_message'
+    ),
+  })
+}
 
 function definitions(configuration) {
   return {
@@ -113,42 +167,25 @@ function definitions(configuration) {
       inputs: [0],
       outputs: [1],
     }),
-    'mock::Stage': node('mock::Stage', {
-      display_name: 'Stage',
-      configuration_preview: true,
-      dynamic_ports: {
-        inputs: { type: 'double', label: 'Measurement', binding: 'name' },
-        outputs: {
-          type: artifact,
-          label: 'Artifact',
-          binding: 'alias',
-          replace: ['Artifacts'],
-        },
-      },
-      class_name: 'Solver',
-      overload_group: 'Solver family',
-      variant_name: 'Local',
-      palette_section: 'Mock',
-      palette_subsection: 'Local',
-      arguments: [
-        { ...argument('After', dependency, 'input'), max_connections: null },
-        argument('Completed', dependency, 'output'),
-        { ...argument('Files', artifact, 'input'), max_connections: null },
-        argument('Artifacts', artifact, 'output'),
-      ],
-      inputs: [0, 2],
-      outputs: [1, 3],
+    'mock::Scale': node('mock::Scale', {
       configuration: {
-        message: configuration.Greeting,
-        enabled: leaf('false', '[Bool]'),
-        exclusive: leaf('false', '[Bool]'),
-        iterations: leaf('0', '[Integer]'),
-        tolerance: leaf('0', '[Double]'),
-        outcome: leaf('success', '[Selection success|missing_output ]'),
-        run_policy: leaf('always', '[Selection always|if_missing ]'),
+        factor: leaf('2', '[Double]'),
+        offset: leaf('0', '[Double]'),
       },
       configuration_exposable: true,
+      arguments: [
+        {
+          ...argument('Sample', 'double', 'input'),
+          runtime_input: true,
+          min_connections: 1,
+        },
+        { ...argument('Result', 'double', 'output'), runtime_value: true },
+      ],
+      inputs: [0],
+      outputs: [1],
     }),
+    'mock::Executable': executable('mock::Executable', configuration.Greeting),
+    'mock::Stage': executable('mock::Stage', configuration.Greeting, true),
     'mock::Child': node('mock::Child', {
       node_type: 'network',
       display_name: 'CORAL',
