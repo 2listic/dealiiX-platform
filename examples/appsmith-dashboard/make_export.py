@@ -80,7 +80,7 @@ def action(name, method, path, *, load=False, body=""):
             "formData": {"apiContentType": "application/json" if body else "none"},
         },
         "runBehaviour": "ON_PAGE_LOAD" if load else "MANUAL",
-        "userSetOnLoad": load,
+        "userSetOnLoad": True,
         "confirmBeforeExecute": False,
         "dynamicBindingPathList": bindings,
         "jsonPathKeys": expressions,
@@ -97,7 +97,7 @@ def action(name, method, path, *, load=False, body=""):
 
 def export():
     draft = "{ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }"
-    active_run = "(ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)"
+    active_run = "appsmith.store.dashboardRun"
     widgets = [
         text("Eyebrow", "dealiiX Platform", (4, 3, 43, 3), color="#464DB2"),
         text("DashboardTitle", "Workflow dashboard", (4, 6, 43, 5), size="HEADING1"),
@@ -156,7 +156,9 @@ def export():
             buttonColor="#464DB2",
             buttonVariant="PRIMARY",
             isDisabled="{{ !GetWorkflow.data?.defaults || !Iterations.isValid || !Outcome.selectedOptionValue || StartRun.isLoading }}",
-            onClick="{{ StartRun.run().catch(error => showAlert(error.message, 'error')) }}",
+            onClick="{{ StartRun.run("
+            + draft
+            + ").then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}",
         ),
         text("StatusTitle", "Last dashboard run", (39, 18, 22, 4), size="HEADING2"),
         text(
@@ -168,11 +170,14 @@ def export():
             dynamic=True,
         ),
         text(
-            "RunId", "{{ StartRun.data?.run_id || '' }}", (39, 28, 22, 5), dynamic=True
+            "RunId",
+            "{{ appsmith.store.dashboardRun?.run_id || '' }}",
+            (39, 28, 22, 5),
+            dynamic=True,
         ),
         text(
             "Progress",
-            "{{ StartRun.data?.run_id ? "
+            "{{ appsmith.store.dashboardRun?.run_id ? "
             + active_run
             + ".finished + ' of ' + "
             + active_run
@@ -196,8 +201,8 @@ def export():
             text="Refresh status",
             buttonColor="#464DB2",
             buttonVariant="SECONDARY",
-            isDisabled="{{ !StartRun.data?.run_id || ReadRun.isLoading }}",
-            onClick="{{ ReadRun.run().catch(error => showAlert(error.message, 'error')) }}",
+            isDisabled="{{ !appsmith.store.dashboardRun?.run_id || ReadRun.isLoading }}",
+            onClick="{{ ReadRun.run({ runId: appsmith.store.dashboardRun.run_id }).then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}",
         ),
     ]
     layout = {
@@ -260,9 +265,9 @@ def export():
         "actionList": [
             action("GetWorkflow", "GET", "/workflow", load=True),
             action(
-                "StartRun", "POST", "/runs", body="{{ JSON.stringify(" + draft + ") }}"
+                "StartRun", "POST", "/runs", body="{{ JSON.stringify(this.params) }}"
             ),
-            action("ReadRun", "GET", "/runs/{{ StartRun.data.run_id }}"),
+            action("ReadRun", "GET", "/runs/{{ this.params.runId }}"),
         ],
         "datasourceList": [],
         "actionCollectionList": [],

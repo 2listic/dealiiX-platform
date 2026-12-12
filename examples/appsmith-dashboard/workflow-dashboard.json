@@ -304,7 +304,7 @@
                   "buttonColor": "#464DB2",
                   "buttonVariant": "PRIMARY",
                   "isDisabled": "{{ !GetWorkflow.data?.defaults || !Iterations.isValid || !Outcome.selectedOptionValue || StartRun.isLoading }}",
-                  "onClick": "{{ StartRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                  "onClick": "{{ StartRun.run({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }).then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}"
                 },
                 {
                   "widgetId": "statustitle",
@@ -350,7 +350,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.state || 'No run submitted' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.state || 'No run submitted' }}",
                   "fontSize": "HEADING3",
                   "textColor": "#464DB2",
                   "textAlign": "LEFT",
@@ -377,7 +377,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ StartRun.data?.run_id || '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.run_id || '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#273B52",
                   "textAlign": "LEFT",
@@ -404,7 +404,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ StartRun.data?.run_id ? (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).finished + ' of ' + (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).total + ' stages finished' : '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.run_id ? appsmith.store.dashboardRun.finished + ' of ' + appsmith.store.dashboardRun.total + ' stages finished' : '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#273B52",
                   "textAlign": "LEFT",
@@ -431,7 +431,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.error || '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.error || '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#9B2635",
                   "textAlign": "LEFT",
@@ -465,8 +465,8 @@
                   "text": "Refresh status",
                   "buttonColor": "#464DB2",
                   "buttonVariant": "SECONDARY",
-                  "isDisabled": "{{ !StartRun.data?.run_id || ReadRun.isLoading }}",
-                  "onClick": "{{ ReadRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                  "isDisabled": "{{ !appsmith.store.dashboardRun?.run_id || ReadRun.isLoading }}",
+                  "onClick": "{{ ReadRun.run({ runId: appsmith.store.dashboardRun.run_id }).then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}"
                 }
               ]
             }
@@ -744,7 +744,7 @@
                   "buttonColor": "#464DB2",
                   "buttonVariant": "PRIMARY",
                   "isDisabled": "{{ !GetWorkflow.data?.defaults || !Iterations.isValid || !Outcome.selectedOptionValue || StartRun.isLoading }}",
-                  "onClick": "{{ StartRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                  "onClick": "{{ StartRun.run({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }).then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}"
                 },
                 {
                   "widgetId": "statustitle",
@@ -790,7 +790,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.state || 'No run submitted' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.state || 'No run submitted' }}",
                   "fontSize": "HEADING3",
                   "textColor": "#464DB2",
                   "textAlign": "LEFT",
@@ -817,7 +817,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ StartRun.data?.run_id || '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.run_id || '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#273B52",
                   "textAlign": "LEFT",
@@ -844,7 +844,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ StartRun.data?.run_id ? (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).finished + ' of ' + (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data).total + ' stages finished' : '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.run_id ? appsmith.store.dashboardRun.finished + ' of ' + appsmith.store.dashboardRun.total + ' stages finished' : '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#273B52",
                   "textAlign": "LEFT",
@@ -871,7 +871,7 @@
                     }
                   ],
                   "dynamicTriggerPathList": [],
-                  "text": "{{ (ReadRun.data?.run_id === StartRun.data?.run_id ? ReadRun.data : StartRun.data)?.error || '' }}",
+                  "text": "{{ appsmith.store.dashboardRun?.error || '' }}",
                   "fontSize": "PARAGRAPH",
                   "textColor": "#9B2635",
                   "textAlign": "LEFT",
@@ -905,8 +905,8 @@
                   "text": "Refresh status",
                   "buttonColor": "#464DB2",
                   "buttonVariant": "SECONDARY",
-                  "isDisabled": "{{ !StartRun.data?.run_id || ReadRun.isLoading }}",
-                  "onClick": "{{ ReadRun.run().catch(error => showAlert(error.message, 'error')) }}"
+                  "isDisabled": "{{ !appsmith.store.dashboardRun?.run_id || ReadRun.isLoading }}",
+                  "onClick": "{{ ReadRun.run({ runId: appsmith.store.dashboardRun.run_id }).then(run => storeValue('dashboardRun', run, false)).catch(error => showAlert(error.message, 'error')) }}"
                 }
               ]
             }
@@ -1026,7 +1026,7 @@
           ],
           "queryParameters": [],
           "encodeParamsToggle": true,
-          "body": "{{ JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }) }}",
+          "body": "{{ JSON.stringify(this.params) }}",
           "bodyFormData": [],
           "pluginSpecifiedTemplates": [
             {
@@ -1038,7 +1038,7 @@
           }
         },
         "runBehaviour": "MANUAL",
-        "userSetOnLoad": false,
+        "userSetOnLoad": true,
         "confirmBeforeExecute": false,
         "dynamicBindingPathList": [
           {
@@ -1046,7 +1046,7 @@
           }
         ],
         "jsonPathKeys": [
-          "JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue })"
+          "JSON.stringify(this.params)"
         ],
         "isValid": true
       },
@@ -1075,7 +1075,7 @@
           ],
           "queryParameters": [],
           "encodeParamsToggle": true,
-          "body": "{{ JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue }) }}",
+          "body": "{{ JSON.stringify(this.params) }}",
           "bodyFormData": [],
           "pluginSpecifiedTemplates": [
             {
@@ -1087,7 +1087,7 @@
           }
         },
         "runBehaviour": "MANUAL",
-        "userSetOnLoad": false,
+        "userSetOnLoad": true,
         "confirmBeforeExecute": false,
         "dynamicBindingPathList": [
           {
@@ -1095,7 +1095,7 @@
           }
         ],
         "jsonPathKeys": [
-          "JSON.stringify({ message: Message.text, iterations: Iterations.text, enabled: Enabled.isChecked, outcome: Outcome.selectedOptionValue })"
+          "JSON.stringify(this.params)"
         ],
         "isValid": true
       }
@@ -1118,7 +1118,7 @@
         "actionConfiguration": {
           "timeoutInMillisecond": 15000,
           "paginationType": "NONE",
-          "path": "/runs/{{ StartRun.data.run_id }}",
+          "path": "/runs/{{ this.params.runId }}",
           "httpMethod": "GET",
           "httpVersion": "HTTP11",
           "headers": [],
@@ -1136,7 +1136,7 @@
           }
         },
         "runBehaviour": "MANUAL",
-        "userSetOnLoad": false,
+        "userSetOnLoad": true,
         "confirmBeforeExecute": false,
         "dynamicBindingPathList": [
           {
@@ -1144,7 +1144,7 @@
           }
         ],
         "jsonPathKeys": [
-          "StartRun.data.run_id"
+          "this.params.runId"
         ],
         "isValid": true
       },
@@ -1162,7 +1162,7 @@
         "actionConfiguration": {
           "timeoutInMillisecond": 15000,
           "paginationType": "NONE",
-          "path": "/runs/{{ StartRun.data.run_id }}",
+          "path": "/runs/{{ this.params.runId }}",
           "httpMethod": "GET",
           "httpVersion": "HTTP11",
           "headers": [],
@@ -1180,7 +1180,7 @@
           }
         },
         "runBehaviour": "MANUAL",
-        "userSetOnLoad": false,
+        "userSetOnLoad": true,
         "confirmBeforeExecute": false,
         "dynamicBindingPathList": [
           {
@@ -1188,7 +1188,7 @@
           }
         ],
         "jsonPathKeys": [
-          "StartRun.data.run_id"
+          "this.params.runId"
         ],
         "isValid": true
       }
