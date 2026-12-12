@@ -15,7 +15,9 @@ Saved workflows, execution requests, replies and registry progress messages carr
 
 `describe` returns the registry, whose `__backend` header identifies the service, its operations, registry scopes and current digests. A successful `configure` checks the supplied `configuration_digest`, saves the new tree and returns updated discovery data. The backend owns persistence. Without `configure`, the root settings control is unavailable. Node configuration is declared separately and saved with each workflow instance.
 
-A v1 client calls only the operations it implements.
+A client calls only operations it implements and the service advertises. Discovery itself is always available. Unknown optional operations are safe to ignore.
+
+When streaming discovery, the backend reports cumulative `completed` and `total` in the same units. A single discovery step may publish several nodes. The count cannot decrease or exceed `total`. The final reply is authoritative.
 
 ### Launching the backend
 
@@ -76,6 +78,8 @@ An explicit descriptor takes precedence over native pattern hints. The backend v
 The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` forwards child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
 A backend offers only the authoring features its definitions declare, and a client offers each one only where it is declared. The following are optional: a `dynamic_ports` family with `binding: "name"` (saved as `instance_ports`), the `path` and `alias` File bindings (saved as `file_inputs` and `file_outputs`), a registry-declared `parameter_resource`, configuration previews, and the `resolve_files`, `read_parameters` and `write_parameters` operations. Each nonempty list in `instance_ports` requires a declared name family in its direction. An empty list is equivalent to an omitted direction.
+
+The editor derives these controls from capabilities. A backend can provide a node for managing settings under any type ID, or omit it. No type name, filename or stage parameter enables a control. Discovery templates carry editor hints and program defaults. A canonical instance stores explicit settings in `configuration`, without copying the template or inherited values. Edits to a parameter tree change `value` and preserve `default_value`.
 
 ### Connected File previews
 
@@ -155,6 +159,8 @@ entries as defaults. The backend interprets their binding to executable
 arguments. Optional families and defaults are also included in saved
 signatures so a client can open a workflow offline.
 
+Each nonempty direction uses one representation matching its family. An alias identifies a role by `id`, a path names a relative file, and a named port records its declared wire type. A member ID is unique within its direction, including retained static ports.
+
 Instance parameter exposures identify a source and parameter path. A group
 binds its external ports to immediate child endpoints. A delegated stage
 declares the registry scope of its embedded workflow.
@@ -163,9 +169,10 @@ A backend that supports sharing an unlimited output can resolve an external
 group binding to a child output already used inside the group. Apply any
 declared connection limit to the resolved endpoint across group boundaries.
 
-Save effective static parameter values, explicit seeds and declared runtime
-bindings. Values may be elementary values, strings, lists or dictionaries.
-The consumer interprets the value against its declared type and constraints.
+Save explicit static settings and seeds, and the bindings that supply values.
+Resolve inherited values and connected static values when preparing the workflow.
+Values may be elementary values, strings, lists or dictionaries. The consumer
+interprets the value against its declared type and constraints.
 Each node has a sibling-unique identity: its explicit `id` or its graph key.
 Edges use that identity. Paths are arrays of identities from the root, for
 example `["2", "pressure_out"]`. Status, diagnostics and artifact lookups
@@ -226,13 +233,18 @@ reply to stdout. Application failures have structured diagnostic replies.
 Startup and transport failures without a usable reply exit nonzero.
 
 `validate` checks the graph without starting an execution. The editor may
-check connections before sending the graph. The backend remains authoritative
+check connections before sending the graph. Schema validation checks the document shape. Semantic validation resolves each logical scope against the live registry. A delegated stage must have an embedded registry. Transparent groups use the surrounding scope. Both `validate` and `submit` perform these checks before accepting a run. The backend remains authoritative
 for scope, endpoint existence, direction, type compatibility, connection
-limits and cycles at every depth, including delegated graphs. A successful
-preflight guarantees the existence, direction, declared type compatibility
-and cardinality of every connection. Solver operations and checks that
-require their execution happen during the run. A failed check returns a
-code and a message, with the node path when available.
+limits and cycles at every depth, including delegated graphs. Check static
+value bindings and runtime dependencies separately. A produced File can
+supply its configured path to its producer while depending on that producer
+for its contents.
+
+A successful preflight guarantees the existence, direction, declared type
+compatibility and cardinality of every connection. A structural failure
+prevents an accepted run. Checks that need the contents of a runtime result
+happen during execution and report their diagnostics in the run snapshot.
+Diagnostics carry a code and a message, with the node path when available.
 A service that offers partial execution returns a `partial_execution_available` diagnostic
 from `validate` or `submit` before starting work. Its message explains the limitation.
 `partial.unavailable` lists the snapshot paths of all nodes that cannot run, including
@@ -267,8 +279,7 @@ has an integer `revision` scoped to its run ID. A change to observable state
 advances the revision, including changes to nodes, diagnostics and scheduling.
 Apply a snapshot only if it is newer than the one displayed. Once a run is
 terminal its phase is final. In a canonical run, match nodes and diagnostics
-to the canvas using the exact `node_path` array. The keys of listing maps are
-opaque. A failed state
+to the canvas using the exact `node_path` array. The keys of listing maps and backend-local identifiers are opaque. Preserve path segments verbatim, including punctuation. Report the logical path in preflight errors as soon as the node is known. A failed state
 includes an attributable diagnostic when available. Run phase distinguishes
 queued, active and terminal outcomes. A terminal snapshot is stable.
 A transport failure leaves the last known state in place.
@@ -296,14 +307,13 @@ different outputs when the saved inputs leave them unconstrained.
 
 ## Results and editing
 
-A reported output identifies its run, producing node and artifact. The
-backend resolves the reference. The frontend can choose an available viewer
+A reported output identifies its run, producing node and artifact. Within one run and producer, each artifact name identifies exactly one result. Different producers can publish the same name. The backend resolves the reference. The frontend can choose an available viewer
 from the declared format. The backend reports unavailable results and known
 changes to historical contents. A known mismatch may be shown as a warning
 while the file remains accessible. For a canonical run, output and log listings map record keys to snapshot paths
 in `node_paths`. A `logs` request returns a [bounded page](reference/execution-service.schema.md). Pass
 the opaque cursor unchanged with the same run ID for the following page.
-A null cursor means the reader reached the end of the currently available
+A non-null cursor must be usable as the next request cursor and advance the reader. A null cursor means the reader reached the end of the currently available
 logs. One producer's text may continue on the next page. An artifact read can address its producer by `node_path`.
 A listing can include an opaque `artifact_revision`. Send it with the first
 read to detect replacement between selection and download. Every `artifact`

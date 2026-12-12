@@ -17,7 +17,7 @@ The following reference formats also cover native CORAL interchange and the refe
 | [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      |                                                                                                                 | [page](reference/backend-settings.schema.md)          |
 | [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                |                                                                                                                 | [page](reference/desktop/frontend-settings.schema.md) |
 
-CI checks each example against its schema. The [JavaScript mock in #276](https://github.com/2listic/dealiiX-platform/pull/276) runs the [two-scope workflow](examples/workflow-v1.json) and exercises every execution-service operation.
+CI checks each example against its schema. The [JavaScript mock in #291](https://github.com/2listic/dealiiX-platform/pull/291) exercises the service operations. The two-scope example illustrates the document format and requires a backend offering `example.coral`.
 
 ## Execution service
 
@@ -26,7 +26,7 @@ The desktop starts discovery with `backend exchange`. It passes
 advertises `configuration_file: true`. Each
 invocation reads a versioned request from stdin and writes a single JSON
 response to stdout. The response contains either a result or a structured
-diagnostic. An optional `qualified_id` ties an error to a node in a graph.
+diagnostic. Canonical clients locate errors by `node_path`. A `qualified_id` is local to the service.
 
 `describe` returns the registry with its `__backend` header, described in [Operations and configuration](workflow-contract-v1.md#operations-and-configuration).
 `migrate` returns a saved workflow and a summary of changes.

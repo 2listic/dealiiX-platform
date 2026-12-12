@@ -304,7 +304,7 @@
       "uniqueItems": true
     },
     "qualifiedId": {
-      "description": "Hierarchical node id, `<parent>_<child>` for nested nodes. It names the node's status files (`<qualified_id>.running`), so it never contains `.`, `/` or `\\`.",
+      "description": "Backend-local node identifier. Canonical clients use node_path for identity and never split this string.",
       "type": "string",
       "pattern": "^[^./\\\\]+$"
     },

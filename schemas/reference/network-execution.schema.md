@@ -394,7 +394,7 @@ Must be one of:
 | **Required**   | No                                    |
 | **Defined in** | common.schema.json#/$defs/qualifiedId |
 
-**Description:** Hierarchical node id, `<parent>_<child>` for nested nodes. It names the node's status files (`<qualified_id>.running`), so it never contains `.`, `/` or `\`.
+**Description:** Backend-local node identifier. Canonical clients use node_path for identity and never split this string.
 
 | Restrictions                      |                                                                                   |
 | --------------------------------- | --------------------------------------------------------------------------------- |

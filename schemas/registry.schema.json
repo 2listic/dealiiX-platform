@@ -122,7 +122,7 @@
           "$ref": "common.schema.json#/$defs/typeList"
         },
         "configuration": {
-          "description": "Template of the node's parameter document. A node instance starts from it and carries its own copy.",
+          "description": "Editor template for instance settings. A canonical workflow saves explicit values and exposures separately.",
           "$ref": "parameters.schema.json"
         },
         "parameter_resource": {
@@ -226,9 +226,13 @@
             "properties": {
               "node_type": {
                 "const": "network"
+              },
+              "value": {
+                "type": "object",
+                "required": ["registry"]
               }
             },
-            "required": ["value"]
+            "required": ["node_type", "value"]
           }
         },
         {
@@ -286,6 +290,17 @@
             "required": ["path_source"],
             "properties": {
               "path_source": {}
+            }
+          },
+          "then": {
+            "required": ["configuration"]
+          }
+        },
+        {
+          "if": {
+            "required": ["supports_run_when"],
+            "properties": {
+              "supports_run_when": { "const": true }
             }
           },
           "then": {

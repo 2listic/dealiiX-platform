@@ -191,6 +191,30 @@ describe('protocol schemas', () => {
     ).toEqual([])
   })
 
+  it('requires a usable target for each editor capability', () => {
+    const node = { type: 'stage', inputs: {}, outputs: {} }
+    const check = (fields: object) =>
+      protocolErrors('registry', { stage: { ...node, ...fields } })
+    expect(check({ supports_run_when: false })).toEqual([])
+    expect(check({ supports_run_when: true })).not.toEqual([])
+    expect(check({ supports_run_when: true, configuration: {} })).toEqual([])
+    const child = { node_type: 'network', workflow_inputs: true }
+    expect(check({ ...child, value: {} })).not.toEqual([])
+    expect(check({ ...child, value: { registry: {} } })).toEqual([])
+  })
+
+  it('accepts only reusable log cursors or an explicit end of page stream', () => {
+    const check = (next_cursor: string | null) =>
+      protocolErrors('execution-service', {
+        version: 1,
+        operation: 'logs',
+        result: { run_id: 'run-' + '0'.repeat(32), logs: {}, next_cursor },
+      })
+    expect(check(null)).toEqual([])
+    expect(check('opaque')).toEqual([])
+    expect(check('')).not.toEqual([])
+  })
+
   it('publishes selection domains on named ports and rejects positional registries', () => {
     const port = { name: 'Solver', type: 'selection', choices: ['CG', 'GMRES'] }
     const node = {

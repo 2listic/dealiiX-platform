@@ -1463,7 +1463,7 @@ Specific value: `"network"`
 | **Additional properties** | Any type allowed    |
 | **Defined in**            | network.schema.json |
 
-**Description:** A workflow as the editor saves it. Parameter ports may be connected by handle; a backend runs the materialized form described by network-execution.schema.json.
+**Description:** Native network interchange for adapters and imports. Editors save workflow-v1. The native execution form is described by network-execution.schema.json.
 
 <details>
 <summary>
@@ -1829,7 +1829,7 @@ Specific value: `"network"`
 | **Required**   | No                                    |
 | **Defined in** | common.schema.json#/$defs/qualifiedId |
 
-**Description:** Hierarchical node id, `<parent>_<child>` for nested nodes. It names the node's status files (`<qualified_id>.running`), so it never contains `.`, `/` or `\`.
+**Description:** Backend-local node identifier. Canonical clients use node_path for identity and never split this string.
 
 | Restrictions                      |                                                                                   |
 | --------------------------------- | --------------------------------------------------------------------------------- |

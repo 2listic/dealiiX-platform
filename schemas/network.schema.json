@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/network.schema.json",
   "title": "network",
-  "description": "A workflow as the editor saves it. Parameter ports may be connected by handle; a backend runs the materialized form described by network-execution.schema.json.",
+  "description": "Native network interchange for adapters and imports. Editors save workflow-v1. The native execution form is described by network-execution.schema.json.",
   "$ref": "#/$defs/network",
   "$defs": {
     "network": {
