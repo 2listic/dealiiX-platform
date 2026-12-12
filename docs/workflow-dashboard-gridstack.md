@@ -1,12 +1,26 @@
-# GridStack dashboard proposal
+# Workflow dashboard editor
 
-1. Open a prepared workflow in the desktop app. The protocol mock example in the [dashboard guide](workflow-dashboard.md) works for this demonstration.
-2. Open **Run → Workflow dashboard**, then select **Edit layout**.
-3. Drag any title to move its panel, or drag the lower-right corner to resize it. **Reset layout** restores the starting arrangement.
-4. Select **Apply layout**, return to the editor, and use **Import / Export → Save**. Reopen the workflow to see the saved layout. Closing the dashboard while editing discards unapplied movements.
+Import a prepared workflow in the desktop app. Open **Run → Configure dashboard** from the workflow root. Each dashboard has a name and a collection of panels. Select the workflow's default view with **Set as default**. Within the selected view, add a panel and choose its items. The palette offers exposed inputs, run status, controls, stage status, text, images, CSV plots and artifact actions. Drag a panel by its heading and resize it from its lower-right corner. The **Earlier** and **Later** buttons change its reading order.
 
-The dashboard starts in player mode. Narrow windows show one column. The three panels show the prepared inputs, the submitted run, and individual stages reported by the backend. GridStack owns panel coordinates and Svelte renders their content. The workflow saves only panel IDs and dimensions in `extensions["dealiix.dashboard.v1"]`.
+Select **Save dashboard** to save with the workflow. Open **Run → Workflow dashboard** to use the player. Changing an input there affects the submitted run copy.
 
-The prototype has a fixed set of panels. Choosing scientific outputs and connecting them to viewers remain part of [#284](https://github.com/2listic/dealiiX-platform/issues/284). A keyboard interaction for moving and resizing panels also needs design review.
+## Local mock
 
-Run `npm run build` and `npx playwright test e2e/workflow-dashboard.spec.ts` to check dragging, resizing, execution and layout save and reopen against the mock.
+Run this from the repository root with Node.js 20.15 or newer.
+
+```sh
+npm run dashboard:demo
+```
+
+The command builds the desktop app and opens an isolated Electron profile. Use **Import / Export → Import Graph** to open the `dashboard-preview.json` printed by the command. Open **Run → Workflow dashboard**, select **Simulation monitor**, then click **Start run**.
+
+The mock executor replaces `preview.png` and `pressure.csv` in the same run directory as it runs. The chart plots `time` against `inlet_pressure` and `outlet_pressure`. The two files remain available after completion. Use **Save result** to copy the CSV out of the run directory. For another layout, choose **Results** in the dashboard selector. Use **Configure dashboard** to edit the views and save the demo workflow. **Frontend Settings → Preview refresh interval** controls how often a visible image or plot checks for a changed revision.
+
+Run the Electron acceptance test against the same mock after building.
+
+```sh
+npm run build
+npx playwright test e2e/dashboard-preview.spec.ts e2e/workflow-dashboard.spec.ts
+```
+
+The [dashboard schema](../schemas/dashboard-v1.schema.json) stores authored views and their artifact references. Follow design and acceptance tasks in [#284](https://github.com/2listic/dealiiX-platform/issues/284).
