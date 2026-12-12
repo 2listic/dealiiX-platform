@@ -1,0 +1,79 @@
+---
+import { Image } from 'astro:assets'
+import dualistic from '../assets/dualistic.svg'
+
+const base = import.meta.env.BASE_URL
+const sections = [
+  { title: 'Documentation', href: base + 'platform/' },
+  { title: 'Components', href: base + 'components/' },
+  { title: 'About', href: base + 'about/' },
+]
+---
+
+<div class="brand-nav">
+  <a class="brand" href={base}>
+    <Image src={dualistic} alt="" width={24} height={27} />
+    <span>dealii-X Platform</span>
+  </a>
+  <nav aria-label="Main">
+    {
+      sections.map(({ title, href }) => (
+        <a
+          href={href}
+          class:list={{ active: Astro.url.pathname.startsWith(href) }}
+          aria-current={Astro.url.pathname === href ? 'page' : undefined}
+        >{title}</a>
+      ))
+    }
+  </nav>
+</div>
+
+<style>
+  .brand-nav, .brand, nav {
+    display: flex;
+    align-items: center;
+  }
+
+  .brand-nav, nav {
+    gap: clamp(1rem, 3vw, 2rem);
+  }
+
+  .brand {
+    gap: 0.6rem;
+    color: var(--sl-color-white);
+    font: 650 var(--sl-text-lg) / 1 var(--font-display);
+    white-space: nowrap;
+  }
+
+  nav {
+    border-inline-start: 1px solid var(--sl-color-gray-5);
+    padding-inline-start: clamp(1rem, 3vw, 2rem);
+  }
+
+  nav a {
+    padding-block: 0.45rem;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+    white-space: nowrap;
+  }
+
+  a {
+    text-decoration: none;
+  }
+
+  nav a:is(:hover, :focus-visible, .active) {
+    color: var(--sl-color-text-accent);
+  }
+
+  @media (max-width: 70rem) {
+    nav {
+      display: none;
+    }
+  }
+
+  @media (max-width: 23rem) {
+    .brand {
+      font-size: var(--sl-text-sm);
+    }
+  }
+</style>

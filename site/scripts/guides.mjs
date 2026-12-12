@@ -1,0 +1,87 @@
+import { access, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { visit } from 'unist-util-visit'
+
+const repository = fileURLToPath(new URL('../../', import.meta.url))
+const content = path.join(repository, 'site/src/content/docs')
+const github = 'https://github.com/2listic/dealiiX-platform'
+const guides = new Map([
+  ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
+  ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
+  ['docs/run-coral-docker.md', 'platform/guides/run-coral-docker'],
+  ['docs/remote-setup.md', 'platform/guides/remote-setup'],
+  ['docs/run-executable-remote.md', 'platform/guides/run-executable-remote'],
+  ['docs/run-dealiix-tutorial-stack.md', 'platform/guides/tutorial-stack'],
+  ['docs/run-pipelines.md', 'platform/guides/pipelines'],
+  ['docs/parameter-files-in-runs.md', 'platform/guides/parameter-files'],
+  ['schemas/workflow-contract-v1.md', 'platform/reference/workflow-contract'],
+  ['schemas/README.md', 'platform/reference/schemas'],
+  ['docs/developer/unified-node.md', 'platform/reference/unified-node'],
+])
+const sources = new Map(
+  [...guides].map(([source, route]) => [path.join(content, route + '.md'), source]),
+)
+
+export function syncGuides() {
+  return {
+    name: 'platform-guides',
+    hooks: {
+      'astro:config:setup': async () => {
+        for (const [destination, source] of sources) {
+          const markdown = await readFile(path.join(repository, source), 'utf8')
+          const heading = markdown.match(/^# (.+)\r?\n/)
+          if (!heading) throw new Error(`Expected a top-level heading in ${source}`)
+          const page = [
+            '---',
+            `title: ${JSON.stringify(heading[1])}`,
+            '---',
+            '',
+            markdown.slice(heading[0].length).trimStart(),
+          ].join('\n')
+          await mkdir(path.dirname(destination), { recursive: true })
+          await writeFile(destination, page)
+        }
+
+        // Retire pages removed from the documentation map.
+        for (const directory of ['platform/guides', 'platform/reference']) {
+          const folder = path.join(content, directory)
+          for (const name of await readdir(folder)) {
+            const file = path.join(folder, name)
+            if (name.endsWith('.md') && !sources.has(file)) await unlink(file)
+          }
+        }
+      },
+    },
+  }
+}
+
+export function linkFromGuide({ base }) {
+  return async (tree, file) => {
+    const source = file.path && sources.get(path.resolve(file.path))
+    if (!source) return
+
+    const repositoryLinks = []
+    visit(tree, ['link', 'definition', 'image'], (node) => {
+      if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
+      const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))
+      const route = guides.get(target)
+      if (route) {
+        node.url = `${base}/${route}/${suffix}`
+      } else {
+        const version = node.type === 'image' ? 'raw' : 'blob'
+        node.url = `${github}/${version}/main/${target}${suffix}`
+        repositoryLinks.push(target)
+      }
+    })
+
+    await Promise.all([...new Set(repositoryLinks)].map(async (target) => {
+      try {
+        await access(path.join(repository, target))
+      } catch {
+        throw new Error(`Broken repository link in ${source}: ${target}`)
+      }
+    }))
+  }
+}
