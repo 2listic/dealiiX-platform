@@ -26,7 +26,7 @@
           "y": 166
         },
         "value": "poisson_2d.prm",
-        "parameter_file": {
+        "parameter_bindings": {
           "exposures": [
             {
               "path": ["ImmersX Coral Poisson", "Domain", "Initial refinement"],
@@ -109,7 +109,7 @@
           "y": 170.86436701482876
         },
         "value": "refinement.prm",
-        "parameter_file": {
+        "parameter_bindings": {
           "exposures": [
             {
               "path": ["Mesh", "Initial refinement"],

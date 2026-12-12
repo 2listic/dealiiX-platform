@@ -1,3 +1,8 @@
 npm run lint
 npm run check:electron
+# When a schema is staged, regenerate its reference pages and stage them with it.
+if git diff --cached --name-only | grep -q '^schemas/.*\.schema\.json$'; then
+  schemas/generate-reference.sh --optional
+  git add schemas/reference
+fi
 npx lint-staged

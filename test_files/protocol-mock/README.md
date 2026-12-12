@@ -1,0 +1,70 @@
+# JavaScript protocol mock
+
+Run the contract suite after installing the npm dependencies.
+
+```sh
+node --test test_files/protocol-mock/*.test.cjs
+```
+
+The tests invoke `backend.cjs --configuration CONFIG_FILE exchange` and validate
+its JSON messages against the [protocol schemas](../../schemas/README.md).
+The suite requires a successful exchange for every operation in the schema
+and checks error cases including stale revisions and incompatible identities.
+
+The fixture uses a profile with `backend.id` set to `mock` and a parameter tree
+containing a `Greeting` leaf. The mock advertises `configure` and support for
+a configuration file. A first discovery with `backend.cjs exchange` uses
+the mock’s default configuration. The mock stores run snapshots beside the fixture profile
+and advances the run deterministically when queried. It exercises typed
+literal bindings during preparation, checked and produced files, nested CORAL registries, pause and resume,
+cancellation, replay and chunked artifact responses without external solvers.
+
+The original `backend.cjs -p REGISTRY register` mode copies the registry to
+`node_types.json` for the legacy CORAL probe exercised by the editor tests.
+
+## Mock executable
+
+Open [example-workflow.json](example-workflow.json) with this mock as the workflow service.
+The first instance writes `42\n` to `signal.csv`. The second checks those exact bytes and
+writes `receipt.txt`. Edit the gear on either instance and submit again.
+Each setting lives in that node's `configuration`. The backend profile supplies the initial greeting.
+
+| Setting              | Behavior                                                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wait_ms`            | Minimum time running, 0 to 600000 ms. Status polls advance the fixture. Cancel remains available while waiting.                                      |
+| `log_message`        | Text with optional placeholders such as `{start}`, `{end}`, `{label}`, `{iterations}`, `{tolerance}`, `{enabled}`, `{exclusive}` and `{mode}`.       |
+| `exit_status`        | 0 succeeds. Values from 1 to 255 fail this instance and block dependent stages.                                                                      |
+| `expected_inputs`    | Map input IDs to exact UTF-8 text or `null` to check presence. Unknown IDs fail preflight. Byte mismatches fail at execution.                        |
+| `output_ports`       | Map output IDs to UTF-8 text. Set a value to `null` to simulate one missing file. Unspecified outputs get the rendered log line and a newline.       |
+| `outcome`            | Choose `success`, `missing_output` or `unavailable` to exercise failure propagation or partial execution.                                            |
+| `start`, `end`       | Increasing time window in seconds. The runtime output `Duration` feeds the configurable `mock::Scale` consumer, which applies `factor` and `offset`. |
+| `mode`, `run_policy` | Selection fields for `run_when` and simulated reuse on replay.                                                                                       |
+
+The editor uses ordinary text fields for JSON maps. A saved workflow can also carry them as objects.
+For example, the reader uses `{"expected_inputs":{"source":"42\n"},"output_ports":{"receipt":"ok\n"}}`.
+Declare named File endpoints with `file_inputs` and `file_outputs`. Use the stable `port_id` as the map key.
+Aggregate ports use the connected file path. Separate input ports can read the same File
+through their own declarations. Each port retains its own byte expectation.
+Set `available` and `contents` on a source File to simulate external data.
+The shared backend suite uses `mock::Stage`, which uses the same executable engine and
+adds named scalar inputs and File aliases. It retains the `message` control used by saved Stage workflows. `mock::Scale` is a fixture utility for consuming
+a runtime scalar. The File and Transfer nodes model storage and copying.
+
+## CI acceptance
+
+The same command as above runs these checks without a worker, external data or network access.
+
+| Boundary    | Regression check                                                                                                                                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exchange    | A successful subprocess exchange per operation, then invalid requests and replies derived from each exchange.                                                                                                                    |
+| Schemas     | Classify every JSON example in `schemas/examples` and reject a malformed document for every schema, including the shared port definition.                                                                                        |
+| Graph       | Compare preflight and submission diagnostics for schema-valid graphs. A refusal must leave no run. Exercise child scopes, logical paths, port families, static file feedback and cycles within each phase and selection domains. |
+| Persistence | Race two submissions, competing saves and controls. Reconnect using the original graph. Check terminal snapshots, paged Unicode logs and revision-bound artifact chunks.                                                         |
+
+### Virtual Human scenarios
+
+[Virtual Human](https://github.com/dealii-X/dealii-X/pull/53) motivates the reduced graph in `stress.test.cjs`. Two time controls feed circulation and lung stages. One systemic trace feeds brain and liver. Lung deformation feeds alveoli. Three producers deliberately publish the same PVD name. Reads select a producer by snapshot path.
+
+The fixture switches between solve and replay using a connected selection. A missing systemic result blocks its consumers while the independent branch completes. An offline solver requires fresh consent after a time edit. The mock reports excluded nodes individually. A separate replay test follows a typed runtime measurement into a consumer.
+
+The mock uses synthetic bytes and advances on status requests. Its solver labels, duration arithmetic, failure switches, scheduling order and file store are fixture choices. Real solver numerics, checksums of scientific data, Slurm reconnect and multi-file viewer resolution require integration tests.

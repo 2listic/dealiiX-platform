@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/schemas/workflow-v1.schema.json",
+  "title": "Saved workflow v1",
+  "description": "The canonical saved graph. The backend additionally validates links, scopes, type compatibility and execution semantics.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "required_features": {
+      "$ref": "common.schema.json#/$defs/featureIds"
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {}
+    },
+    "registry": {
+      "$ref": "#/$defs/identifier"
+    },
+    "registries": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "$ref": "#/$defs/identifier"
+        },
+        "additionalProperties": {
+          "$ref": "#/$defs/signature"
+        }
+      },
+      "minProperties": 1
+    },
+    "workflow": {
+      "$ref": "#/$defs/graph"
+    }
+  },
+  "required": ["version", "registry", "registries", "workflow"],
+  "additionalProperties": false,
+  "$defs": {
+    "namedInstancePorts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["port_id", "name", "type"],
+        "properties": {
+          "port_id": {
+            "$ref": "#/$defs/identifier"
+          },
+          "name": {
+            "$ref": "#/$defs/identifier"
+          },
+          "type": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "identifier": {
+      "type": "string",
+      "minLength": 1
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})$"
+    },
+    "graph": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "edges": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/edge"
+          }
+        }
+      },
+      "required": ["nodes", "edges"],
+      "additionalProperties": false
+    },
+    "node": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/registeredNode"
+        },
+        {
+          "$ref": "#/$defs/group"
+        },
+        {
+          "$ref": "#/$defs/delegatedStage"
+        }
+      ]
+    },
+    "registeredNode": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "registered"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "type": {
+          "$ref": "#/$defs/identifier"
+        },
+        "configuration": {
+          "type": "object",
+          "description": "Explicit instance settings retained in the saved graph."
+        },
+        "run_when": {
+          "description": "Run this stage when its effective configuration leaf equals the specified string.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/identifier"
+              },
+              "minItems": 1
+            },
+            "equals": {
+              "type": "string"
+            }
+          },
+          "required": ["path", "equals"],
+          "additionalProperties": false
+        },
+        "instance_ports": {
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "$ref": "#/$defs/namedInstancePorts"
+            },
+            "outputs": {
+              "$ref": "#/$defs/namedInstancePorts"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Named ports owned by this instance. Empty direction lists are equivalent to omission."
+        },
+        "file_inputs": {
+          "description": "Ordered file roles. port_id identifies the endpoint independently of position.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/identifier"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "port_id": {
+                    "$ref": "#/$defs/identifier"
+                  }
+                },
+                "required": ["id"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "$ref": "#/$defs/identifier"
+                  },
+                  "port_id": {
+                    "$ref": "#/$defs/identifier"
+                  }
+                },
+                "required": ["path", "port_id"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "uniqueItems": true
+        },
+        "file_outputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "choices": {
+          "$ref": "common.schema.json#/$defs/choices"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "dependentSchemas": {
+        "choices": {
+          "required": ["value"],
+          "properties": {
+            "value": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": ["kind", "type"],
+      "additionalProperties": false
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "group"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "workflow": {
+          "$ref": "#/$defs/graph"
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Native child document metadata interpreted by its adapter."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["kind", "workflow", "inputs", "outputs"],
+      "additionalProperties": false
+    },
+    "delegatedStage": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "delegated"
+        },
+        "name": {
+          "type": "string"
+        },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "type": {
+          "$ref": "#/$defs/identifier"
+        },
+        "configuration": {
+          "type": "object"
+        },
+        "run_when": {
+          "$ref": "#/$defs/registeredNode/properties/run_when"
+        },
+        "instance_ports": {
+          "$ref": "#/$defs/registeredNode/properties/instance_ports"
+        },
+        "file_inputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_outputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "registry": {
+          "$ref": "#/$defs/identifier",
+          "description": "Registry scope used inside this stage."
+        },
+        "workflow": {
+          "$ref": "#/$defs/graph"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parameter_bindings": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "configuration_exposures": {
+          "$ref": "common.schema.json#/$defs/parameterBindings"
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Native child document metadata interpreted by its adapter."
+        }
+      },
+      "required": ["kind", "type", "registry", "workflow"],
+      "additionalProperties": false
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": ["boolean", "number", "string"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/value"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/value"
+          }
+        }
+      ]
+    },
+    "signature": {
+      "type": "object",
+      "properties": {
+        "dynamic_ports": {
+          "$ref": "common.schema.json#/$defs/dynamicPorts"
+        },
+        "file_inputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "file_outputs": {
+          "$ref": "#/$defs/registeredNode/properties/file_inputs"
+        },
+        "inputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        }
+      },
+      "required": ["inputs", "outputs"],
+      "additionalProperties": false
+    },
+    "port": {
+      "$ref": "common.schema.json#/$defs/publicPort"
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "target": {
+          "$ref": "#/$defs/endpoint"
+        }
+      },
+      "required": ["source", "target"],
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sibling-unique logical node ID in this graph."
+        },
+        "port": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable port ID in the endpoint direction."
+        }
+      },
+      "required": ["node", "port"],
+      "additionalProperties": false
+    }
+  }
+}

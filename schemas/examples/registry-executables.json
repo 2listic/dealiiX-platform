@@ -1,0 +1,150 @@
+{
+  "__backend": {
+    "id": "dealiix.orchestrator",
+    "version": "0.1",
+    "registry_digest": "sha256:0c1a2e59d9ad8eef00f44e134f3fd710e4c5fe3993b7c8722d71f06ff6cd20d0",
+    "configuration_digest": "",
+    "operations": ["describe"]
+  },
+  "std::string": {
+    "inputs": {},
+    "node_type": "elementary_constructor",
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "std::string"
+      }
+    },
+    "type": "std::string",
+    "value": ""
+  },
+  "unsigned int": {
+    "inputs": {},
+    "node_type": "elementary_constructor",
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "unsigned int"
+      }
+    },
+    "type": "unsigned int",
+    "value": "0"
+  },
+  "double": {
+    "inputs": {},
+    "node_type": "elementary_constructor",
+    "outputs": {
+      "self": {
+        "name": "self",
+        "type": "double"
+      }
+    },
+    "type": "double",
+    "value": "0.0"
+  },
+  "demo::generate_parameters": {
+    "inputs": {
+      "output_file": {
+        "name": "output_file",
+        "type": "std::string"
+      },
+      "degree": {
+        "name": "degree",
+        "type": "unsigned int"
+      },
+      "tolerance": {
+        "name": "tolerance",
+        "type": "double"
+      }
+    },
+    "node_type": "void_function",
+    "outputs": {
+      "output_file": {
+        "name": "output_file",
+        "type": "std::string",
+        "passthrough_input": "output_file"
+      }
+    },
+    "type": "demo::generate_parameters"
+  },
+  "demo::serial_solver": {
+    "inputs": {
+      "mesh_file": {
+        "name": "mesh_file",
+        "type": "std::string"
+      },
+      "materials_file": {
+        "name": "materials_file",
+        "type": "std::string"
+      },
+      "parameter_file": {
+        "name": "parameter_file",
+        "type": "std::string"
+      },
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string"
+      },
+      "residuals_file": {
+        "name": "residuals_file",
+        "type": "std::string"
+      }
+    },
+    "node_type": "void_function",
+    "outputs": {
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string",
+        "passthrough_input": "solution_file"
+      },
+      "residuals_file": {
+        "name": "residuals_file",
+        "type": "std::string",
+        "passthrough_input": "residuals_file"
+      }
+    },
+    "type": "demo::serial_solver"
+  },
+  "demo::parallel_solver": {
+    "inputs": {
+      "mesh_file": {
+        "name": "mesh_file",
+        "type": "std::string"
+      },
+      "loads_file": {
+        "name": "loads_file",
+        "type": "std::string"
+      },
+      "parameter_file": {
+        "name": "parameter_file",
+        "type": "std::string"
+      },
+      "processes": {
+        "name": "processes",
+        "type": "unsigned int"
+      },
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string"
+      },
+      "timings_file": {
+        "name": "timings_file",
+        "type": "std::string"
+      }
+    },
+    "node_type": "void_function",
+    "outputs": {
+      "solution_file": {
+        "name": "solution_file",
+        "type": "std::string",
+        "passthrough_input": "solution_file"
+      },
+      "timings_file": {
+        "name": "timings_file",
+        "type": "std::string",
+        "passthrough_input": "timings_file"
+      }
+    },
+    "type": "demo::parallel_solver"
+  }
+}

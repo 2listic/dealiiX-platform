@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "registry": "demo",
+  "registries": {
+    "demo": {
+      "mock::Executable": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "mock::dependency",
+            "max_connections": null
+          },
+          "Files": {
+            "name": "Files",
+            "type": "mock::file",
+            "max_connections": null
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "mock::dependency"
+          },
+          "Artifacts": {
+            "name": "Artifacts",
+            "type": "mock::file"
+          },
+          "Duration": {
+            "name": "Duration",
+            "type": "double",
+            "runtime_value": true
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "mock::file",
+            "label": "Source",
+            "binding": "path",
+            "min_connections": 1,
+            "max_connections": 1,
+            "replace": ["Files"]
+          },
+          "outputs": {
+            "type": "mock::file",
+            "label": "Result",
+            "binding": "path",
+            "min_connections": 1,
+            "max_connections": 1,
+            "replace": ["Artifacts"]
+          }
+        }
+      },
+      "mock::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "name": "Produced by",
+            "type": "mock::file"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "name": "Read by",
+            "type": "mock::file"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "id": "writer",
+        "kind": "registered",
+        "type": "mock::Executable",
+        "configuration": {
+          "wait_ms": 0,
+          "log_message": "producer",
+          "exit_status": 0,
+          "output_ports": {
+            "signal": "42\n"
+          }
+        },
+        "file_outputs": [
+          {
+            "port_id": "signal",
+            "path": "signal.csv"
+          }
+        ]
+      },
+      "1": {
+        "id": "signal",
+        "kind": "registered",
+        "type": "mock::LocalFile",
+        "configuration": {
+          "path": "signal.csv"
+        }
+      },
+      "2": {
+        "id": "reader",
+        "kind": "registered",
+        "type": "mock::Executable",
+        "configuration": {
+          "wait_ms": 0,
+          "log_message": "consumer",
+          "exit_status": 0,
+          "expected_inputs": {
+            "source": "42\n"
+          },
+          "output_ports": {
+            "receipt": "ok\n"
+          }
+        },
+        "file_inputs": [
+          {
+            "port_id": "source",
+            "path": "signal.csv"
+          }
+        ],
+        "file_outputs": [
+          {
+            "port_id": "receipt",
+            "path": "receipt.txt"
+          }
+        ]
+      },
+      "3": {
+        "id": "result",
+        "kind": "registered",
+        "type": "mock::LocalFile",
+        "configuration": {
+          "path": "receipt.txt"
+        }
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "writer",
+          "port": "signal"
+        },
+        "target": {
+          "node": "signal",
+          "port": "Produced by"
+        }
+      },
+      "1": {
+        "source": {
+          "node": "signal",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "reader",
+          "port": "source"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "reader",
+          "port": "receipt"
+        },
+        "target": {
+          "node": "result",
+          "port": "Produced by"
+        }
+      }
+    }
+  }
+}
