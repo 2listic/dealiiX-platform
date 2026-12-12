@@ -52,9 +52,9 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(
       page.getByRole('button', { name: 'Configure Prepared stage' })
     ).toBeVisible()
-    const open = async () => {
+    const open = async (mode = 'Workflow dashboard') => {
       await page.getByTitle('Run', { exact: true }).click()
-      await page.getByRole('button', { name: 'Workflow dashboard' }).click()
+      await page.getByRole('button', { name: mode }).click()
     }
     await open()
     const panel = page.getByRole('dialog', { name: 'dashboard-mock.json' })
@@ -74,10 +74,28 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(panel.getByRole('status')).toContainText('succeeded', {
       timeout: 30000,
     })
+    const runId = await panel.locator('code').innerText()
+    const record = JSON.parse(
+      await readFile(profile + '.runs/' + runId + '.json', 'utf8')
+    )
+    expect(record.document.workflow.nodes['0'].configuration).toMatchObject({
+      message: 'Changed for this run',
+      iterations: '5',
+      enabled: 'false',
+      outcome: 'success',
+    })
+    await panel.getByRole('button', { name: 'Back to editor' }).click()
+    await open()
+    await expect(panel.getByRole('textbox', { name: 'message' })).toHaveValue(
+      'Baseline'
+    )
+    await expect(panel.getByRole('status')).toContainText(runId)
+    expect(await readFile(file, 'utf8')).toBe(original)
+    await panel.getByRole('button', { name: 'Back to editor' }).click()
+    await open('Configure dashboard')
     const inputs = panel.locator('[data-panel="inputs"]')
     const stages = panel.locator('[data-panel="stages"]')
     await expect(inputs).toHaveAttribute('gs-h', '8')
-    await panel.getByRole('button', { name: 'Edit layout' }).click()
     const corner = await inputs.locator('.ui-resizable-se').boundingBox()
     expect(corner).not.toBeNull()
     await page.mouse.move(
@@ -107,39 +125,20 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       path: info.outputPath('gridstack-dashboard.png'),
       scale: 'css',
     })
-    await panel.getByRole('button', { name: 'Apply layout' }).click()
-    const runId = await panel.locator('code').innerText()
-    const record = JSON.parse(
-      await readFile(profile + '.runs/' + runId + '.json', 'utf8')
-    )
-    expect(record.document.workflow.nodes['0'].configuration).toMatchObject({
-      message: 'Changed for this run',
-      iterations: '5',
-      enabled: 'false',
-      outcome: 'success',
-    })
-    await panel.getByRole('button', { name: 'Back to editor' }).click()
-    await open()
-    await expect(panel.getByRole('textbox', { name: 'message' })).toHaveValue(
-      'Baseline'
-    )
-    await expect(panel.getByRole('status')).toContainText(runId)
-    expect(await readFile(file, 'utf8')).toBe(original)
-    await panel.getByRole('button', { name: 'Back to editor' }).click()
-    await page.getByTitle('Import / Export', { exact: true }).click()
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect
-      .poll(
-        async () =>
-          JSON.parse(await readFile(file, 'utf8')).extensions?.[
-            'dealiix.dashboard.v1'
-          ]
+    await panel.getByRole('button', { name: 'Save dashboard' }).click()
+    await expect(panel).toBeHidden()
+    const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
+      'dealiix.dashboard.v1'
+    ]
+    expect(
+      saved.views[saved.default_view].panels.map(
+        ({ id, grid }: { id: string; grid: object }) => ({ id, ...grid })
       )
-      .toEqual([
-        { id: 'inputs', x: 0, y: 0, w: 7, h: 9 },
-        { id: 'status', x: 7, y: 0, w: 5, h: 4 },
-        { id: 'stages', x: 7, y: 5, w: 5, h: 4 },
-      ])
+    ).toEqual([
+      { id: 'inputs', x: 0, y: 0, w: 7, h: 9 },
+      { id: 'status', x: 7, y: 0, w: 5, h: 4 },
+      { id: 'stages', x: 7, y: 5, w: 5, h: 4 },
+    ])
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })

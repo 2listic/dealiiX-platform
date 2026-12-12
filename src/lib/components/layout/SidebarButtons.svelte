@@ -51,14 +51,11 @@
   } from '../../stores/workflowService.svelte'
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
-  import {
-    dashboardLayoutKey,
-    type DashboardLayout,
-  } from '../../parameters/dashboardLayout'
+  import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
 
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
   let dashboardLayout:
-    | { generation: number; layout: DashboardLayout }
+    | { generation: number; layout: DashboardDocument }
     | undefined
 
   const { fitView, getInternalNode } = useSvelteFlow()
@@ -547,16 +544,21 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
-  const snapshotWorkflow = () => {
+  const snapshotWorkflow = (dashboards?: DashboardDocument) => {
     const network = parseGraphWithQualifiedIds(
       getNodesSnapshot(),
       getEdgesSnapshot(),
       getRegistryBackend()
     )
-    if (dashboardLayout?.generation === graphStackState.generation) {
+    const saved =
+      dashboards ??
+      (dashboardLayout?.generation === graphStackState.generation
+        ? dashboardLayout.layout
+        : undefined)
+    if (saved) {
       network.extensions = {
         ...network.extensions,
-        [dashboardLayoutKey]: dashboardLayout.layout,
+        [dashboardKey]: saved,
       }
     }
     return { ...network, version: 1 as const }
@@ -574,7 +576,7 @@
       return value
     })
 
-  const openDashboard = () =>
+  const openDashboard = (configure = false) =>
     runAction(async () => {
       const label =
         activeOrigin?.kind === 'local'
@@ -582,7 +584,7 @@
           : activeOrigin?.kind === 'archive'
             ? activeOrigin.source.name
             : graphStackState.currentLabel
-      await dashboard?.open(snapshotWorkflow(), label)
+      await dashboard?.open(snapshotWorkflow(), label, configure)
     })
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
@@ -606,17 +608,20 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (downloadCopy = false) => {
-    if (savingGraph) return
+  const handleGraphSave = async (
+    downloadCopy = false,
+    dashboards?: DashboardDocument
+  ) => {
+    if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
-      return
+      return false
     }
     const generation = graphStackState.generation
     const origin = downloadCopy ? undefined : activeOrigin
     savingGraph = true
     try {
-      await canvasActivityState.track('Saving workflow', async () => {
+      return await canvasActivityState.track('Saving workflow', async () => {
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -624,12 +629,12 @@
             location_id,
             configuration_digest,
             name,
-            snapshotWorkflow(),
+            snapshotWorkflow(dashboards),
             revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
           toastState.add({ message: `Graph saved as ${source.name}` })
-          return
+          return true
         }
         let target: LocalWorkflowTarget | undefined = origin && {
           directory: origin.source.directory,
@@ -647,11 +652,11 @@
           generation !== graphStackState.generation ||
           graphStackState.canGoBack
         )
-          return
+          return false
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow()),
+            workflowService.saveDocument(snapshotWorkflow(dashboards)),
             null,
             2
           ),
@@ -662,6 +667,7 @@
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
+        return true
       })
     } catch (error) {
       console.error('Failed to save graph:', error)
@@ -670,6 +676,7 @@
           error instanceof Error ? error.message : 'Failed to save graph',
         type: 'error',
       })
+      return false
     } finally {
       savingGraph = false
     }
@@ -745,8 +752,13 @@
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem
+          label="Configure dashboard"
+          onclick={() => openDashboard(true)}
+          disabled={runActionPending || graphStackState.canGoBack}
+        />
+        <SidebarGroupButtonItem
           label="Workflow dashboard"
-          onclick={openDashboard}
+          onclick={() => openDashboard()}
           disabled={runActionPending || graphStackState.canGoBack}
         />
         <SidebarGroupButtonItem
@@ -1023,9 +1035,15 @@
 {#key graphStackState.generation}
   <WorkflowDashboard
     bind:this={dashboard}
-    onlayout={(layout) => {
-      dashboardLayout = { generation: graphStackState.generation, layout }
+    onsave={async (layout) => {
+      const generation = graphStackState.generation
+      const saved = await handleGraphSave(false, layout)
+      if (saved && generation === graphStackState.generation) {
+        dashboardLayout = { generation, layout }
+      }
+      return saved
     }}
+    onopen={accessOutput}
   />
 {/key}
 
