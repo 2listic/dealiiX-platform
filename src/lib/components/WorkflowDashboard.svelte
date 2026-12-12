@@ -175,6 +175,12 @@
     initializeGrid()
   }
 
+  const toggleMode = () =>
+    editGrid(() => {
+      editing = !editing
+      error = ''
+    })
+
   const selectView = (id: string) =>
     editGrid(() => {
       viewId = id
@@ -347,6 +353,9 @@
           >Save dashboard</Button
         >
       {/if}
+      <Button onclick={toggleMode} disabled={saving}>
+        {editing ? 'Open dashboard' : 'Back to dashboard editor'}
+      </Button>
       <Button onclick={() => dialog.close()} disabled={saving}
         >Back to editor</Button
       >

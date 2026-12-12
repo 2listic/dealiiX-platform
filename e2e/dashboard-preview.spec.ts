@@ -7,6 +7,7 @@ test('saves a named dashboard and updates a nested PNG and CSV while the executo
   const runs = info.outputPath('runs')
   await mkdir(dirname(file), { recursive: true })
   await copyFile(resolve('examples/workflows/dashboard-preview.json'), file)
+  const original = await readFile(file, 'utf8')
 
   const app = await electron.launch({
     args: [process.cwd(), '--no-sandbox'],
@@ -55,7 +56,6 @@ test('saves a named dashboard and updates a nested PNG and CSV while the executo
     await dashboard
       .getByRole('textbox', { name: 'Name', exact: true })
       .fill('Live preview')
-    await dashboard.getByRole('button', { name: 'Set as default' }).click()
     const addPanel = dashboard.getByRole('button', { name: 'Add panel' })
     const items = dashboard.getByLabel('Item type')
     const add = dashboard.getByRole('button', { name: 'Add item' })
@@ -87,6 +87,32 @@ test('saves a named dashboard and updates a nested PNG and CSV while the executo
       label: 'Circulation / Local preview writer / pressure.csv',
     })
     await add.click()
+    const selectedView = dashboard
+      .getByRole('combobox', { name: 'Dashboard', exact: true })
+      .locator('option:checked')
+    await dashboard
+      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .click()
+    await expect(selectedView).toHaveText('Live preview')
+    await expect(
+      dashboard.getByRole('heading', { name: 'Simulation preview' })
+    ).toBeVisible()
+    await expect(
+      dashboard.getByRole('button', { name: 'Start run' })
+    ).toBeVisible()
+    await expect(
+      dashboard.getByRole('button', { name: 'Save dashboard' })
+    ).toHaveCount(0)
+    expect(await readFile(file, 'utf8')).toBe(original)
+
+    await dashboard
+      .getByRole('button', { name: 'Back to dashboard editor', exact: true })
+      .click()
+    await expect(selectedView).toHaveText('Live preview')
+    await expect(
+      dashboard.getByRole('textbox', { name: 'Name', exact: true })
+    ).toHaveValue('Live preview')
+    await dashboard.getByRole('button', { name: 'Set as default' }).click()
     await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
     await expect(dashboard).toBeHidden()
 

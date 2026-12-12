@@ -124,6 +124,16 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     })
     await page.mouse.up()
     await expect(stages).toHaveAttribute('gs-y', '5')
+    await panel
+      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .click()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expect(stages).toHaveAttribute('gs-y', '5')
+    await panel
+      .getByRole('button', { name: 'Back to dashboard editor', exact: true })
+      .click()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expect(stages).toHaveAttribute('gs-y', '5')
     await panel.screenshot({
       path: info.outputPath('gridstack-dashboard.png'),
       scale: 'css',

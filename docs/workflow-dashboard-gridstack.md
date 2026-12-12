@@ -2,7 +2,7 @@
 
 Import a prepared workflow in the desktop app. From the workflow root, use **Dashboard → Configure** in the sidebar under **Settings**. Each dashboard has a name and a collection of panels. Select the workflow's default view with **Set as default**. Within the selected view, add a panel and choose its items. The palette offers exposed inputs, run status, controls, stage status, text, images, CSV plots and artifact actions. Drag a panel by its heading and resize it from its lower-right corner. The **Earlier** and **Later** buttons change its reading order.
 
-Select **Save dashboard** to save with the workflow. Open **Dashboard → Open** to use the player. Changing an input there affects the submitted run copy.
+Use **Open dashboard** to preview the selected view and **Back to dashboard editor** to continue editing. The draft stays in memory during the switch. Select **Save dashboard** to save it with the workflow. From the graph editor, use **Dashboard → Open** to open the saved default view. Changing an input in the player affects the submitted run copy.
 
 ## Local mock
 
